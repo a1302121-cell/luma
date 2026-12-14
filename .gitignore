@@ -1,0 +1,9 @@
+iPhoneOS16.5.sdk/
+*.ipa
+*.o
+Payload/
+*.webm
+media/*.webm
+source/
+*.log
+*.html
