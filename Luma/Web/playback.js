@@ -23,7 +23,7 @@ function showIssue(source,code){
  recovery=source;
  const [title,body]=playbackIssues[code]||playbackIssues.source;
  $('#issueTitle').textContent=title;
- $('#issueText').textContent=source.kind!=='url' && ['startTimeout','stall','source'].includes(code)
+ $('#issueText').textContent=source.kind==='stream' ? body+' 也可以返回后切换线路或重新获取。' : source.kind!=='url' && ['startTimeout','stall','source'].includes(code)
    ? (source.kind==='clip'?playbackIssues.clip[1]:playbackIssues.file[1]) : body;
  $('.issue-icon').innerHTML=icon(source.kind==='file'?'file':source.kind==='url'?'link':'player',24);
  $('#issueBack').textContent=source.kind==='url'?'修改地址':'返回';

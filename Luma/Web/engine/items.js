@@ -26,7 +26,7 @@ function lumaNormalizeExternal(raw, op, options) {
   if (link !== undefined) text(link, 2048);
   if (detail) check(typeof link === 'string');
 
-  let remaining = 512;
+  let remaining = detail ? 1200 : 512;
   function array(rows, decode, limit = 100) {
     check(Array.isArray(rows));
     const count = rows.length;
@@ -53,10 +53,12 @@ function lumaNormalizeExternal(raw, op, options) {
   function asset(value, limit = 4096) {
     const s = text(value, limit);
     check(s === s.trim() && !/[\x00-\x1f\x7f]/.test(s));
-    check(!/^(?:javascript|vbscript|data|blob):/i.test(s));
+    check(!/^[a-z][a-z0-9+.-]*:/i.test(s) || /^https?:\/\//i.test(s));
     check(!/\/\/[^/?#]*@/.test(s));
-    return s;
+    return s.startsWith('//') ? 'https:' + s : s;
   }
+  // 模块常把「没有值」写成空字符串，视同未提供，不能让整页数据失败。
+  const blank = v => typeof v === 'string' && v.trim() === '';
 
   // link 是模块自己的标识（如 example:1），只拒绝脚本协议与内嵌账号。
   function linkRef(value) {
@@ -142,7 +144,7 @@ function lumaNormalizeExternal(raw, op, options) {
     check(item.title != null || item.name != null || type !== 'url' || group === 'episodeItems');
     for (const key of ['posterPath', 'backdropPath', 'coverUrl', 'detailPoster', 'avatar']) {
       const value = read(row, key);
-      if (value != null) item[key] = asset(value);
+      if (value != null && !blank(value)) item[key] = asset(value);
     }
     for (const key of ['rating', 'duration', 'coverRatio', 'season', 'episode']) {
       let value = read(row, key);
@@ -156,6 +158,10 @@ function lumaNormalizeExternal(raw, op, options) {
       if (key === 'duration') check(value >= 0);
       if (key === 'coverRatio') check(value > 0);
       item[key] = value;
+    }
+    for (const key of ['tmdbId', 'imdbId']) {
+      const rawId = read(row,key);
+      if (rawId != null && !blank(rawId)) item[key] = identifier(rawId);
     }
     const video = read(row, 'videoUrl');
     if (video != null) item.videoUrl = remote(video);
@@ -171,7 +177,17 @@ function lumaNormalizeExternal(raw, op, options) {
     }
     for (const key of ['episodeItems', 'childItems', 'relatedItems']) {
       const children = read(row, key);
-      if (children != null) item[key] = items(children, depth + 1, key);
+      if (children != null) {
+        item[key] = items(children, depth + 1, key);
+        // 大片单中复用父条目相同的海报与头。直链播放仍可回退至父级请求头。
+        if (key === 'episodeItems' && item[key].length > 100) {
+          const shared = JSON.stringify(item.customHeaders);
+          for (const episode of item[key]) {
+            if (episode.posterPath === item.posterPath) delete episode.posterPath;
+            if (shared && JSON.stringify(episode.customHeaders) === shared) delete episode.customHeaders;
+          }
+        }
+      }
     }
     return item;
   }
@@ -212,7 +228,7 @@ function lumaNormalizeExternal(raw, op, options) {
       check(!ids.has(key));
       ids.add(key);
       return item;
-    }, 100);
+    }, detail && group === 'episodeItems' ? 1000 : 100);
   }
 
   return items(detail && !Array.isArray(raw) ? [raw] : raw, 0);

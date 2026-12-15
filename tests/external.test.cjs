@@ -17,11 +17,11 @@ function create(app, state = {}) {
   const ctx = vm.createContext({
     __lumaCallSync(method, payload) {
       const params = JSON.parse(payload);
-      if (method === 'storage.getItem') return JSON.stringify(kv.has(params.key) ? { value: kv.get(params.key) } : null);
+      if (method === 'storage.getItem') return JSON.stringify({ value: kv.has(params.key) ? kv.get(params.key) : null });
       if (method === 'storage.setItem') { kv.set(params.key, params.value); return '{"value":true}'; }
       if (method === 'storage.removeItem') { kv.delete(params.key); return '{"value":true}'; }
       if (method === 'storage.clear') { kv.clear(); return '{"value":true}'; }
-      if (method === 'storage.keys') return JSON.stringify([...kv.keys()]);
+      if (method === 'storage.keys') return JSON.stringify({ value: [...kv.keys()] });
       if (method === 'request') {
         requests.push(params);
         const reply = state.reply ? state.reply(params, requests.length) : { data: '', statusCode: 200 };

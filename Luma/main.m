@@ -133,7 +133,40 @@ static NSString *failureReason(NSError *error, BOOL local) {
     [self.modules run:message[@"request"] completion:^(NSDictionary *reply) {
         [weakSelf replyModule:token reply:reply];
     }];
-}- (void)runExternal:(NSDictionary *)message token:(NSNumber *)token {
+}
+// 用户参数与脚本自己的 Widget.storage 分开保存。只把当前模块的设置交给沙箱。
+- (NSDictionary *)modulePreferences:(NSString *)moduleId {
+    NSString *root=[self.store storageDirectoryForId:moduleId];
+    NSData *data=[NSData dataWithContentsOfFile:[root stringByAppendingPathComponent:@"preferences.json"]];
+    if (!data.length || data.length>256*1024) return @{};
+    id value=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    return [value isKindOfClass:NSDictionary.class] ? value : @{};
+}
+- (void)saveModulePreferences:(NSDictionary *)message token:(NSNumber *)token {
+    NSString *moduleId=message[@"moduleId"];
+    NSDictionary *changes=message[@"changes"];
+    NSDictionary *record=[self.store recordForId:moduleId];
+    if (![record[@"enabled"] boolValue] || ![changes isKindOfClass:NSDictionary.class] || !changes.count || changes.count>32) {
+        [self replyExternal:token reply:@{@"ok":@NO,@"error":@"argument"}];return;
+    }
+    NSMutableDictionary *all=[[self modulePreferences:moduleId] mutableCopy];
+    for (NSString *name in changes) {
+        NSString *value=changes[name];
+        if (![name isKindOfClass:NSString.class] || !name.length || name.length>64 ||
+            ![value isKindOfClass:NSString.class] || value.length>1024) {
+            [self replyExternal:token reply:@{@"ok":@NO,@"error":@"argument"}];return;
+        }
+        if (value.length) all[name]=value; else [all removeObjectForKey:name];
+    }
+    NSString *root=[self.store storageDirectoryForId:moduleId];
+    NSData *data=[NSJSONSerialization dataWithJSONObject:all options:0 error:nil];
+    BOOL ok=all.count<=32 && data.length && data.length<=256*1024 &&
+        [NSFileManager.defaultManager createDirectoryAtPath:root withIntermediateDirectories:YES attributes:nil error:nil] &&
+        [data writeToFile:[root stringByAppendingPathComponent:@"preferences.json"]
+                   options:NSDataWritingAtomic|NSDataWritingFileProtectionComplete error:nil];
+    [self replyExternal:token reply:@{@"ok":@(ok),@"error":ok?@"":@"storage"}];
+}
+- (void)runExternal:(NSDictionary *)message token:(NSNumber *)token {
     NSString *moduleId=message[@"moduleId"];
     NSDictionary *request=message[@"request"];
     if (![moduleId isKindOfClass:NSString.class] || ![request isKindOfClass:NSDictionary.class]) {
@@ -147,6 +180,7 @@ static NSString *failureReason(NSError *error, BOOL local) {
     if (!source.length) { [self replyExternal:token reply:@{@"ok":@NO, @"error":@"source"}]; return; }
     NSMutableDictionary *module=[record mutableCopy];
     module[@"source"]=source;
+    module[@"saved"]=[self modulePreferences:moduleId];
     __weak typeof(self) weakSelf=self;
     [self.sandbox runRequest:request module:module completion:^(NSDictionary *reply) {
         [weakSelf replyExternal:token reply:reply];
@@ -217,7 +251,15 @@ static NSString *failureReason(NSError *error, BOOL local) {
     NSDictionary *msg=m.body;NSString *kind=msg[@"kind"];
     if(![kind isKindOfClass:NSString.class]) return;
     if([kind isEqualToString:@"module"]) { [self runModule:msg]; return; }
-    if([kind isEqualToString:@"moduleCancel"]) { [self.modules cancel];[self.sandbox cancel]; return; }
+    if([kind isEqualToString:@"moduleCancel"]) {
+        if ([msg[@"scope"] isEqual:@"external"]) [_sandbox cancel]; else [_modules cancel];
+        return;
+    }
+    if([kind isEqualToString:@"modulePreferences"]) {
+        NSNumber *token=msg[@"token"];
+        if([token isKindOfClass:NSNumber.class]) [self saveModulePreferences:msg token:token];
+        return;
+    }
     if([kind isEqualToString:@"moduleList"]) {
         NSNumber *token=msg[@"token"];
         if([token isKindOfClass:NSNumber.class])[self moduleList:token];
@@ -250,7 +292,10 @@ static NSString *failureReason(NSError *error, BOOL local) {
         [self presentViewController:picker animated:YES completion:nil];
         return;
     }
-    if(self.presentedViewController || self.screen) return;
+    if(self.presentedViewController || self.screen) {
+        if([kind isEqualToString:@"stream"]) [self rejectSource:@"bridge"];
+        return;
+    }
     if([kind isEqualToString:@"file"]) {
         UIDocumentPickerViewController *picker=[[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeMovie,UTTypeVideo] asCopy:NO];
         picker.delegate=self;picker.allowsMultipleSelection=NO;

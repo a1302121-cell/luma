@@ -1,4 +1,4 @@
-/* 映屿内置适配器，按 Rex 模块指南组装参数。只暴露可显示的枚举项。 */
+/* 外部模块参数。只公开枚举选项和全局文本项的配置状态，不回显用户填写的内容。 */
 function lumaParameters(globals, locals, request, host, builtin) {
   const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
   const record = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -96,6 +96,11 @@ function lumaParameters(globals, locals, request, host, builtin) {
     const value = values[p.name];
     if (p.type === 'page' || p.type === 'offset') pageable = true;
     if (p.type === 'count' && /^[1-9]\d{0,2}$/.test(value)) pageSize = Number(value);
+    if (!builtin && global && p.type === 'input' && !unique.has(p.name)) {
+      unique.add(p.name);
+      filters.push({name:p.name, title:p.title, global:true, type:'input', configured:own(saved,p.name)});
+      continue;
+    }
     if (p.type !== 'enumeration' || !p.enumOptions?.length || unique.has(p.name)) continue;
     unique.add(p.name);
     filters.push({name:p.name, title:p.title, global, value,

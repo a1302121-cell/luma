@@ -139,14 +139,24 @@ willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLReques
 }
 
 - (NSMutableDictionary *)readKV:(NSString *)file {
-    NSData *data = [NSData dataWithContentsOfFile:file];
-    if (!data || data.length > 1024 * 1024) return [NSMutableDictionary dictionary];
+    // 首次调用没有文件时才视为空表，避免读失败后写入覆盖已有数据。
+    NSError *error = nil;
+    NSData *data = [NSData dataWithContentsOfFile:file options:0 error:&error];
+    if (!data) {
+        if ([error.domain isEqualToString:NSCocoaErrorDomain] &&
+            (error.code == NSFileReadNoSuchFileError || error.code == NSFileNoSuchFileError)) {
+            return [NSMutableDictionary dictionary];
+        }
+        return nil;
+    }
+    if (data.length > 1024 * 1024) return nil;
     id value = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-    if (![value isKindOfClass:NSDictionary.class]) return [NSMutableDictionary dictionary];
+    if (![value isKindOfClass:NSDictionary.class]) return nil;
     NSMutableDictionary *out = [NSMutableDictionary dictionary];
     for (NSString *key in (NSDictionary *)value) {
         id text = ((NSDictionary *)value)[key];
-        if ([key isKindOfClass:NSString.class] && [text isKindOfClass:NSString.class]) out[key] = text;
+        if (![key isKindOfClass:NSString.class] || ![text isKindOfClass:NSString.class]) return nil;
+        out[key] = text;
     }
     return out;
 }
@@ -159,16 +169,25 @@ willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLReques
 
 - (NSString *)storageCall:(NSString *)method params:(NSDictionary *)params module:(NSString *)moduleId {
     NSString *file = [self fileFor:@"kv.json" module:moduleId];
+    if ([method isEqualToString:@"storage.clear"]) {
+        return [self writeKV:@{} file:file] ? @"{\"value\":true}" : @"{\"error\":\"写入失败\"}";
+    }
     NSMutableDictionary *kv = [self readKV:file];
+    if (!kv) return @"{\"error\":\"读取存储失败\"}";
+    if ([method isEqualToString:@"storage.keys"]) {
+        return [self json:@{@"value": kv.allKeys}];
+    }
     NSString *key = params[@"key"];
     if (![key isKindOfClass:NSString.class]) return @"{\"error\":\"参数不完整\"}";
     if (key.length > 256) return @"{\"error\":\"键名过长\"}";
     if ([method isEqualToString:@"storage.getItem"]) {
-        return kv[key] ?: @"null";
+        // kv 中保留 shim 序列化的 JSON 文本，缺失键用外层 null 表示。
+        return [self json:@{@"value": kv[key] ?: NSNull.null}];
     }
     if ([method isEqualToString:@"storage.setItem"]) {
         NSString *value = params[@"value"];
-        if (![value isKindOfClass:NSString.class] || value.length > kMaxStorageValue) {
+        if (![value isKindOfClass:NSString.class]) return @"{\"error\":\"存储内容无效\"}";
+        if (value.length > kMaxStorageValue) {
             return @"{\"error\":\"存储内容过大\"}";
         }
         if (!kv[key] && kv.count >= kMaxStorageKeys) return @"{\"error\":\"存储条目过多\"}";
@@ -178,12 +197,6 @@ willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLReques
     if ([method isEqualToString:@"storage.removeItem"]) {
         [kv removeObjectForKey:key];
         return [self writeKV:kv file:file] ? @"{\"value\":true}" : @"{\"error\":\"写入失败\"}";
-    }
-    if ([method isEqualToString:@"storage.clear"]) {
-        return [self writeKV:@{} file:file] ? @"{\"value\":true}" : @"{\"error\":\"写入失败\"}";
-    }
-    if ([method isEqualToString:@"storage.keys"]) {
-        return [self json:kv.allKeys];
     }
     return @"{\"error\":\"未知的存储操作\"}";
 }
@@ -448,7 +461,8 @@ willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLReques
     void (^finish)(NSString *) = ^(NSString *text) {
         if (done) return;
         done = YES;
-        if (![text isKindOfClass:NSString.class] || text.length > 65536) { reply = SandboxError(@"result"); return; }
+        NSUInteger limit = [request[@"op"] isEqual:@"detail"] ? 256 * 1024 : 65536;
+        if (![text isKindOfClass:NSString.class] || text.length > limit) { reply = SandboxError(@"result"); return; }
         NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
         id value = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         reply = [value isKindOfClass:NSDictionary.class] ? value : SandboxError(@"result");

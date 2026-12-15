@@ -58,43 +58,60 @@ function __lumaRequest(method, options) {
   });
 }
 
+// 外层回包由 callSwiftSync 解开。只有 getItem 的 value 是已序列化的 JSON 文本。
+function __lumaKV(method, params) {
+  var reply = callSwiftSync(method, params);
+  if (reply && reply.error) throw new Error(String(reply.error));
+  if (!reply || !Object.prototype.hasOwnProperty.call(reply, 'value')) throw new Error('存储回包无效');
+  var value = reply.value;
+  if (method.endsWith('.getItem')) {
+    if (value === null) return null;
+    if (typeof value !== 'string') throw new Error('存储回包无效');
+    try { return JSON.parse(value); }
+    catch (e) { throw new Error('存储内容无法解析'); }
+  }
+  if (method.endsWith('.keys')) {
+    if (!Array.isArray(value) || value.some(function (key) { return typeof key !== 'string'; })) {
+      throw new Error('存储键名列表无效');
+    }
+    return value;
+  }
+  if (value !== true) throw new Error('存储操作失败');
+}
+
 Widget.storage = {
   get: function (key) {
-    var reply = callSwiftSync('storage.getItem', { key: String(key) });
-    return reply && Object.prototype.hasOwnProperty.call(reply, 'value') ? reply.value : null;
+    return __lumaKV('storage.getItem', { key: String(key) });
   },
   set: function (key, value) {
-    callSwiftSync('storage.setItem', { key: String(key), value: JSON.stringify(value === undefined ? null : value) });
+    __lumaKV('storage.setItem', { key: String(key), value: JSON.stringify(value === undefined ? null : value) });
   },
   remove: function (key) {
-    callSwiftSync('storage.removeItem', { key: String(key) });
+    __lumaKV('storage.removeItem', { key: String(key) });
   },
   clear: function () {
-    callSwiftSync('storage.clear', {});
+    __lumaKV('storage.clear', {});
   },
   keys: function () {
-    var reply = callSwiftSync('storage.keys', {});
-    return reply && Array.isArray(reply.value) ? reply.value : [];
+    return __lumaKV('storage.keys', {});
   }
 };
 
 Widget.sharedCache = {
   get: function (namespace, key) {
-    var reply = callSwiftSync('sharedCache.getItem', { namespace: String(namespace), key: String(key) });
-    return reply && Object.prototype.hasOwnProperty.call(reply, 'value') ? reply.value : null;
+    return __lumaKV('sharedCache.getItem', { namespace: String(namespace), key: String(key) });
   },
   set: function (namespace, key, value) {
-    callSwiftSync('sharedCache.setItem', {
+    __lumaKV('sharedCache.setItem', {
       namespace: String(namespace), key: String(key),
       value: JSON.stringify(value === undefined ? null : value)
     });
   },
   remove: function (namespace, key) {
-    callSwiftSync('sharedCache.removeItem', { namespace: String(namespace), key: String(key) });
+    __lumaKV('sharedCache.removeItem', { namespace: String(namespace), key: String(key) });
   },
   keys: function (namespace) {
-    var reply = callSwiftSync('sharedCache.keys', { namespace: String(namespace) });
-    return reply && Array.isArray(reply.value) ? reply.value : [];
+    return __lumaKV('sharedCache.keys', { namespace: String(namespace) });
   }
 };
 

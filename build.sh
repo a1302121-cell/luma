@@ -14,7 +14,12 @@ for unit in ModuleEngine ModuleStore ModuleSandbox main; do
   obj=".objects/$unit.o"
   stamp=".objects/$unit.flags"
   stale=0
-  for dependency in "Luma/$unit.m" Luma/*.h; do
+  # 仅检查当前编译单元使用的本地头，避免无关引擎重复编译。
+  case "$unit" in
+    main) set -- Luma/*.h ;;
+    *) set -- "Luma/$unit.h" ;;
+  esac
+  for dependency in "Luma/$unit.m" "$@"; do
     if [ ! -f "$obj" ] || [ "$dependency" -nt "$obj" ]; then stale=1; fi
   done
   [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$compile_flags" ] || stale=1

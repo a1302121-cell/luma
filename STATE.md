@@ -20,10 +20,11 @@
 - 前端：`Luma/Web/` 的 index.html、app.js、catalog.js、playback.js、discovery.js（内置片单）、modules.js（模块中心 + 外部浏览）。`Luma/Web/engine/` 的 shim.js（Widget 实现）、runtime.js（入口与解码调度）、items.js（外部条目解码）、parameters.js（参数适配）、cheerio.bundle.js。
 - 图标/plist：`Luma/Icon.png`、`Luma/AppIcon*.png`、`Luma/Info.plist`（由 `icons.py` 生成）
 - **手机预览版**：`/var/minis/workspace/Luma/`（同步自 Luma/Web，用户可直接点开体验）
-- 本轮产物 `/root/Luma_build/Luma-0.4.0-unsigned.ipa`，24.7MB，ARM64，最低 iOS 16.0，SHA-256 `b3a37bbd…723709f`。
+- 本轮产物 `/root/Luma_build/Luma-0.5.0-unsigned.ipa`，24.7MB，ARM64，最低 iOS 16.0，SHA-256 `5a27a463…16d60`。共享副本已校验一致：`/var/minis/shared/Luma/releases/Luma-0.5.0-unsigned.ipa`。
 
 ## 当前版本
-- **v0.4.0**（构建号 4，未签名 IPA 已产出并校验）
+- **v0.5.0**（构建号 5，未签名 IPA 已产出并校验）
+- 2026-12-15 本轮：修复模块存储回包（存储 256KB/单值 32KB 配额保留）；全局文本参数按模块单独持久化并隐藏用户填值；轻量 inspect 先返回参数；实际的外部片库两页与分类切换会保留缓存；详情滞留保护、选集/线路选择、空海报兼容；长剧集实响应支持（详情 820 集，两组、每 50 集切换），重复海报与请求头只传一份；资源入口可接收声明参数及完整媒体上下文；修复原生模块取消同时停止内置引擎的问题；更新模块支持说明和版本号。
 - Bundle ID：`studio.luma.yingyu.xs.beta`
 - 显示名：映屿 / Luma
 

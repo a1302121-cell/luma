@@ -8,7 +8,7 @@ function lumaRun(request, finish, host = {}) {
   function response(value) {
     error = 'result';
     const json = stringify(value);
-    check(typeof json === 'string' && json.length <= 65536);
+    check(typeof json === 'string' && json.length <= (request?.op === 'detail' ? 256 * 1024 : 65536));
     return json;
   }
   function resolve(name) {
@@ -70,27 +70,32 @@ function lumaRun(request, finish, host = {}) {
     if (op === 'inspect') {
       for (const entry of byId.values()) resolve(entry.functionName);
       if (search != null) { check(searchable); resolve(search.functionName); }
-      const resources = byId.has('loadResource') && entries.every(e => e.id !== 'loadResource');
-      return response({ ok: true, meta, items: [], view: { entries, searchable,
-        actions: [], hasResource: resources, hasSubtitle: byId.has('loadSubtitle') } });
+      const resources = byId.get('loadResource')?.type === 'stream';
+      const { filters } = lumaParameters(manifest.globalParams, [], request, host, false);
+      return response({ ok: true, meta, items: [], view: { entries, searchable, filters,
+        actions: [], hasResource: resources, hasDetail: typeof loadDetail === 'function',
+        hasSubtitle: byId.get('loadSubtitle')?.type === 'subtitle' } });
     }
 
     // 播放相关入口按固定 id 识别，函数名由模块自己声明。
     if (op === 'resource' || op === 'subtitle') {
       const wanted = op === 'resource' ? 'loadResource' : 'loadSubtitle';
       const entry = byId.get(wanted);
-      check(record(entry));
+      check(record(entry) && entry.type === (op === 'resource' ? 'stream' : 'subtitle'));
       const call = resolve(entry.functionName || wanted);
-      // 播放上下文一律按字符串传给模块，缺省字段直接省略。
+      const declared = lumaParameters(manifest.globalParams, entry.params, request, host, false);
+      // 媒体上下文仅传 Rex 约定字段，不能传入原始播放地址或请求头。
       const source = request.context;
-      const argument = {};
-      for (const key in source) {
+      const argument = declared.values;
+      const keys = ['id','type','seriesName','episodeName','tmdbId','imdbId','season','episode','link','airDate','runtime'];
+      if (op === 'subtitle') keys.push('title');
+      for (const key of keys) {
         if (!Object.prototype.hasOwnProperty.call(source, key)) continue;
         const value = source[key];
         if (value == null || value === '') continue;
         check(typeof key === 'string' && key.length <= 32);
         check(typeof value === 'string' || typeof value === 'number');
-        argument[key] = String(value).slice(0, 1024);
+        argument[key] = String(value).slice(0, key === 'link' ? 2048 : 1024);
       }
       error = 'execution';
       const raw = await call(argument);
@@ -105,6 +110,7 @@ function lumaRun(request, finish, host = {}) {
       const key = entryId ?? entries.find(item => item.type === 'video')?.id;
       const entry = op === 'search' ? search : byId.get(key);
       check(record(entry) && text(entry.title, 128));
+      check(['video','person'].includes(entry.type ?? 'video') || op === 'search');
       call = resolve(entry.functionName);
       error = 'metadata';
       let params;

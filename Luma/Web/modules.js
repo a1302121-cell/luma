@@ -1,7 +1,6 @@
 'use strict';
 // 外部 Rex 模块。原生包经 JSContext 沙箱执行，网页预览只能管理列表，不能联网执行。
 const moduleErrors={source:'模块文件无法读取',metadata:'模块信息不完整',version:'模块需要更高的脚本引擎版本',entry:'找不到模块入口',argument:'请检查筛选条件和搜索词',execution:'模块运行失败',result:'模块返回的数据不完整',timeout:'模块运行超时',disabled:'模块已停用',storage:'模块无法保存',missing:'模块不存在',network:'模块网络请求失败'};
-const moduleBusy=new Set();
 let moduleSerial=0,moduleFlight=null,moduleCache=null;
 
 function moduleBridge(kind,extra={}){
@@ -89,7 +88,7 @@ function moduleRow(record){
 function moduleCenter(layer){
  popup.innerHTML=`<div class="page">${header('模块中心')}
   <div class="about"><p>导入 Rex 单文件模块后，可在这里启用或删除。模块在独立沙箱中运行：只能访问 HTTPS 公网地址，不能读取本地文件。</p>
-  <p><small>当前支持：列表、详情、搜索、资源线路、字幕轨道、模块存储。暂不支持 TMDB 代理、模块弹窗与网页回调。</small></p></div>
+  <p><small>支持列表、详情、搜索、资源线路和模块存储。字幕接口可解析，播放器暂不显示外挂字幕。暂不支持 TMDB 代理、模块弹窗与网页回调。</small></p></div>
   <div class="inline">${native?act('moduleImport','导入模块文件','btn gold'):'<small class="hint">网页预览不能导入模块，请在 iPhone 应用中使用。</small>'}</div>
   <div id="moduleList"><div class="empty">正在读取模块…</div></div></div>`;
  refreshModuleCenter(layer);
@@ -148,7 +147,7 @@ const externalBase=path=>{
  if(typeof path!=='string'||!path)return '';
  if(/^https?:\/\//i.test(path))return path;
  if(path.startsWith('/'))return 'https://image.tmdb.org/t/p/w342'+path;
- return path;
+ return '';
 };
 function externalArt(item,wide=false){
  const src=externalBase(wide?(item.backdropPath||item.coverUrl||item.posterPath):(item.posterPath||item.coverUrl||item.detailPoster));
@@ -166,56 +165,116 @@ function externalSub(item){
  return escapeText(bits.filter(Boolean).join(' · '));
 }
 function externalDetail(layer,item){
- const detailLayer={kind:'externalDetail',moduleId:layer.moduleId,title:layer.title||'模块',
-  listLayer:layer,item,scroll:0,pages:layer.pages,shared:layer.shared};
- if(layers.length)layers.at(-1).scroll=popup.scrollTop;
- layers.push(detailLayer);showLayer();
- runExternal(layer.moduleId,{op:'detail',page:1,link:item.link||''}).then(reply=>{
-  if(layers.at(-1)!==detailLayer)return;
-  const row=reply.ok?reply.items?.[0]:null;
-  if(row)detailLayer.item=Object.assign({},item,row);
-  renderExternalDetail(detailLayer,detailLayer.item);
- });
+ const target={kind:'externalDetail',moduleId:layer.moduleId,title:layer.title||'模块',
+  hasResource:layer.hasResource,hasSubtitle:layer.hasSubtitle,inspect:layer.inspect,
+  local:layer.local,shared:layer.shared,original:item,item,selected:-1,error:'',loading:false,scroll:0};
+ layer.scroll=popup.scrollTop;layers.push(target);showLayer();
+ if(item.link&&layer.inspect?.hasDetail!==false)loadExternalDetail(target);
 }
-function externalLoading(layer,text){
- const box=$('#externalBody');
- if(box&&layers.at(-1)===layer)box.innerHTML=`<div class="empty">${escapeText(text)}</div>`;
+async function loadExternalDetail(layer){
+ if(layer?.kind!=='externalDetail')return;
+ layer.loading=true;layer.error='';renderExternalDetail(layer,layer.item);
+ const reply=await runExternal(layer.moduleId,{op:'detail',page:1,link:layer.original.link});
+ if(layers.at(-1)!==layer||reply.error==='cancelled')return;
+ layer.loading=false;
+ const row=reply.ok&&reply.items?.[0];
+ if(row)layer.item={...layer.original,...row};
+ else layer.error=moduleErrors[reply.error]||'没有读取到详情';
+ renderExternalDetail(layer,layer.item);
 }
 function renderExternalDetail(layer,item){
- const playable=!!(item.videoUrl||layer.hasResource||item.link);
  const episodes=Array.isArray(item.episodeItems)?item.episodeItems:[];
+ const playable=!!(item.videoUrl||layer.hasResource||episodes.length);
+ const selected=layer.selected>=0?episodes[layer.selected]:null;
+ const playText=selected?'播放 '+(selected.title||selected.name||'所选剧集'):episodes.length?'播放首集':'播放';
+ const status=layer.loading?'<p class="hint" role="status">正在读取详情…</p>':
+  layer.error?`<div class="moduleError">${escapeText(layer.error)} ${act('extDetailRetry','重新读取','pill')}</div>`:'';
+ const start=50*Math.min(Math.max(0,layer.group||0),Math.max(0,Math.ceil(episodes.length/50)-1));
+ const groups=episodes.length<=50?'':`<div class="extRanges"><span>分集范围</span><select id="extRange" aria-label="选择分集范围">${Array.from({length:Math.ceil(episodes.length/50)},(_,g)=>`<option value="${g}"${start===g*50?' selected':''}>${g*50+1} – ${Math.min((g+1)*50,episodes.length)}</option>`).join('')}</select></div>`;
+ const rows=episodes.slice(start,start+50).map((e,j)=>{const i=j+start;return act('extEp:'+i,escapeText(e.title||e.name||`第 ${e.episode??i+1} 集`),
+  'extEpisode'+(layer.selected===i?' current':''),'',`aria-pressed="${layer.selected===i}"`)}).join('');
  popup.innerHTML=`<article class="page externalPage">${header(escapeText(layer.title||'模块'))}
-  <div class="extHero">${externalArt(item,true)}</div>
-  <h1>${externalTitle(item)}</h1><div class="meta">${shMeta(item)}</div>
-  <div class="actions">${playable?act('extPlay','播放','btn gold'):''}${act('extBack','返回列表','btn')}</div>
-  ${item.description?`<p class="copy">${escapeText(item.description)}</p>`:''}
-  ${episodes.length?`<h2>选集</h2><div class="list">${episodes.map((e,i)=>act('extEp:'+i,externalArt(e)+`<span class="fill"><strong>${externalTitle(e)}</strong><small>${externalSub(e)}</small></span>`+icon('play',16))).join('')}</div>`:''}
-  <div class="foot">${escapeText(item.link||'')}</div></article>`;
- layer.item=item;
+  <div class="extSummary">${externalArt(item)}<div class="fill"><h1>${externalTitle(item)}</h1><div class="meta">${shMeta(item)}</div></div></div>
+  ${status}<div class="actions">${!layer.loading&&playable?act('extPlay',icon('play',16)+`<span>${escapeText(playText)}</span>`,'btn gold'):''}${act('extBack','返回列表','btn')}</div>
+  <div id="extProgress" role="status"></div>
+  ${episodes.length?`<div class="section-title"><h2>选集</h2><small>共 ${episodes.length} 集</small></div>${groups}<div class="extEpisodes">${rows}</div>`:''}
+  ${item.description?`<h2>简介</h2><p class="copy">${escapeText(item.description)}</p>`:''}</article>`;
  layer.episodes=episodes;
+ const range=$('#extRange');
+ if(groups&&range)range.onchange=()=>{
+  const index=Number(range.value);
+  if(!Number.isInteger(index)||index<0||index*50>=episodes.length)return;
+  const y=popup.scrollTop;layer.group=index;
+  renderExternalDetail(layer,item);popup.scrollTop=y;
+ };
 }
 function shMeta(item){
  return [item.releaseDate?escapeText(String(item.releaseDate)):'',item.genreTitle?escapeText(item.genreTitle):'',
   item.durationText?escapeText(item.durationText):'',item.rating?('★ '+item.rating):''].filter(Boolean)
   .map((text,i)=>`<span>${text}</span>`).join('');
 }
+// 先展示全局项，即使片库请求失败也可以改设置。
+async function inspectExternal(layer){
+ popup.innerHTML=`<div class="page">${header(escapeText(layer.title))}<div id="extBody"><div class="empty">正在读取模块…</div></div></div>`;
+ const reply=await runExternal(layer.moduleId,{op:'inspect'});
+ if(layers.at(-1)!==layer||reply.error==='cancelled')return;
+ if(!reply.ok||!reply.view){renderExternalError(layer,reply.error||'entry');return}
+ layer.inspect=reply.view;
+ layer.title=reply.meta?.title||layer.title;
+ layer.searchable=!!reply.view.searchable;
+ layer.entryId=layer.entryId||reply.view.entries[0]?.id;
+ layer.hasResource=!!reply.view.hasResource;
+ layer.hasSubtitle=!!reply.view.hasSubtitle;
+ externalBrowse(layer);
+}
 function externalBrowse(layer){
- const entry=layer.entry||{};
- popup.innerHTML=`<div class="page">${header(escapeText(layer.title||'模块'))}
-  <form id="extForm" class="search-line"><label class="bar">${icon('search',18)}<input id="extInput" type="search" enterkeyhint="search" autocomplete="off" maxlength="80" placeholder="在模块中搜索" aria-label="搜索"></label><button class="btn" type="submit">搜索</button></form>
-  <div id="extControls"></div><div id="extBody"><div class="empty">正在读取…</div></div></div>`;
- if(!layer.searchable)$('#extForm').remove();
+ if(!layer.inspect){inspectExternal(layer);return}
+ popup.innerHTML=`<div class="page extLibrary">${header(escapeText(layer.title||'模块'))}
+  ${layer.searchable?`<form id="extForm" class="search-line"><label class="bar">${icon('search',18)}<input id="extInput" type="search" enterkeyhint="search" autocomplete="off" maxlength="80" placeholder="在模块中搜索" aria-label="搜索"></label><button class="btn" type="submit">搜索</button></form>`:''}
+  <div id="extPrefs"></div><div id="extControls"></div><div id="extBody"></div></div>`;
  const input=$('#extInput');
- if(input){
-  input.value=layer.keyword||'';
+ if(layer.searchable&&input){
+  input.value=layer.keyword;
   $('#extForm').onsubmit=e=>{
    e.preventDefault();input.blur();
-   layer.keyword=input.value.trim();layer.pages=new Map();layer.page=1;layer.offsets=[0,0];
-   loadExternal(layer);
+   layer.keyword=input.value.trim();layer.searchParams={};resetExternal(layer);
   };
  }
+ externalSettings(layer,layer.inspect.filters||[]);
+ externalControls(layer,layer.inspect);
  loadExternal(layer);
 }
+function externalSettings(layer,filters){
+ const box=$('#extPrefs');
+ const inputs=filters.filter(f=>f.type==='input'&&f.global);
+ if(!box||!inputs.length)return;
+ box.innerHTML=`<details class="extSettings"><summary>模块设置 <small>${inputs.some(f=>f.configured)?'已配置':'使用默认值'}</small></summary>
+ <p class="hint">仅在此设备保存，内容会传给当前模块。只为信任的模块填写。</p>
+ ${inputs.map((f,i)=>`<form data-pref="${i}"><label>${escapeText(f.title)}
+ <input type="text" maxlength="1024" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="${f.configured?'已保存，输入新值可替换':'输入自定义值'}"></label>
+ <div class="inline"><button type="submit" class="pill on">保存并刷新</button>${f.configured?'<button type="button" class="pill">恢复默认</button>':''}</div></form>`).join('')}</details>`;
+ box.querySelectorAll('form').forEach((form,i)=>{
+  const save=async value=>{
+   if(layer.saving)return;
+   layer.saving=true;
+   const result=await moduleBridge('modulePreferences',{moduleId:layer.moduleId,changes:{[inputs[i].name]:value}});
+   layer.saving=false;
+   if(layers.at(-1)!==layer)return;
+   if(!result.ok){toast(moduleErrors[result.error]||'保存失败');return}
+   toast(value?'设置已保存':'已恢复默认值');
+   layer.inspect=null;clearExternalPages(layer);inspectExternal(layer);
+  };
+  const field=form.querySelector('input');
+  form.onsubmit=e=>{e.preventDefault();const value=field.value.trim();if(!value){toast('请先填写参数');return}field.blur();save(value)};
+  const clear=form.querySelector('[type="button"]');
+  if(clear)clear.onclick=()=>save('');
+ });
+}
+function clearExternalPages(layer){
+ layer.pages=new Map();layer.page=1;layer.offsets=[0,0];layer.reply=null;
+ popup.scrollTop=layer.scroll=0;
+}
+function resetExternal(layer){clearExternalPages(layer);loadExternal(layer)}
 function externalControls(layer,view){
  layer.view=view;
  const tabs=view.entries.map((entry,i)=>{
@@ -223,6 +282,7 @@ function externalControls(layer,view){
   return act('extEntry:'+i,escapeText(entry.title),active?'active':'');
  }).join('');
  const filters=(view.filters||[]).map((filter,i)=>{
+  if(!Array.isArray(filter.options))return '';
   const options=filter.options.map((option,j)=>`<option value="${j}"${option.value===filter.value?' selected':''}>${escapeText(option.title)}</option>`).join('');
   const selected=filter.options.find(option=>option.value===filter.value);
   return `<label class="journeyFilter"><span>${escapeText(selected?.title||filter.title)}</span>${icon('down',14)}<select data-extfilter="${i}" aria-label="${escapeText(filter.title)}">${options}</select></label>`;
@@ -232,102 +292,112 @@ function externalControls(layer,view){
  box.innerHTML=`<div class="journeyTabs">${tabs}</div><div class="journeyFilters">${filters}</div>`;
  box.onchange=e=>{
   const filter=view.filters[Number(e.target.dataset.extfilter)];
-  const choice=filter?.options[Number(e.target.value)];
+  const choice=filter?.options?.[Number(e.target.value)];
   if(!choice)return;
-  const target=filter.global?layer.shared:layer.local;
+  const target=filter.global?layer.shared:(layer.keyword?layer.searchParams:layer.local);
   target[filter.name]=choice.value;
-  layer.pages=new Map();layer.page=1;layer.offsets=[0,0];
-  loadExternal(layer);
+  resetExternal(layer);
  };
 }
-function loadExternal(layer){
+async function loadExternal(layer){
  if(layers.at(-1)!==layer)return;
  cancelExternal();
- layer.pages=layer.pages||new Map();layer.offsets=layer.offsets||[0,0];
- layer.shared=layer.shared||{};layer.local=layer.local||{};
- const {page,keyword}=layer;
- const request=keyword?{op:'search',keyword,page,params:{...layer.shared}}:
-  {op:'list',page,params:{...layer.shared,...layer.local},view:1};
- if(!keyword&&layer.entryId)request.entryId=layer.entryId;
- if(layer.pages.has(page)){
-  const cached=layer.pages.get(page);
-  if(cached.view&&!keyword)applyExternalView(layer,cached.view);
-  renderExternal(layer,cached);return;
+ const body=$('#extBody'),{page,keyword,pages}=layer;
+ if(!body)return;
+ if(!keyword&&!layer.entryId){body.innerHTML='<div class="empty">输入关键词开始搜索</div>';return}
+ const request={op:keyword?'search':'list',page,offset:layer.offsets[page]||0,view:1,
+  params:{...layer.shared,...(keyword?layer.searchParams:layer.local)}};
+ if(keyword)request.keyword=keyword;else request.entryId=layer.entryId;
+ let reply=pages.get(page);
+ if(!reply){
+  layer.reply=null;
+  body.innerHTML='<div class="empty" role="status">正在加载…</div>';
+  reply=await runExternal(layer.moduleId,request);
+  if(layers.at(-1)!==layer||layer.pages!==pages||layer.page!==page||reply.error==='cancelled')return;
+  if(!reply.ok||!Array.isArray(reply.items)){renderExternalError(layer,reply.error);return}
+  const count=reply.items.length;
+  layer.offsets[page+1]=request.offset+count;
+  // 当前页立即渲染，下一页只在用户翻页时请求。保留有限的返回缓存。
+  reply.hasNext=!!(reply.view?.pageable&&count&&(!reply.view.pageSize||count>=reply.view.pageSize));
+  pages.set(page,reply);
+  if(pages.size>8)pages.delete(pages.keys().next().value);
+  if(page>1&&!count&&pages.has(page-1))pages.get(page-1).hasNext=false;
  }
- const read=n=>layer.pages.has(n)?Promise.resolve(layer.pages.get(n)):
-  runExternal(layer.moduleId,{...request,page:n}).then(reply=>{if(reply.ok)layer.pages.set(n,reply);return reply});
- externalLoading(layer,'正在读取模块…');
- read(page).then(reply=>{
-  if(layers.at(-1)!==layer)return;
-  if(!reply.ok){renderExternalError(layer,reply.error);return}
-  if(reply.view&&!keyword){applyExternalView(layer,reply.view);if(!layer.entryId)layer.entryId=reply.view.entryId}
-  const end=(layer.offsets[page+1]=(layer.offsets[page]||0)+reply.items.length);
-  if(!reply.view?.pageable||!reply.items.length||(reply.view.pageSize&&reply.items.length<reply.view.pageSize)){
-   reply.hasNext=false;renderExternal(layer,reply);return;
-  }
-  read(page+1).then(next=>{
-   if(layers.at(-1)!==layer)return;
-   reply.hasNext=!!(next.ok&&next.items.length>0);
-   renderExternal(layer,reply);
-  });
- });
-}
-function applyExternalView(layer,view){
- externalControls(layer,view);
+ if(reply.view)externalControls(layer,reply.view);
+ renderExternal(layer,reply);
 }
 function renderExternalError(layer,code){
  const box=$('#extBody');
  if(!box)return;
- box.innerHTML=`<div class="empty">${icon('info',32)}${escapeText(moduleErrors[code]||'模块没有返回可用数据')}${act('extRetry','重试','btn')}</div>`;
+ box.innerHTML=`<div class="empty">${icon('info',32)}${escapeText(moduleErrors[code]||'模块没有返回可用数据')}${act('extRetry','重试','btn')}${layer.page>1?act('extPrev','返回上一页','pill'):''}</div>`;
 }
 function renderExternal(layer,reply){
  layer.reply=reply;
  const rows=reply.items;
- const summary=layer.keyword?'搜索结果':escapeText(reply.view?.entries?.find(e=>e.id===layer.entryId)?.title||'');
- const cards=rows.map((item,i)=>{
-  const wide=!!(item.backdropPath||item.subtitle||item.description);
-  const index=layer.rowIndex=layer.rowIndex||new Map();
-  index.set(i,item);
-  return act('extInfo:'+i,wide?
-   `<div class="widepic">${externalArt(item,true)}</div><span class="fill"><strong>${externalTitle(item)}</strong><small>${externalSub(item)}</small></span>`+icon('next',16):
-   `<div class="posterWrap">${externalArt(item)}</div><strong>${externalTitle(item)}</strong><small>${externalSub(item)}</small>`,'extItem'+(wide?' extWide':''));
- }).join('');
+ const summary=layer.keyword?'搜索结果':escapeText(reply.view?.entries?.find(e=>e.id===layer.entryId)?.title||'片库');
+ const cards=rows.map((item,i)=>act('extInfo:'+i,externalArt(item)+
+  `<strong class="clip">${externalTitle(item)}</strong><small>${externalSub(item)}</small>`,'tile extItem')).join('');
  const body=$('#extBody');
  if(!body)return;
- body.innerHTML=`<div class="section-title"><h2>${summary}</h2><small>${rows.length?'第 '+layer.page+' 页':''}</small></div>`+
-  (cards||`<div class="empty">${layer.page>1?'已经浏览完全部结果':'没有找到内容'}</div>`)+
+ body.innerHTML=`<div class="section-title"><h2>${summary}</h2><small>第 ${layer.page} 页 · ${rows.length} 条</small></div>`+
+  (cards?`<div class="grid">${cards}</div>`:`<div class="empty">${layer.page>1?'已经浏览完全部结果':'没有找到内容'}</div>`)+
   `<div class="journeyPages">${layer.page>1?act('extPrev',icon('back',16)+'上一页','pill'):''}${reply.hasNext?act('extNext','下一页'+icon('next',16),'pill on'):''}</div>`+
   `<div class="foot">${escapeText(reply.meta?.title||layer.title||'')} · v${escapeText(reply.meta?.version||'')}</div>`;
 }
-function externalPlay(layer,item){
- item=item||layer.item;
- if(!item){toast('没有可播放的内容');return}
- const headers=item.customHeaders||{};
- const direct=item.videoUrl;
- if(direct){
-  if(native)native.postMessage({kind:'stream',url:direct,headers,start:0});
-  else toast('网页预览不能播放模块线路');
-  return;
- }
- if(!layer.hasResource){
-  if(native&&item.link)externalTryResource(layer,item);
-  else toast('这个模块没有资源入口');
-  return;
- }
- externalTryResource(layer,item);
+function extEpisode(index){
+ const layer=layers.at(-1),row=layer?.episodes?.[Number(index)];
+ if(!row||layer.loading)return;
+ layer.selected=Number(index);
+ const y=popup.scrollTop;
+ renderExternalDetail(layer,layer.item);popup.scrollTop=y;
+ externalPlay(layer);
 }
-function externalTryResource(layer,item){
- toast('正在获取播放线路…');
+function externalContext(item,episode){
+ const raw={id:episode?.id??item.id,type:['tv','movie'].includes(item.mediaType)?item.mediaType:'other',
+  seriesName:item.title||item.name,episodeName:episode?.title||episode?.name,
+  season:episode?.season??item.season,episode:episode?.episode??item.episode,
+  link:episode?.link||item.link,airDate:episode?.releaseDate||item.releaseDate,
+  runtime:episode?.duration??item.duration,tmdbId:item.type==='tmdb'?item.id:item.tmdbId,imdbId:item.imdbId};
  const context={};
- const links={id:String(item.id??''),type:item.mediaType==='tv'?'tv':'movie',
-  seriesName:item.title||item.name||'',link:item.link||''};
- for(const key in links)if(links[key])context[key]=links[key];
- runExternal(layer.moduleId,{op:'resource',page:1,context}).then(reply=>{
-  if(!reply.ok||!reply.items?.length){toast(moduleErrors[reply.error]||'没有可用的播放线路');return}
-  const stream=reply.items[0];
-  if(native)native.postMessage({kind:'stream',url:stream.url,headers:stream.customHeaders||{},start:0});
-  else toast('网页预览不能播放模块线路');
- });
+ for(const [key,value] of Object.entries(raw))if(value!=null&&value!=='')context[key]=String(value);
+ return context;
+}
+async function externalPlay(layer){
+ if(layer?.kind!=='externalDetail'||layer.loading||layers.at(-1)!==layer)return;
+ if(!native){toast('网页预览不能播放模块线路');return}
+ const item=layer.item,episode=layer.episodes?.[Math.max(0,layer.selected)];
+ const direct=episode||item;
+ cancelExternal();
+ if(direct.videoUrl){startExternalStream({url:direct.videoUrl,customHeaders:direct.customHeaders||item.customHeaders});return}
+ if(!layer.hasResource){toast('这个模块没有资源入口');return}
+ const box=$('#extProgress');if(box)box.textContent='正在获取播放线路…';
+ const context=externalContext(item,episode);
+ const reply=await runExternal(layer.moduleId,{op:'resource',page:1,context,params:{...layer.shared}});
+ if(layers.at(-1)!==layer||reply.error==='cancelled')return;
+ if(!reply.ok||!reply.items?.length){
+  if(box)box.textContent=moduleErrors[reply.error]||'没有可用的播放线路';return;
+ }
+ if(box)box.textContent='';
+ if(reply.items.length===1){startExternalStream(reply.items[0]);return}
+ layer.scroll=popup.scrollTop;
+ layers.push({kind:'extStreams',item,episode,streams:reply.items,selected:-1,scroll:0});showLayer();
+}
+function startExternalStream(stream){
+ openSource({kind:'stream',url:stream.url,headers:stream.customHeaders||{},start:0});
+}
+function renderStreams(layer){
+ const rows=layer.streams.map((stream,i)=>act('extStream:'+i,
+  `<span class="extStreamIcon">${icon('play',16)}</span><span class="fill"><strong>${escapeText(stream.name)}</strong><small>${escapeText(stream.description||'线路 '+(i+1))}</small></span>${icon('next',16)}`,
+  'extStreamRow'+(layer.selected===i?' current':''))).join('');
+ popup.innerHTML=`<div class="page extStreamsPage">${header('选择线路')}
+  <h1>${externalTitle(layer.item)}</h1><p class="hint">${layer.episode?externalTitle(layer.episode)+' · ':''}${layer.streams.length} 条线路可选</p>
+  <div class="extStreamList">${rows}</div>${act('extBack','返回详情','btn')}</div>`;
+}
+function chooseStream(layer,index){
+ if(layer?.kind!=='extStreams'||!layer.streams[index])return;
+ layer.selected=index;
+ const top=popup.scrollTop;renderStreams(layer);popup.scrollTop=top;
+ startExternalStream(layer.streams[index]);
 }
 
 /* ---------- 外部模块图层动作 ---------- */
@@ -340,32 +410,22 @@ function openExternalModule(id){
  if(record.entries===0&&!record.searchable){toast('模块没有可用入口');return}
  if(layers.length)layers.at(-1).scroll=popup.scrollTop;
  const layer={kind:'external',moduleId:id,title:record.title,searchable:record.searchable,
-  pages:new Map(),page:1,offsets:[0,0],shared:{},local:{},keyword:'',entryId:null,hasResource:record.hasResource!==false};
+  pages:new Map(),page:1,offsets:[0,0],shared:{},local:{},keyword:'',entryId:null,hasResource:false,searchParams:{}};
  layers.push(layer);
- popup.hidden=false;lock();
- // 先取入口清单，再按入口加载列表。
- runExternal(id,{op:'inspect'}).then(reply=>{
-  if(layers.at(-1)!==layer)return;
-  if(!reply.ok||!reply.view){renderExternalError(layer,reply.error||'entry');return}
-  layer.view=reply.view;
-  layer.title=reply.meta?.title||layer.title;
-  layer.hasResource=reply.view.hasResource!==false;
-  layer.hasSubtitle=!!reply.view.hasSubtitle;
-  externalBrowse(layer);
- });
+ showLayer();
 }
 function extEntry(index){
  const layer=layers.at(-1);
  const entry=layer?.view?.entries?.[Number(index)];
  if(!entry)return;
  if(layer.entryId!==entry.id)layer.local={};
- layer.entryId=entry.id;layer.keyword='';layer.pages=new Map();layer.offsets=[0,0];layer.page=1;
- popup.scrollTop=layer.scroll=0;
- loadExternal(layer);
+ layer.entryId=entry.id;layer.keyword='';
+ const input=$('#extInput');if(input)input.value='';
+ resetExternal(layer);
 }
 function extPage(delta){
  const layer=layers.at(-1);
- if(layer?.kind!=='external'||!layer.reply)return;
+ if(layer?.kind!=='external'||(delta>0&&!layer.reply))return;
  if(delta<0&&layer.page<=1)return;
  if(delta>0&&!layer.reply.hasNext)return;
  layer.page+=delta;layer.reply=null;
@@ -377,18 +437,8 @@ function extInfo(index){
  const layer=layers.at(-1);
  const item=layer?.reply?.items?.[Number(index)];
  if(!item)return;
- if(!item.link){externalDetail(layer,item);return}
  externalDetail(layer,item);
 }
-function extEpisode(index){
- const layer=layers.at(-1);
- const row=layer?.episodes?.[Number(index)];
- if(!row)return;
- const merged=Object.assign({},layer.item,row,{episodeItems:undefined});
- layer.item=merged;
- externalPlay(layer,merged);
-}
-
 /* ---------- 模块调试日志 ---------- */
 function moduleLogs(id){
  const list=moduleCache||[];
