@@ -24,7 +24,7 @@ function preview(useNative=true){
   });
   context.window=context;
   const run=code=>vm.runInContext(code,context);
-  for(const name of ['catalog','icons','app','playback','discovery']){
+  for(const name of ['catalog','icons','modules','app','playback','discovery']){
     const file=path.join(__dirname,'../Luma/Web',name+'.js');
     new vm.Script(fs.readFileSync(file,'utf8'),{filename:file}).runInContext(context);
   }

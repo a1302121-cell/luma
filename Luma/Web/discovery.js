@@ -10,7 +10,7 @@ function stopDiscovery(){
  const job=flight;flight=null;
  if(!job)return;
  clearTimeout(job.timer);job.frame?.remove();
- if(native){try{native.postMessage({kind:'moduleCancel'})}catch(_){}}
+ if(native){try{native.postMessage({kind:'moduleCancel',scope:'builtin'})}catch(_){}}
 }
 function requestDiscovery(request,callback){
  stopDiscovery();

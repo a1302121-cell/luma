@@ -28,3 +28,29 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .journeyPages:empty{display:none}
 @media(max-width:390px){.journeyTabs{gap:14px}.journeyTabs button{font-size:15px}.journeyFilter{font-size:12px;padding:0 9px;gap:3px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- 外部模块 ---------- */
+.extItem{display:block;min-width:0}
+.extWide{display:flex;width:100%;align-items:center;gap:12px;padding:12px 0;margin:0}
+.extWide+.extWide{border-top:1px solid #ffffff0e}
+.extWide .widepic{width:32%;max-width:150px;aspect-ratio:1.62;border-radius:10px;flex:none}
+.extWide strong{display:block;font-size:15px;margin-bottom:5px}
+.extWide small{display:block;color:#b0b5c0;line-height:1.45}
+.extWide>svg{color:var(--muted)}
+.posterWrap{aspect-ratio:360/505;border-radius:13px;overflow:hidden;background:var(--card);position:relative}
+.extItem strong,.extItem small{display:block}
+.extItem strong{font-size:14px;font-weight:600;margin:9px 0 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.extItem small{color:var(--muted);font-size:12px}
+.noArt{display:grid;place-items:center;color:#767c88;min-height:120px}
+.extHero{aspect-ratio:1.89;border-radius:16px;overflow:hidden;background:var(--card);margin-bottom:18px}
+.externalPage .meta{flex-wrap:wrap;color:#c9ccd4}
+.moduleRow{display:flex;align-items:center;gap:10px;padding:14px 15px;background:var(--card);border-radius:16px;margin-bottom:11px}
+.moduleOpen{flex:1;min-width:0;display:block}
+.moduleOpen strong{display:block;font-size:16px;margin-bottom:5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.moduleOpen small{display:block;font-size:12px;color:var(--muted);line-height:1.5}
+.moduleRow .pill{min-height:31px;padding:0 13px;font-size:13px;flex:none}
+.moduleTrash{padding:8px;color:#8b919c;flex:none}
+.moduleError{margin-bottom:12px;padding:12px 14px;border-radius:12px;background:#ff926122;color:#ffc0a1;font-size:13px;line-height:1.5}
+.logList{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.logList code{display:block;padding:9px 11px;border-radius:9px;background:#ffffff0a;color:#c3c8d2;
+ font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word}

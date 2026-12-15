@@ -11,53 +11,57 @@
 - SDK：`/root/Luma_build/iPhoneOS16.5.sdk`（theos/sdks，约 233MB，含 headers+tbd）
 - 资源：ffmpeg 6.1.2、python3+Pillow、node 22、zip、git 2.47.3
 - **一键构建**：`sh /root/Luma_build/build.sh` → 输出 `Luma-<版本>-unsigned.ipa`
-- 编译分两步，先生成 LLVM 位码再编译 ARM64，使用 `.objects/` 缓存，按源文件、头文件与编译参数判断是否重编。一次命令里连续跑两步 clang 容易让执行器停止：如遇中断，逐步执行 `clang -emit-llvm` 和 `clang -c` 即可，不必重走整条构建。
+- 编译分两步，先生成 LLVM 位码再编译 ARM64，使用 `.objects/` 缓存。一次命令里连续跑两步 clang 容易让执行器停止：遇中断就分步执行 `clang -emit-llvm` 和 `clang -c`。**本轮连续两次被打断，务必坚持单步编译。**
 
 ## 关键路径
 - 工程根：`/root/Luma_build`
-- `Luma/main.m` 负责 UIKit、WKWebView、AVPlayer 和文件选择。`Luma/Playback.h` 实现计时逻辑。`Luma/ModuleEngine.{h,m}` 管理每个请求的 JavaScriptCore 上下文。
-- `Luma/Web/` 包含入口 index.html、原有片库、playback.js、discovery.js 和 media/。`modules/` 中的 showcase.js 与 runtime.js 由原生引擎加载，preview.html 仅用于网页预览。
+- `Luma/main.m` 负责 UIKit、WKWebView、AVPlayer、文件选择与模块消息分发。`Luma/Playback.h` 实现计时逻辑。`Luma/ModuleEngine.{h,m}` 运行随包内置片单（严格离线限制）。
+- **外部模块**：`Luma/ModuleStore.{h,m}`（导入、启用、删除、私有目录、索引）、`Luma/ModuleSandbox.{h,m}`（JSContext 沙箱、执行时限、网络白名单、存储配额、日志）。
+- 前端：`Luma/Web/` 的 index.html、app.js、catalog.js、playback.js、discovery.js（内置片单）、modules.js（模块中心 + 外部浏览）。`Luma/Web/engine/` 的 shim.js（Widget 实现）、runtime.js（入口与解码调度）、items.js（外部条目解码）、parameters.js（参数适配）、cheerio.bundle.js。
 - 图标/plist：`Luma/Icon.png`、`Luma/AppIcon*.png`、`Luma/Info.plist`（由 `icons.py` 生成）
-- 媒体生产：`assets.py`（转码）、`posters.py`（竖版海报）、`frames.py`（抽帧）、`library.py`（素材抓取）
 - **手机预览版**：`/var/minis/workspace/Luma/`（同步自 Luma/Web，用户可直接点开体验）
-- 本轮产物 `/root/Luma_build/Luma-0.3.0-unsigned.ipa`，25,756,378 字节，ARM64，最低 iOS 16.0。v0.1.0 与 v0.2.0 包仍保留。
+- 本轮产物 `/root/Luma_build/Luma-0.4.0-unsigned.ipa`，24.7MB，ARM64，最低 iOS 16.0，SHA-256 `b3a37bbd…723709f`。
 
 ## 当前版本
-- **v0.3.0**（构建号 3，未签名 IPA 已产出并校验）
+- **v0.4.0**（构建号 4，未签名 IPA 已产出并校验）
 - Bundle ID：`studio.luma.yingyu.xs.beta`
 - 显示名：映屿 / Luma
 
 ## 已完成
 - 前端：首页横滑推荐、海报墙、搜索、分类筛选、详情、主题片单选集、收藏、历史、断点续播、倍速、全屏、本地文件、HTTPS 直链
-- 8 部 Blender 开放电影离线片段（H.264+AAC，各约 17~20s，共 24.5MB）+ 竖版海报 + 字标
-- 原生端使用 WKWebView、AVPlayerViewController、场景生命周期和安全作用域文件访问。支持全屏播放、进度回写与样片续播。
-- v0.2.0 增加起播 18 秒、停滞 25 秒的前台超时判断，区分网络、权限、文件和编码错误。支持重试、修改地址及重选文件，未增加解码器。
-- 首页和片库可进入内置片单「光影漫游」。每次请求独立 JSContext，支持 Promise，带有请求取消与过期回调过滤。网页预览用隔离的 iframe 加载同一组脚本。当前只处理随包片单和内置短片。
-- 构建脚本分步生成对象文件并链接 JavaScriptCore。Git 已纳入 index.html 和 modules/preview.html。
-- 视觉采用深色界面，保留原海报、渐变、横屏和平板布局。
-- v0.3.0 补齐模块协议：入口由元数据声明，支持全局与入口筛选、页码/偏移/语言/时区等参数类型、条件显示、翻页与最低版本检查；新增通用影片条目与详情解码，内置片单仍保持严格的 `luma:clip:` 离线限制。
-- 「光影漫游」升到模块 v1.1.0：新增「光影年表」入口，每页 3 部、从第 0 页起、支持年份正序/倒序；「短片精选」每页 4 部。类型筛选同时作用于列表、年表与搜索；搜索继承当前类型。片单页支持连续翻页、切换入口与从详情返回后保留页码。
+- 8 部 Blender 开放电影离线片段 + 竖版海报 + 字标，共 24.5MB
+- 原生：WKWebView、AVPlayerViewController、场景生命周期、安全作用域文件访问、播放进度回写
+- v0.2.0：起播 18 秒 / 停滞 25 秒超时，区分网络、权限、文件与编码错误，支持重试与修改地址
+- v0.3.0：模块协议补齐（入口声明、参数类型与默认值、条件显示、页码/偏移/语言/时区、最低版本检查、通用条目与详情解码）；「光影漫游」v1.1.0 增加年表与筛选联动
+- **v0.4.0 外部 Rex 模块**：
+  - 沙箱：每模块独立 JSContext，`JSContextGroupSetExecutionTimeLimit` 8 秒硬性中断（dlopen 取符号，符号缺失时降级为只做超时提示）；仅 HTTPS 且拒绝内网/回环主机；重定向逐跳校验；响应 4MB 上限；请求数上限 40/次；存储 256KB、单值 32KB；`console.*` 最近 120 条日志。
+  - shim：`Widget.http`（get/post/put/delete/request，自动解析 JSON、`decodable:false` 保留文本、3–40 秒 timeout、返回 headers）、`Widget.storage`、`Widget.i18n`、`Widget.html`（Cheerio 按需加载）、`Widget.utils`、`Widget.tmdb`/`alert`/`openWebView` 明确报「暂不支持」。
+  - 协议：inspect/list/search/detail/resource/subtitle 全链路，资源与字幕入口按固定 id `loadResource`/`loadSubtitle` 调用，播放上下文按字符串传递。
+  - 条目解码：严格校验 id/type/title/link/posterPath/customHeaders，保留 `videoUrl`/`playerType`/`customHeaders`/`subtitles`，拒绝 `javascript:`/`file:`/内嵌账号链接与畸形请求头。
+  - UI：首页与「我的」进入模块中心，支持导入（系统文件选择）、启用/停用、删除、调试日志、入口列表与搜索、详情页、线路选择与起播。原生播放器支持自定义请求头。
+  - 内置片单与外部模块使用**独立回复通道**（`lumaModuleReply` / `lumaExternalReply`），互不拦截。
 
 ## 2026-12-15 本轮验证
-- 脚本测试 32 项全过：`node tests/modules.test.cjs` 7 项、`items.test.cjs` 10 项、`protocol.test.cjs` 9 项、`bridge.test.cjs` 5 项、`journey.test.cjs` 1 项。计时测试用 `clang -std=c11 -Wall -Wextra -Werror tests/playback.c -lm -o /tmp/luma-watch && /tmp/luma-watch`。
-- Rex 离线工具验证元数据无问题，并核对短片精选两页、年表新旧排序和末页、类型筛选、详情与空搜索。
-- WebKit 预览验证入口切换、连续翻页、年表起页、年份正序、类型筛选、搜索、空结果、详情返回后保留页码，以及从片单详情起播到 readyState 4。
-- 未签名 IPA 通过 ZIP 完整性检查，包内网页脚本与源码逐字节一致。共享副本与构建结果的 SHA-256 均为 `64f370f263917f74e6ae8e2bad9fad4c302f3215d51a1c7304804c78f8ee966e`。
+- 脚本测试 44 项全过：modules 7、items 10、protocol 9、bridge 5、journey 1、external 7、center 5。
+- 新测试覆盖：入口类型过滤（stream/subtitle 不进可浏览入口）、link 允许模块自有标识但拒绝危险协议、请求头超量整项拒绝、JSON 自动解析与响应头、i18n 简繁不回退、取消请求立即结算 Promise、过期回复丢弃、日志转义。
+- WebKit 预览：模块中心在网页预览下给出「不能运行外部模块」的明确提示；内置片单、搜索、翻页回归正常，无脚本错误。
+- IPA 结构检查：Web/engine 下 5 个脚本与 cheerio 均已打包，ARM64、magic 0xfeedfacf。
 
 ## 下一步（按 TASK 优先级）
-用户已选 **A（自行侧载）**。跨会话使用 [下载映屿 v0.3.0](minis://shared/Luma/releases/Luma-0.3.0-unsigned.ipa)。
+用户已选 **A（自行侧载）**。跨会话使用 [下载映屿 v0.4.0](minis://shared/Luma/releases/Luma-0.4.0-final-unsigned.ipa)。
 
-TASK-01 等待用户安装反馈，之后进行 TASK-02。TASK-05 已补齐参数默认值、入口选择、版本校验和通用条目。下一步等待用户提供模块以推进 TASK-06；可先做 TASK-07 的模块列表和启停，但外部脚本导入仍属未开放范围，需先补隔离与资源限制。相关规范在 `/var/minis/skills/rex-modules/references/guide.md`。
-
-`/var/minis/workspace/` 随会话变化。同步时可将 media/ 和其余文件分批复制，避免一次命令超出传输限额。
+1. **TASK-02 真机验收（最高优先）**：装 v0.4.0 后重点核查——模块中心导入/启用/删除、外部模块列表与搜索、详情返回、线路起播（含自定义请求头）、沙箱超时提示、日志页；以及上轮遗留的关闭后再播放、播放超时、文件选择取消、片单分页。
+2. **TASK-06**：等用户提供真实 Rex 模块做兼容验证；若模块用到 `Widget.alert`/`openWebView`/`Widget.tmdb`，需按真机反馈决定是否补原生界面与 TMDB 代理。
+3. **TASK-08**：资源/字幕接口已通，字幕轨道渲染与弹幕渲染层待做。
 
 ## 已知限制
-- 原生包需要自行签名安装。未真机验证原生界面、JSContext 调用、AVPlayer 和实际网络流。
-- 未开放外部 Rex 脚本导入、Widget.http 等功能。响应超时仅终止等待，不能抢占同步执行的任意第三方脚本。
-- 未接入 TMDB、Emby、Jellyfin、WebDAV、字幕、弹幕及 HDR。
+- 原生包需要自行签名安装。**沙箱与原生播放头未经真机验证**（无 iOS 设备/模拟器）。
+- 执行时限依赖私有符号 `JSContextGroupSetExecutionTimeLimit`，取不到时只有超时提示，不能抢占死循环。
+- `Widget.tmdb`、`Widget.alert`、`Widget.openWebView`、弹幕、Emby/Jellyfin/WebDAV 未实现。
+- 共享目录 `releases/` 有 3 个中间产物（`Luma-0.4.0-unsigned.ipa`、`-b4`、`.new`）因文件保护无法删除，需用户在设置中清理。
 
 ## 协作约定
 - 每轮结束：更新本文件 + TASKS.md，`git commit -m "vX.Y.Z: 摘要"`
-- 改动前端后必须同步到 `/var/minis/workspace/Luma/`（用户可预览）
+- 改动前端后必须同步到 `/var/minis/workspace/Luma/`（分批复制，media 一次可能超限）
 - 改版本号：`Luma/Info.plist` 的 CFBundleShortVersionString + CFBundleVersion
 - 不给用户输出敏感信息（Apple ID 密码、p12 密码、配对文件）

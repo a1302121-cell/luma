@@ -1,6 +1,8 @@
 // 映屿 Luma. UIKit, WKWebView, AVKit. Deployment target iOS 16.
 #import "Playback.h"
 #import "ModuleEngine.h"
+#import "ModuleStore.h"
+#import "ModuleSandbox.h"
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import <AVFoundation/AVFoundation.h>
@@ -54,6 +56,10 @@ static NSString *failureReason(NSError *error, BOOL local) {
 @property(nonatomic,assign) LumaWatch clockState;
 @property(nonatomic,copy) NSString *reason;
 @property(nonatomic,strong) LumaModuleEngine *modules;
+@property(nonatomic,strong) LumaModuleStore *store;
+@property(nonatomic,strong) LumaModuleSandbox *sandbox;
+@property(nonatomic,assign) BOOL pickingModule;
+@property(nonatomic,strong) NSNumber *pickingToken;
 @end
 
 // WKUserContentController holds a strong reference to message handlers.
@@ -90,16 +96,108 @@ static NSString *failureReason(NSError *error, BOOL local) {
     [self.modules cancel];
     if(self.indexFile) [self.web loadFileURL:self.indexFile allowingReadAccessToURL:self.indexFile.URLByDeletingLastPathComponent];
 }
+- (LumaModuleStore *)store {
+    if (!_store) {
+        NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+        _store = [[LumaModuleStore alloc] initWithRoot:[base URLByAppendingPathComponent:@"Modules" isDirectory:YES]];
+    }
+    return _store;
+}
+- (LumaModuleSandbox *)sandbox {
+    if (!_sandbox) {
+        NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+        _sandbox = [[LumaModuleSandbox alloc] initWithRoot:[base URLByAppendingPathComponent:@"ModuleData" isDirectory:YES]];
+    }
+    return _sandbox;
+}
+- (void)replyModule:(NSNumber *)token reply:(NSDictionary *)reply {
+    [self replyTo:@"lumaModuleReply" token:token reply:reply];
+}
+- (void)replyExternal:(NSNumber *)token reply:(NSDictionary *)reply {
+    [self replyTo:@"lumaExternalReply" token:token reply:reply];
+}
+- (void)replyTo:(NSString *)function token:(NSNumber *)token reply:(NSDictionary *)reply {
+    NSDictionary *payload=reply ?: @{};
+    NSString *script=[NSString stringWithFormat:@"window.%@?.(token, reply)", function];
+    [self.web callAsyncJavaScript:script
+        arguments:@{@"token":token ?: @0, @"reply":payload} inFrame:nil
+        inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+}
 - (void)runModule:(NSDictionary *)message {
-    if (!self.modules) self.modules=[LumaModuleEngine new];
     NSNumber *token=message[@"token"];
     if (![token isKindOfClass:NSNumber.class]) return;
+    NSString *scope=message[@"scope"];
+    if ([scope isEqualToString:@"external"]) { [self runExternal:message token:token]; return; }
+    if (!self.modules) self.modules=[LumaModuleEngine new];
     __weak typeof(self) weakSelf=self;
     [self.modules run:message[@"request"] completion:^(NSDictionary *reply) {
-        [weakSelf.web callAsyncJavaScript:@"window.lumaModuleReply?.(token, reply)"
-            arguments:@{@"token":token, @"reply":reply} inFrame:nil
-            inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+        [weakSelf replyModule:token reply:reply];
     }];
+}- (void)runExternal:(NSDictionary *)message token:(NSNumber *)token {
+    NSString *moduleId=message[@"moduleId"];
+    NSDictionary *request=message[@"request"];
+    if (![moduleId isKindOfClass:NSString.class] || ![request isKindOfClass:NSDictionary.class]) {
+        [self replyExternal:token reply:@{@"ok":@NO, @"error":@"argument"}]; return;
+    }
+    NSDictionary *record=[self.store recordForId:moduleId];
+    if (!record || ![record[@"enabled"] boolValue]) {
+        [self replyExternal:token reply:@{@"ok":@NO, @"error":@"disabled"}]; return;
+    }
+    NSString *source=[self.store sourceForId:moduleId];
+    if (!source.length) { [self replyExternal:token reply:@{@"ok":@NO, @"error":@"source"}]; return; }
+    NSMutableDictionary *module=[record mutableCopy];
+    module[@"source"]=source;
+    __weak typeof(self) weakSelf=self;
+    [self.sandbox runRequest:request module:module completion:^(NSDictionary *reply) {
+        [weakSelf replyExternal:token reply:reply];
+    }];
+}
+- (void)moduleList:(NSNumber *)token {
+    NSMutableArray *rows=[NSMutableArray array];
+    for (NSDictionary *record in [self.store list]) {
+        [rows addObject:@{@"id":record[@"id"], @"title":record[@"title"], @"version":record[@"version"],
+            @"requiredVersion":record[@"requiredVersion"], @"author":record[@"author"],
+            @"description":record[@"description"], @"entries":record[@"entries"],
+            @"searchable":record[@"searchable"], @"enabled":record[@"enabled"]}];
+    }
+    [self replyExternal:token reply:@{@"ok":@YES, @"modules":rows}];
+}
+- (void)importModule:(NSDictionary *)message token:(NSNumber *)token {
+    NSString *source=message[@"source"];
+    if (![source isKindOfClass:NSString.class] || !source.length || source.length>512*1024) {
+        [self replyExternal:token reply:@{@"ok":@NO, @"error":@"source"}]; return;
+    }
+    __weak typeof(self) weakSelf=self;
+    [self.sandbox inspectSource:source name:message[@"name"] completion:^(NSDictionary *reply) {
+        LumaRoot *root=weakSelf;
+        if (!root) return;
+        if (![reply[@"ok"] boolValue]) { [root replyExternal:token reply:reply]; return; }
+        NSDictionary *meta=reply[@"meta"], *view=reply[@"view"];
+        if (![meta isKindOfClass:NSDictionary.class] || ![view isKindOfClass:NSDictionary.class]) {
+            [root replyExternal:token reply:@{@"ok":@NO, @"error":@"metadata"}]; return;
+        }
+        NSArray *entries=[view[@"entries"] isKindOfClass:NSArray.class] ? view[@"entries"] : @[];
+        NSDictionary *saved=@{@"id":meta[@"id"] ?: @"", @"title":meta[@"title"] ?: @"",
+            @"version":meta[@"version"] ?: @"", @"requiredVersion":meta[@"requiredVersion"] ?: @"",
+            @"author":meta[@"author"] ?: @"", @"site":meta[@"site"] ?: @"",
+            @"description":meta[@"description"] ?: @"",
+            @"entries":@(entries.count), @"searchable":@([view[@"searchable"] boolValue])};
+        if (![root.store saveSource:source meta:saved]) {
+            [root replyExternal:token reply:@{@"ok":@NO, @"error":@"storage"}]; return;
+        }
+        [root replyExternal:token reply:@{@"ok":@YES, @"meta":saved, @"entries":entries,
+            @"searchable":view[@"searchable"] ?: @NO}];
+    }];
+}
+- (void)setModule:(NSDictionary *)message token:(NSNumber *)token {
+    NSString *moduleId=message[@"moduleId"];
+    if (![moduleId isKindOfClass:NSString.class]) { [self replyExternal:token reply:@{@"ok":@NO, @"error":@"argument"}]; return; }
+    if ([message[@"remove"] boolValue]) {
+        BOOL done=[self.store removeId:moduleId];
+        [self replyExternal:token reply:@{@"ok":@(done), @"error":done ? @"" : @"missing"}]; return;
+    }
+    BOOL done=[self.store setEnabled:[message[@"enabled"] boolValue] forId:moduleId];
+    [self replyExternal:token reply:@{@"ok":@(done), @"error":done ? @"" : @"missing"}];
 }
 - (void)notifyWeb:(NSDictionary *)message {
     [self.web callAsyncJavaScript:@"window.lumaUpdate?.(message)" arguments:@{@"message":message}
@@ -119,7 +217,39 @@ static NSString *failureReason(NSError *error, BOOL local) {
     NSDictionary *msg=m.body;NSString *kind=msg[@"kind"];
     if(![kind isKindOfClass:NSString.class]) return;
     if([kind isEqualToString:@"module"]) { [self runModule:msg]; return; }
-    if([kind isEqualToString:@"moduleCancel"]) { [self.modules cancel]; return; }
+    if([kind isEqualToString:@"moduleCancel"]) { [self.modules cancel];[self.sandbox cancel]; return; }
+    if([kind isEqualToString:@"moduleList"]) {
+        NSNumber *token=msg[@"token"];
+        if([token isKindOfClass:NSNumber.class])[self moduleList:token];
+        return;
+    }
+    if([kind isEqualToString:@"moduleImport"]) {
+        NSNumber *token=msg[@"token"];
+        if([token isKindOfClass:NSNumber.class])[self importModule:msg token:token];
+        return;
+    }
+    if([kind isEqualToString:@"moduleSet"]) {
+        NSNumber *token=msg[@"token"];
+        if([token isKindOfClass:NSNumber.class])[self setModule:msg token:token];
+        return;
+    }
+    if([kind isEqualToString:@"moduleLogs"]) {
+        NSNumber *token=msg[@"token"];
+        NSString *moduleId=msg[@"moduleId"];
+        if(![token isKindOfClass:NSNumber.class] || ![moduleId isKindOfClass:NSString.class]) return;
+        [self replyExternal:token reply:@{@"ok":@YES, @"logs":[self.sandbox logsForId:moduleId]}];
+        return;
+    }
+    if([kind isEqualToString:@"modulePick"]) {
+        NSNumber *token=msg[@"token"];
+        self.pickingModule=YES;
+        self.pickingToken=[token isKindOfClass:NSNumber.class] ? token : @0;
+        UIDocumentPickerViewController *picker=[[UIDocumentPickerViewController alloc]
+            initForOpeningContentTypes:@[UTTypeJavaScript, UTTypeSourceCode, UTTypePlainText] asCopy:YES];
+        picker.delegate=self;picker.allowsMultipleSelection=NO;
+        [self presentViewController:picker animated:YES completion:nil];
+        return;
+    }
     if(self.presentedViewController || self.screen) return;
     if([kind isEqualToString:@"file"]) {
         UIDocumentPickerViewController *picker=[[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeMovie,UTTypeVideo] asCopy:NO];
@@ -127,7 +257,7 @@ static NSString *failureReason(NSError *error, BOOL local) {
         [self presentViewController:picker animated:YES completion:nil];
         return;
     }
-    NSURL *url=nil; NSString *clip=@""; double seek=0;
+    NSURL *url=nil; NSString *clip=@""; double seek=0; NSDictionary *headers=nil;
     if([kind isEqualToString:@"clip"]) {
         NSString *key=msg[@"id"];
         if(![@[@"spring",@"sing",@"wing",@"charge",@"sprite",@"coffee",@"hero",@"cosmos"] containsObject:key]) return;
@@ -139,20 +269,66 @@ static NSString *failureReason(NSError *error, BOOL local) {
         if(![url.scheme.lowercaseString isEqualToString:@"https"] || !url.host.length || url.user || url.password) {
             [self rejectSource:@"address"];return;
         }
+        headers=[self playerHeaders:msg[@"headers"]];
+    } else if([kind isEqualToString:@"stream"] && [msg[@"url"] isKindOfClass:NSString.class]) {
+        url=[NSURL URLWithString:msg[@"url"]];
+        if(!url.scheme.length || !url.host.length || url.user || url.password ||
+           ![@[@"https",@"http"] containsObject:url.scheme.lowercaseString]) {
+            [self rejectSource:@"address"];return;
+        }
+        headers=[self playerHeaders:msg[@"headers"]];
+        if([msg[@"start"] isKindOfClass:NSNumber.class])seek=[msg[@"start"] doubleValue];
     } else return;
-    if(url)[self start:url clip:clip at:seek];
+    if(url)[self start:url clip:clip at:seek headers:headers];
     else [self rejectSource:@"missing"];
 }
+// 只挑播放需要的请求头，过滤换行与超长值，避免模块注入任意头。
+- (NSDictionary *)playerHeaders:(id)value {
+    if (![value isKindOfClass:NSDictionary.class] || ![(NSDictionary *)value count]) return nil;
+    NSMutableDictionary *out=[NSMutableDictionary dictionary];
+    for (NSString *name in (NSDictionary *)value) {
+        id text=((NSDictionary *)value)[name];
+        if(![name isKindOfClass:NSString.class] || !name.length || name.length>64) continue;
+        if(![text isKindOfClass:NSString.class] || [(NSString *)text length]==0 || [(NSString *)text length]>1024) continue;
+        if([text rangeOfCharacterFromSet:[NSCharacterSet newlineCharacterSet]].location!=NSNotFound) continue;
+        out[name]=text;
+        if(out.count>=16) break;
+    }
+    return out.count ? out : nil;
+}
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
+    if (self.pickingModule) {
+        NSNumber *token=self.pickingToken; self.pickingModule=NO; self.pickingToken=nil;
+        if([token isKindOfClass:NSNumber.class] && token.integerValue)[self replyExternal:token reply:@{@"ok":@NO, @"error":@"cancelled"}];
+        return;
+    }
     [self notifyWeb:@{@"close":@YES}];
 }
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     NSURL *file=urls.firstObject;
     if(!file.isFileURL){[self rejectSource:@"file"];return;}
+    if (self.pickingModule) {
+        NSNumber *token=self.pickingToken; self.pickingModule=NO; self.pickingToken=nil;
+        NSNumber *replyToken=(token && token.integerValue) ? token : @0;
+        if (file.path.pathExtension.lowercaseString.length
+            && ![@[@"js",@"mjs",@"txt",@"json"] containsObject:file.path.pathExtension.lowercaseString]) {
+            if(replyToken.integerValue)[self replyExternal:replyToken reply:@{@"ok":@NO, @"error":@"source"}];
+            return;
+        }
+        NSData *data=[NSData dataWithContentsOfURL:file options:0 error:nil];
+        NSString *source=data.length && data.length<=512*1024 ?
+            [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+        if (!source.length) {
+            if(replyToken.integerValue)[self replyExternal:replyToken reply:@{@"ok":@NO, @"error":@"source"}];
+            return;
+        }
+        [self importModule:@{@"source":source, @"name":file.lastPathComponent} token:replyToken];
+        return;
+    }
     void (^show)(void)=^{
         if(self.screen)return;
         if([file startAccessingSecurityScopedResource])self.scoped=file;
-        [self start:file clip:@"" at:0];
+        [self start:file clip:@"" at:0 headers:nil];
     };
     if(controller.transitionCoordinator) {
         BOOL deferred=[controller.transitionCoordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context){show();}];
@@ -177,10 +353,17 @@ static NSString *failureReason(NSError *error, BOOL local) {
         [self failItem:item error:nil];
     }
 }
-- (void)start:(NSURL *)url clip:(NSString *)clip at:(double)seconds {
+- (void)start:(NSURL *)url clip:(NSString *)clip at:(double)seconds headers:(NSDictionary *)headers {
     if(self.screen)return;
     self.reason=nil;self.seekingStart=NO;
-    AVPlayerItem *item=[AVPlayerItem playerItemWithURL:url];
+    AVURLAsset *asset=nil;
+    if ([headers isKindOfClass:NSDictionary.class] && headers.count) {
+        // 模块线路常带 Referer / Cookie。只复制字符串值，交给资源加载器按需附加。
+        NSMutableDictionary *options=[NSMutableDictionary dictionary];
+        options[@"AVURLAssetHTTPHeaderFieldsKey"]=headers;
+        asset=[AVURLAsset URLAssetWithURL:url options:options];
+    }
+    AVPlayerItem *item=asset ? [AVPlayerItem playerItemWithAsset:asset] : [AVPlayerItem playerItemWithURL:url];
     AVPlayer *player=[AVPlayer playerWithPlayerItem:item];
     self.screen=[AVPlayerViewController new];self.clip=clip;self.stopping=NO;
     self.screen.modalPresentationStyle=UIModalPresentationFullScreen;
