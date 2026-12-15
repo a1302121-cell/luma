@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0e12"><meta name="color-scheme" content="dark"><meta name="referrer" content="no-referrer">
+<title>映屿 · Luma</title><link rel="stylesheet" href="look.css">
+</head><body>
+<main id="main"></main><nav id="nav" aria-label="主导航"></nav>
+<div id="overlay" hidden></div>
+<section id="watch" hidden aria-label="播放器">
+ <header><button id="leave" aria-label="关闭播放"></button><b id="playing"></b><button id="full" aria-label="全屏"></button></header>
+ <div class="stage"><video id="v" controls playsinline webkit-playsinline preload="metadata"></video><div id="loading" hidden>准备播放…</div></div>
+ <div id="note" role="status"></div>
+ <div id="tools"></div><div id="episodes"></div>
+</section>
+<input id="local" type="file" accept="video/*,.m4v,.mov,.mp4" hidden>
+<dialog id="playIssue" aria-labelledby="issueTitle" aria-describedby="issueText">
+ <div class="issue-body"><span class="issue-icon" aria-hidden="true"></span><h2 id="issueTitle"></h2>
+ <p id="issueText"></p><div class="actions"><button id="issueBack" class="btn fill">返回</button><button id="issueRetry" class="btn gold fill">重试</button></div></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script src="catalog.js"></script><script src="icons.js"></script><script src="app.js"></script>
+<script src="playback.js"></script><script src="discovery.js"></script></body></html>

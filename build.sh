@@ -1,26 +1,47 @@
 #!/bin/sh
 # 映屿 Luma 一键构建：编译 → 链接 → 打包 IPA。任何一轮直接跑本脚本即可。
-set -e
-cd /root/Luma_build
+set -eu
+cd "$(dirname "$0")"
 SDK="$PWD/iPhoneOS16.5.sdk"
 VER=$(python3 -c "import plistlib;print(plistlib.load(open('Luma/Info.plist','rb'))['CFBundleShortVersionString'])")
 echo "== 版本 $VER =="
+STAGE=$(mktemp -d "$PWD/.build.XXXXXX")
+trap 'rm -rf "$STAGE"' EXIT
+mkdir -p .objects
 echo "-- 1/4 编译"
-clang -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -fblocks -O0 \
-  -Wall -Wextra -Wno-unused-parameter -c Luma/main.m -o Luma.o
+for unit in ModuleEngine main; do
+  obj=".objects/$unit.o"
+  for dependency in "Luma/$unit.m" Luma/*.h build.sh; do
+    if [ ! -f "$obj" ] || [ "$dependency" -nt "$obj" ]; then
+      echo "  $unit.m"
+      # Keep SDK parsing and ARM64 code generation in separate clang processes.
+      clang -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -fblocks -O0 \
+        -fintegrated-cc1 -fno-crash-diagnostics -fno-spell-checking \
+        -Wall -Wextra -Wno-unused-parameter -emit-llvm -c "Luma/$unit.m" -o "$STAGE/$unit.bc"
+      clang -target arm64-apple-ios16.0 -isysroot "$SDK" -O0 \
+        -fintegrated-cc1 -fno-crash-diagnostics -c "$STAGE/$unit.bc" -o "$STAGE/$unit.o"
+      mv "$STAGE/$unit.o" "$obj"
+      break
+    fi
+  done
+done
 echo "-- 2/4 链接"
-ld64.lld -arch arm64 -platform_version ios 16.0 16.5 -syslibroot "$SDK" -o Luma/Luma Luma.o \
+ld64.lld -arch arm64 -platform_version ios 16.0 16.5 -syslibroot "$SDK" -o "$STAGE/Luma" .objects/main.o .objects/ModuleEngine.o \
   -framework UIKit -framework WebKit -framework AVKit -framework AVFoundation \
   -framework UniformTypeIdentifiers -framework CoreMedia -framework Foundation \
-  -framework CoreGraphics -lobjc -lSystem
+  -framework JavaScriptCore -framework CoreGraphics -lobjc -lSystem
 echo "-- 3/4 打包"
-rm -rf Payload; mkdir -p Payload/Luma.app
-cp -R Luma/. Payload/Luma.app/
-find Payload/Luma.app -name '*.py' -delete
-find Payload/Luma.app -name 'main.m' -delete
+APP="$STAGE/Payload/Luma.app"
+mkdir -p "$APP"
+for asset in index.html catalog.js icons.js app.js look.css playback.js discovery.js modules/runtime.js modules/showcase.js modules/preview.html; do
+  test -s "Luma/Web/$asset" || { echo "缺少资源 $asset" >&2; exit 1; }
+done
+cp "$STAGE/Luma" Luma/Info.plist Luma/*.png "$APP/"
+cp -R Luma/Web "$APP/"
 echo "-- 4/4 生成 IPA"
-rm -f "Luma-$VER-unsigned.ipa"
-zip -qry "Luma-$VER-unsigned.ipa" Payload
-rm -rf Payload
-ls -lh "Luma-$VER-unsigned.ipa"
-echo "构建完成：$(pwd)/Luma-$VER-unsigned.ipa"
+IPA="Luma-$VER-unsigned.ipa"
+(cd "$STAGE" && zip -qry "$IPA" Payload)
+cp "$STAGE/Luma" Luma/Luma
+mv "$STAGE/$IPA" "$IPA"
+ls -lh "$IPA"
+echo "构建完成：$(pwd)/$IPA"

@@ -1,4 +1,6 @@
-// 映屿 Luma v0.1.0. UIKit, WKWebView, AVKit. Deployment target iOS 16.
+// 映屿 Luma v0.2.0. UIKit, WKWebView, AVKit. Deployment target iOS 16.
+#import "Playback.h"
+#import "ModuleEngine.h"
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import <AVFoundation/AVFoundation.h>
@@ -11,6 +13,33 @@ static UIColor *backdrop(void) {
 }
 static void *playbackStatusKey = &playbackStatusKey;
 
+// Pass stable categories to the UI, never raw error text, URLs or file paths.
+static NSString *failureReason(NSError *error, BOOL local) {
+    for (int depth=0; depth<4 && [error isKindOfClass:NSError.class]; depth++) {
+        if ([error.domain isEqualToString:NSURLErrorDomain]) {
+            if (error.code == NSURLErrorTimedOut) return @"timeout";
+            if (error.code == NSURLErrorNotConnectedToInternet) return @"offline";
+            if (error.code == NSURLErrorNoPermissionsToReadFile || error.code == NSURLErrorFileDoesNotExist) return @"file";
+            if (error.code == NSURLErrorUserAuthenticationRequired) return @"access";
+            return local ? @"file" : @"network";
+        }
+        if ([error.domain isEqualToString:AVFoundationErrorDomain]) {
+            switch (error.code) {
+                case AVErrorFileFormatNotRecognized:
+                case AVErrorFileFailedToParse:
+                case AVErrorOperationNotSupportedForAsset: return @"format";
+                case AVErrorDecodeFailed:
+                case AVErrorDecoderNotFound: return @"decode";
+                case AVErrorContentIsProtected:
+                case AVErrorContentIsNotAuthorized: return @"access";
+                case AVErrorServerIncorrectlyConfigured: return @"network";
+            }
+        }
+        error=error.userInfo[NSUnderlyingErrorKey];
+    }
+    return local ? @"file" : @"source";
+}
+
 @interface LumaRoot : UIViewController <WKNavigationDelegate, WKScriptMessageHandler, UIDocumentPickerDelegate>
 @property(nonatomic,strong) WKWebView *web;
 @property(nonatomic,strong) NSURL *indexFile;
@@ -20,6 +49,11 @@ static void *playbackStatusKey = &playbackStatusKey;
 @property(nonatomic,strong) NSURL *scoped;
 @property(nonatomic,copy) NSString *clip;
 @property(nonatomic,assign) BOOL stopping;
+@property(nonatomic,assign) BOOL seekingStart;
+@property(nonatomic,strong) NSTimer *watchdog;
+@property(nonatomic,assign) LumaWatch clockState;
+@property(nonatomic,copy) NSString *reason;
+@property(nonatomic,strong) LumaModuleEngine *modules;
 @end
 
 // WKUserContentController holds a strong reference to message handlers.
@@ -53,7 +87,26 @@ static void *playbackStatusKey = &playbackStatusKey;
     [self loadSite];
 }
 - (void)loadSite {
+    [self.modules cancel];
     if(self.indexFile) [self.web loadFileURL:self.indexFile allowingReadAccessToURL:self.indexFile.URLByDeletingLastPathComponent];
+}
+- (void)runModule:(NSDictionary *)message {
+    if (!self.modules) self.modules=[LumaModuleEngine new];
+    NSNumber *token=message[@"token"];
+    if (![token isKindOfClass:NSNumber.class]) return;
+    __weak typeof(self) weakSelf=self;
+    [self.modules run:message[@"request"] completion:^(NSDictionary *reply) {
+        [weakSelf.web callAsyncJavaScript:@"window.lumaModuleReply?.(token, reply)"
+            arguments:@{@"token":token, @"reply":reply} inFrame:nil
+            inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+    }];
+}
+- (void)notifyWeb:(NSDictionary *)message {
+    [self.web callAsyncJavaScript:@"window.lumaUpdate?.(message)" arguments:@{@"message":message}
+                         inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+}
+- (void)rejectSource:(NSString *)reason {
+    [self notifyWeb:@{@"close":@YES, @"error":@YES, @"reason":reason}];
 }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView { [self loadSite]; }
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))respond {
@@ -62,9 +115,12 @@ static void *playbackStatusKey = &playbackStatusKey;
     respond(local ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
 }
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
-    if(!m.frameInfo.isMainFrame || self.presentedViewController || self.screen || ![m.body isKindOfClass:NSDictionary.class]) return;
+    if(!m.frameInfo.isMainFrame || ![m.body isKindOfClass:NSDictionary.class]) return;
     NSDictionary *msg=m.body;NSString *kind=msg[@"kind"];
     if(![kind isKindOfClass:NSString.class]) return;
+    if([kind isEqualToString:@"module"]) { [self runModule:msg]; return; }
+    if([kind isEqualToString:@"moduleCancel"]) { [self.modules cancel]; return; }
+    if(self.presentedViewController || self.screen) return;
     if([kind isEqualToString:@"file"]) {
         UIDocumentPickerViewController *picker=[[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeMovie,UTTypeVideo] asCopy:NO];
         picker.delegate=self;picker.allowsMultipleSelection=NO;
@@ -80,23 +136,50 @@ static void *playbackStatusKey = &playbackStatusKey;
         if([msg[@"start"] isKindOfClass:NSNumber.class])seek=[msg[@"start"] doubleValue];
     } else if([kind isEqualToString:@"url"] && [msg[@"url"] isKindOfClass:NSString.class]) {
         url=[NSURL URLWithString:msg[@"url"]];
-        if(![url.scheme.lowercaseString isEqualToString:@"https"] || !url.host.length || url.user || url.password) return;
-    }
+        if(![url.scheme.lowercaseString isEqualToString:@"https"] || !url.host.length || url.user || url.password) {
+            [self rejectSource:@"address"];return;
+        }
+    } else return;
     if(url)[self start:url clip:clip at:seek];
+    else [self rejectSource:@"missing"];
+}
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
+    [self notifyWeb:@{@"close":@YES}];
 }
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     NSURL *file=urls.firstObject;
-    if(!file.isFileURL)return;
-    if([file startAccessingSecurityScopedResource])self.scoped=file;
-    void (^show)(void)=^{ [self start:file clip:@"" at:0]; };
+    if(!file.isFileURL){[self rejectSource:@"file"];return;}
+    void (^show)(void)=^{
+        if(self.screen)return;
+        if([file startAccessingSecurityScopedResource])self.scoped=file;
+        [self start:file clip:@"" at:0];
+    };
     if(controller.transitionCoordinator) {
         BOOL deferred=[controller.transitionCoordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context){show();}];
         if(deferred)return;
     }
     if(self.presentedViewController==controller)[controller dismissViewControllerAnimated:YES completion:show];else show();
 }
+- (void)checkPlayer:(NSTimer *)timer {
+    AVPlayer *player=self.screen.player;
+    if(!player || timer!=self.watchdog || self.stopping || self.screen.isBeingDismissed)return;
+    AVPlayerItem *item=player.currentItem;
+    if(item.status==AVPlayerItemStatusFailed || player.status==AVPlayerStatusFailed) {
+        [self failItem:item error:item.error ?: player.error]; return;
+    }
+    BOOL active=self.screen.view.window.windowScene.activationState == UISceneActivationStateForegroundActive;
+    BOOL paused=player.timeControlStatus==AVPlayerTimeControlStatusPaused && !self.seekingStart;
+    LumaLimit limit=LumaCheck(&_clockState, NSProcessInfo.processInfo.systemUptime,
+        CMTimeGetSeconds(player.currentTime), active, paused,
+        player.timeControlStatus==AVPlayerTimeControlStatusPlaying);
+    if(limit!=LumaOK) {
+        self.reason=limit==LumaStartTimeout ? @"startTimeout" : @"stall";
+        [self failItem:item error:nil];
+    }
+}
 - (void)start:(NSURL *)url clip:(NSString *)clip at:(double)seconds {
     if(self.screen)return;
+    self.reason=nil;self.seekingStart=NO;
     AVPlayerItem *item=[AVPlayerItem playerItemWithURL:url];
     AVPlayer *player=[AVPlayer playerWithPlayerItem:item];
     self.screen=[AVPlayerViewController new];self.clip=clip;self.stopping=NO;
@@ -107,39 +190,56 @@ static void *playbackStatusKey = &playbackStatusKey;
     [[AVAudioSession sharedInstance] setActive:YES error:nil];
     __weak typeof(self) weakSelf=self;
     self.tick=[player addPeriodicTimeObserverForInterval:CMTimeMake(2,1) queue:dispatch_get_main_queue() usingBlock:^(CMTime t){
-        if(weakSelf.clip.length)[weakSelf report:NO error:NO];
+        if(weakSelf.clip.length && weakSelf.screen.player.currentItem==item && !weakSelf.stopping) [weakSelf report:NO error:NO];
     }];
-    self.failed=[NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification object:item queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){[weakSelf failItem:note.object];}];
+    self.failed=[NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification object:item queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
+        [weakSelf failItem:note.object error:note.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey]];
+    }];
     [item addObserver:self forKeyPath:@"status" options:NSKeyValueObservingOptionNew context:playbackStatusKey];
     [self presentViewController:self.screen animated:YES completion:^{
-        if(item.status==AVPlayerItemStatusFailed){[weakSelf failItem:item];return;}
+        LumaRoot *root=weakSelf;
+        if(!root || root.screen.player!=player || root.stopping)return;
+        if(root.reason || item.status==AVPlayerItemStatusFailed){[root failItem:item error:item.error];return;}
+        root.clockState=(LumaWatch){.lastTime=NSProcessInfo.processInfo.systemUptime, .position=NAN};
+        root.watchdog=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer){ [weakSelf checkPlayer:timer]; }];
         if(isfinite(seconds)&&seconds>0&&seconds<25) {
-            [player seekToTime:CMTimeMakeWithSeconds(seconds,600) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero completionHandler:^(BOOL ok){if(weakSelf.screen.player==player)[player play];}];
+            root.seekingStart=YES;
+            [player seekToTime:CMTimeMakeWithSeconds(seconds,600) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero completionHandler:^(BOOL ok){
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if(weakSelf.screen.player!=player || weakSelf.stopping)return;
+                    weakSelf.seekingStart=NO;
+                    if(ok || item.status!=AVPlayerItemStatusFailed)[player play];
+                });
+            }];
         } else [player play];
     }];
 }
 - (void)observeValueForKeyPath:(NSString *)path ofObject:(id)obj change:(NSDictionary *)change context:(void *)ctx {
     if(ctx!=&playbackStatusKey) {[super observeValueForKeyPath:path ofObject:obj change:change context:ctx];return;}
-    if(((AVPlayerItem *)obj).status==AVPlayerItemStatusFailed)dispatch_async(dispatch_get_main_queue(),^{[self failItem:obj];});
+    if(((AVPlayerItem *)obj).status==AVPlayerItemStatusFailed)dispatch_async(dispatch_get_main_queue(),^{[self failItem:obj error:((AVPlayerItem *)obj).error];});
 }
-- (void)failItem:(AVPlayerItem *)item {
-    if(self.stopping||self.screen.player.currentItem!=item||self.screen.isBeingPresented)return;
+- (void)failItem:(AVPlayerItem *)item error:(NSError *)error {
+    if(!self.screen || self.stopping || self.screen.player.currentItem!=item)return;
+    if(!self.reason)self.reason=failureReason(error ?: item.error, ((AVURLAsset *)item.asset).URL.isFileURL);
+    if(self.screen.isBeingPresented || self.screen.isBeingDismissed)return;
     self.stopping=YES;
+    [self.screen.player pause];
     [self.screen dismissViewControllerAnimated:YES completion:^{[self finish:YES];}];
 }
 - (void)report:(BOOL)close error:(BOOL)error {
     AVPlayer *p=self.screen.player;
     double t=CMTimeGetSeconds(p.currentTime),d=CMTimeGetSeconds(p.currentItem.duration);
     if(!isfinite(t)||!isfinite(d)||d<0){t=0;d=0;}
-    NSDictionary *msg=@{@"id":self.clip?:@"",@"t":@(t),@"d":@(d),@"done":@(d>0&&t>=d-.4),@"close":@(close),@"error":@(error)};
-    NSData *data=[NSJSONSerialization dataWithJSONObject:msg options:0 error:nil];
-    if(data){NSString *j=[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding];
-      [self.web evaluateJavaScript:[NSString stringWithFormat:@"window.lumaUpdate && window.lumaUpdate(%@)",j] completionHandler:nil];}
+    NSDictionary *msg=@{@"id":self.clip?:@"",@"t":@(t),@"d":@(d),@"done":@(d>0&&t>=d-.4),@"close":@(close),@"error":@(error),@"reason":self.reason?:@""};
+    [self notifyWeb:msg];
 }
 - (void)finish:(BOOL)error {
     if(!self.screen)return;
+    self.stopping=YES;
+    [self.watchdog invalidate];self.watchdog=nil;
     AVPlayer *p=self.screen.player;
-    [p pause];[self report:YES error:error];
+    if(error&&!self.reason)self.reason=failureReason(p.currentItem.error ?: p.error, ((AVURLAsset *)p.currentItem.asset).URL.isFileURL);
+    [p pause];[p.currentItem cancelPendingSeeks];[self report:YES error:error];
     if(self.tick)[p removeTimeObserver:self.tick];self.tick=nil;
     [p.currentItem removeObserver:self forKeyPath:@"status" context:&playbackStatusKey];
     if(self.failed)[NSNotificationCenter.defaultCenter removeObserver:self.failed];self.failed=nil;
@@ -149,9 +249,12 @@ static void *playbackStatusKey = &playbackStatusKey;
 }
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    if(self.screen && !self.stopping && !self.presentedViewController)[self finish:self.screen.player.status==AVPlayerStatusFailed];
+    if(self.screen && !self.stopping && !self.presentedViewController) {
+        AVPlayer *player=self.screen.player;
+        [self finish:self.reason!=nil || player.status==AVPlayerStatusFailed || player.currentItem.status==AVPlayerItemStatusFailed];
+    }
 }
-- (void)dealloc { [self finish:NO]; }
+- (void)dealloc { [self.modules cancel];[self finish:NO]; }
 @end
 
 @interface LumaScene : UIResponder <UIWindowSceneDelegate>
