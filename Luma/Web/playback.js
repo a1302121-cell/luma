@@ -48,7 +48,12 @@ function openSource(source){
  if(native){
   if(nativeSource)return;
   nativeSource=source;
-  const msg=source.kind==='clip'?{kind:'clip',id:source.id,start:progress(source.id)}:source;
+  // 播放消息按需携带会话令牌、外挂字幕与弹幕，未声明的来源保持原样。
+  const msg=source.kind==='clip'?{kind:'clip',id:source.id,start:progress(source.id)}:
+   source.kind==='stream'?{kind:'stream',url:source.url,headers:source.headers||{},start:source.start||0,
+    session:source.session,subtitles:source.subtitles,danmu:source.danmu}:source;
+  // undefined 在桥接里没有明确语义，发出前剔除，避免原生侧收到空值。
+  for(const key of Object.keys(msg))if(msg[key]===undefined)delete msg[key];
   try{native.postMessage(msg)}catch(_){nativeSource=null;showIssue(source,'bridge')}
   return;
  }

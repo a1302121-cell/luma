@@ -1,0 +1,509 @@
+#import "Overlay.h"
+#import "Subtitle.h"
+#import <CoreFoundation/CoreFoundation.h>
+#import <QuartzCore/QuartzCore.h>
+
+// 叠加层只做展示。除右上角按钮外，命中测试一律穿透，避免挡住系统播放控件。
+
+static const CGFloat kDanmuFontSize = 15;
+static const CGFloat kDanmuLineHeight = 24;
+static const NSTimeInterval kDanmuScroll = 8.0;
+static const NSTimeInterval kDanmuFixed = 4.0;
+static const NSUInteger kMaxSubtitleTracks = 4;
+
+@interface LumaDanmuItem : NSObject
+@property (nonatomic) double time;
+@property (nonatomic) int mode;
+@property (nonatomic) int color;
+@property (nonatomic, copy) NSString *text;
+@end
+
+@implementation LumaDanmuItem
+@end
+
+// 正在显示的弹幕。位置每帧重算，暂停时自然停住。
+@interface LumaDanmuLive : NSObject
+@property (nonatomic, strong) UILabel *label;
+@property (nonatomic) double start;
+@property (nonatomic) int mode;
+@property (nonatomic) int lane;
+@property (nonatomic) CGFloat width;
+@end
+
+@implementation LumaDanmuLive
+@end
+
+@interface LumaSubtitleTrack : NSObject
+@property (nonatomic, copy) NSString *title;
+@property (nonatomic) LumaSubtitle data;
+@end
+
+@implementation LumaSubtitleTrack
+- (void)dealloc {
+    lumaSubtitleFree(&_data);
+}
+@end
+
+@interface LumaOverlay ()
+@property (nonatomic, strong) UILabel *subtitle;
+@property (nonatomic, strong) UIView *danmuLayer;
+@property (nonatomic, strong) UIStackView *buttons;
+@property (nonatomic, strong) UIButton *subtitleButton;
+@property (nonatomic, strong) UIButton *danmuButton;
+@property (nonatomic, strong) CADisplayLink *link;
+@property (nonatomic, strong) NSMutableArray<LumaDanmuLive *> *live;
+@property (nonatomic, copy) NSArray<LumaDanmuItem *> *danmu;
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSNumber *> *scrollLanes;
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSNumber *> *topLanes;
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSNumber *> *bottomLanes;
+@property (nonatomic, strong) NSMutableArray<LumaSubtitleTrack *> *tracks;
+@property (nonatomic) NSInteger trackIndex; // -1 关闭
+@property (nonatomic) int danmuCursor;
+@property (nonatomic) double anchorTime;
+@property (nonatomic) double anchorHost;
+@property (nonatomic) double rate;
+@property (nonatomic) double lastTime;
+@property (nonatomic) BOOL danmuOn;
+@property (nonatomic) NSInteger pausedTick;
+@end
+
+@implementation LumaOverlay
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.backgroundColor = UIColor.clearColor;
+    self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _live = [NSMutableArray array];
+    _tracks = [NSMutableArray array];
+    _scrollLanes = [NSMutableDictionary dictionary];
+    _topLanes = [NSMutableDictionary dictionary];
+    _bottomLanes = [NSMutableDictionary dictionary];
+    _danmuOn = YES;
+    _trackIndex = -1;
+    _rate = 0;
+
+    _danmuLayer = [[UIView alloc] initWithFrame:frame];
+    _danmuLayer.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _danmuLayer.userInteractionEnabled = NO;
+    _danmuLayer.clipsToBounds = YES;
+    [self addSubview:_danmuLayer];
+
+    _subtitle = [[UILabel alloc] initWithFrame:CGRectZero];
+    _subtitle.numberOfLines = 3;
+    _subtitle.textAlignment = NSTextAlignmentCenter;
+    _subtitle.userInteractionEnabled = NO;
+    _subtitle.hidden = YES;
+    [self addSubview:_subtitle];
+
+    _subtitleButton = [self makeButton:@"字幕"];
+    [_subtitleButton addTarget:self action:@selector(cycleSubtitle) forControlEvents:UIControlEventTouchUpInside];
+    _danmuButton = [self makeButton:@"弹幕"];
+    [_danmuButton addTarget:self action:@selector(toggleDanmu) forControlEvents:UIControlEventTouchUpInside];
+    _buttons = [[UIStackView alloc] initWithArrangedSubviews:@[_subtitleButton, _danmuButton]];
+    _buttons.axis = UILayoutConstraintAxisHorizontal;
+    _buttons.spacing = 8;
+    _buttons.hidden = YES;
+    _buttons.translatesAutoresizingMaskIntoConstraints = NO;
+    [self addSubview:_buttons];
+    UILayoutGuide *safe = self.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [_buttons.topAnchor constraintEqualToAnchor:safe.topAnchor constant:62],
+        [_buttons.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],
+    ]];
+    return self;
+}
+
+- (UIButton *)makeButton:(NSString *)title {
+    UIButtonConfiguration *config = [UIButtonConfiguration tintedButtonConfiguration];
+    config.title = title;
+    config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    config.contentInsets = NSDirectionalEdgeInsetsMake(5, 11, 5, 11);
+    config.baseForegroundColor = UIColor.whiteColor;
+    config.baseBackgroundColor = [UIColor colorWithWhite:0 alpha:0.42];
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.configuration = config;
+    button.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    button.exclusiveTouch = YES;
+    // 默认没有字幕与弹幕，按钮先隐藏，等有内容再出现。
+    button.hidden = YES;
+    return button;
+}
+
+// 只让按钮接收触摸，其它区域穿透给系统播放控件。
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (self.hidden || !self.userInteractionEnabled) return nil;
+    if (!self.buttons.hidden) {
+        for (UIButton *button in @[self.subtitleButton, self.danmuButton]) {
+            if (button.hidden || !button.enabled) continue;
+            CGPoint local = [button convertPoint:point fromView:self];
+            if ([button pointInside:local withEvent:event]) return button;
+        }
+    }
+    return nil;
+}
+
+#pragma mark - 时间轴
+
+- (void)updateTime:(double)seconds rate:(double)rate {
+    if (!isfinite(seconds)) return;
+    // 每 0.25 秒回调一次：回退或一次前进超过 2 秒都视为拖动，重置弹幕游标。
+    if (seconds + 0.35 < self.lastTime || seconds > self.lastTime + 2.0) [self resetDanmuCursor:seconds];
+    self.lastTime = seconds;
+    self.anchorTime = seconds;
+    self.anchorHost = CACurrentMediaTime();
+    self.rate = rate > 0.01 ? rate : 0;
+}
+
+- (void)resetDanmuCursor:(double)seconds {
+    for (LumaDanmuLive *item in self.live) [item.label removeFromSuperview];
+    [self.live removeAllObjects];
+    [self.scrollLanes removeAllObjects];
+    [self.topLanes removeAllObjects];
+    [self.bottomLanes removeAllObjects];
+    self.danmuCursor = 0;
+    while (self.danmuCursor < (int)self.danmu.count && self.danmu[self.danmuCursor].time < seconds) self.danmuCursor++;
+}
+
+- (double)currentTime {
+    if (self.rate <= 0) return self.anchorTime;
+    double seconds = self.anchorTime + (CACurrentMediaTime() - self.anchorHost) * self.rate;
+    return seconds > self.anchorTime ? seconds : self.anchorTime;
+}
+
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (self.window) [self startLink];
+    else [self stopLink];
+}
+
+- (void)startLink {
+    if (self.link) return;
+    self.link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
+    [self.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+
+- (void)stopLink {
+    [self.link invalidate];
+    self.link = nil;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
+    CGFloat bottom = self.safeAreaInsets.bottom;
+    self.subtitle.frame = CGRectMake(20, height - bottom - 108, width - 40, 90);
+    if (self.danmuOn) [self layoutDanmu];
+}
+
+#pragma mark - 字幕
+
++ (NSString *)textFromData:(NSData *)data {
+    if (!data.length) return nil;
+    NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    if (text.length) {
+        if ([text hasPrefix:@"\uFEFF"]) text = [text substringFromIndex:1];
+        return text;
+    }
+    NSStringEncoding gb = CFStringConvertEncodingToNSStringEncoding(kCFStringEncodingGB_18030_2000);
+    text = [[NSString alloc] initWithData:data encoding:gb];
+    if (text.length) return text;
+    return [[NSString alloc] initWithData:data encoding:NSISOLatin1StringEncoding];
+}
+
+- (BOOL)addSubtitleTrack:(NSString *)text title:(NSString *)title isDefault:(BOOL)isDefault {
+    if (!text.length || self.tracks.count >= kMaxSubtitleTracks) return NO;
+    NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
+    if (!data.length) return NO;
+    LumaSubtitle parsed = {0};
+    if (lumaSubtitleParse(data.bytes, data.length, &parsed) != 0) return NO;
+    LumaSubtitleTrack *track = [LumaSubtitleTrack new];
+    track.title = title.length ? title : [NSString stringWithFormat:@"字幕 %lu", (unsigned long)self.tracks.count + 1];
+    track.data = parsed;
+    [self.tracks addObject:track];
+    self.subtitleButton.hidden = NO;
+    self.subtitleButton.enabled = YES;
+    if (self.trackIndex < 0) self.trackIndex = isDefault || self.tracks.count == 1 ? (NSInteger)self.tracks.count - 1 : -1;
+    self.subtitle.hidden = self.trackIndex < 0;
+    [self refreshSubtitleButton];
+    return YES;
+}
+
+- (void)clearSubtitles {
+    self.tracks = [NSMutableArray array];
+    self.trackIndex = -1;
+    self.subtitle.attributedText = nil;
+    self.subtitle.text = nil;
+    self.subtitle.hidden = YES;
+    self.subtitleButton.hidden = YES;
+    self.subtitleButton.enabled = NO;
+    [self refreshSubtitleButton];
+}
+
+// 关闭 → 第 1 条 → 第 2 条 … → 关闭。只有一条时就是开关。
+- (void)cycleSubtitle {
+    if (!self.tracks.count) return;
+    NSInteger next = self.trackIndex + 1;
+    if (next >= (NSInteger)self.tracks.count) next = -1;
+    self.trackIndex = next;
+    self.subtitle.hidden = next < 0;
+    if (next < 0) {
+        self.subtitle.attributedText = nil;
+        self.subtitle.text = nil;
+    }
+    [self refreshSubtitleButton];
+}
+
+- (void)refreshButtonsVisibility {
+    self.buttons.hidden = self.subtitleButton.hidden && self.danmuButton.hidden;
+}
+
+- (void)refreshSubtitleButton {
+    BOOL on = self.trackIndex >= 0 && self.tracks.count > 0;
+    NSString *title = @"字幕";
+    if (self.tracks.count > 1) {
+        title = on ? self.tracks[(NSUInteger)self.trackIndex].title : @"字幕 关";
+        if (title.length > 8) title = [title substringToIndex:8];
+    } else if (!on) title = @"字幕 关";
+    UIButtonConfiguration *config = self.subtitleButton.configuration;
+    config.title = title;
+    config.baseBackgroundColor = on ? [UIColor colorWithRed:0.85 green:0.66 blue:0.30 alpha:0.82]
+                                    : [UIColor colorWithWhite:0 alpha:0.42];
+    self.subtitleButton.configuration = config;
+    [self refreshButtonsVisibility];
+}
+
+- (void)updateSubtitleText {
+    if (self.trackIndex < 0 || self.trackIndex >= (NSInteger)self.tracks.count) {
+        if (self.subtitle.attributedText.length) self.subtitle.attributedText = nil;
+        return;
+    }
+    LumaSubtitle cues = self.tracks[(NSUInteger)self.trackIndex].data;
+    if (!cues.count) return;
+    double now = [self currentTime];
+    // 二分找到最后一个 start <= now 的条目。
+    int low = 0, high = cues.count - 1, found = -1;
+    while (low <= high) {
+        int mid = (low + high) / 2;
+        if (cues.cues[mid].start <= now + 0.001) { found = mid; low = mid + 1; }
+        else high = mid - 1;
+    }
+    if (found < 0) {
+        if (self.subtitle.attributedText.length) self.subtitle.attributedText = nil;
+        return;
+    }
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    // 从当前条目往回找仍在显示窗口内的内容，最多三条。
+    for (int i = found; i >= 0 && lines.count < 3; i--) {
+        LumaCue cue = cues.cues[i];
+        if (cue.start > now + 0.001) continue;
+        if (cue.end < now - 0.02) {
+            if (i == found) continue;
+            break;
+        }
+        NSString *text = [NSString stringWithUTF8String:cue.text];
+        if (text.length) [lines insertObject:text atIndex:0];
+    }
+    if (!lines.count) {
+        if (self.subtitle.attributedText.length) self.subtitle.attributedText = nil;
+        return;
+    }
+    NSString *joined = [lines componentsJoinedByString:@"\n"];
+    if ([self.subtitle.attributedText.string isEqualToString:joined]) return;
+    NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+    paragraph.alignment = NSTextAlignmentCenter;
+    paragraph.lineBreakMode = NSLineBreakByWordWrapping;
+    NSShadow *shadow = [[NSShadow alloc] init];
+    shadow.shadowColor = [UIColor colorWithWhite:0 alpha:0.75];
+    shadow.shadowBlurRadius = 3;
+    self.subtitle.attributedText = [[NSAttributedString alloc] initWithString:joined attributes:@{
+        NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold],
+        NSForegroundColorAttributeName: UIColor.whiteColor,
+        NSStrokeColorAttributeName: UIColor.blackColor,
+        NSStrokeWidthAttributeName: @(-3.2),
+        NSParagraphStyleAttributeName: paragraph,
+        NSShadowAttributeName: shadow,
+    }];
+}
+
+#pragma mark - 弹幕
+
+- (void)loadDanmu:(NSArray<NSDictionary *> *)items {
+    NSMutableArray<LumaDanmuItem *> *parsed = [NSMutableArray array];
+    for (NSDictionary *row in items) {
+        if (![row isKindOfClass:NSDictionary.class]) continue;
+        NSNumber *time = row[@"t"];
+        NSString *text = row[@"text"];
+        if (![time isKindOfClass:NSNumber.class] || ![text isKindOfClass:NSString.class] || !text.length) continue;
+        LumaDanmuItem *item = [LumaDanmuItem new];
+        item.time = time.doubleValue;
+        item.text = text.length > 160 ? [text substringToIndex:160] : text;
+        NSNumber *mode = row[@"mode"];
+        item.mode = [mode isKindOfClass:NSNumber.class] ? mode.intValue : 1;
+        NSNumber *color = row[@"color"];
+        item.color = [color isKindOfClass:NSNumber.class] ? color.intValue : 0xFFFFFF;
+        [parsed addObject:item];
+    }
+    [parsed sortUsingComparator:^NSComparisonResult(LumaDanmuItem *a, LumaDanmuItem *b) {
+        if (a.time < b.time) return NSOrderedAscending;
+        if (a.time > b.time) return NSOrderedDescending;
+        return NSOrderedSame;
+    }];
+    self.danmu = parsed;
+    [self resetDanmuCursor:self.lastTime];
+    self.danmuButton.hidden = parsed.count == 0;
+    self.danmuButton.enabled = parsed.count > 0;
+    [self refreshDanmuButton];
+    if (!parsed.count) [self clearDanmu];
+}
+
+- (void)clearDanmu {
+    for (LumaDanmuLive *item in self.live) [item.label removeFromSuperview];
+    [self.live removeAllObjects];
+    [self.scrollLanes removeAllObjects];
+    [self.topLanes removeAllObjects];
+    [self.bottomLanes removeAllObjects];
+    self.danmu = nil;
+    self.danmuCursor = 0;
+    self.danmuButton.hidden = YES;
+    self.danmuButton.enabled = NO;
+}
+
+- (void)toggleDanmu {
+    if (!self.danmu.count) return;
+    self.danmuOn = !self.danmuOn;
+    [self refreshDanmuButton];
+    [self resetDanmuCursor:self.lastTime];
+}
+
+- (void)refreshDanmuButton {
+    UIButtonConfiguration *config = self.danmuButton.configuration;
+    config.title = self.danmuOn ? @"弹幕" : @"弹幕 关";
+    config.baseBackgroundColor = self.danmuOn ? [UIColor colorWithRed:0.85 green:0.66 blue:0.30 alpha:0.82]
+                                              : [UIColor colorWithWhite:0 alpha:0.42];
+    self.danmuButton.configuration = config;
+    [self refreshButtonsVisibility];
+}
+
+- (NSAttributedString *)danmuText:(LumaDanmuItem *)item {
+    UIColor *color = [UIColor colorWithRed:((item.color >> 16) & 0xFF) / 255.0
+                                     green:((item.color >> 8) & 0xFF) / 255.0
+                                      blue:(item.color & 0xFF) / 255.0 alpha:1];
+    return [[NSAttributedString alloc] initWithString:item.text attributes:@{
+        NSFontAttributeName: [UIFont systemFontOfSize:kDanmuFontSize weight:UIFontWeightSemibold],
+        NSForegroundColorAttributeName: color,
+        NSStrokeColorAttributeName: [UIColor colorWithWhite:0 alpha:0.85],
+        NSStrokeWidthAttributeName: @(-3.0),
+    }];
+}
+
+- (void)tick {
+    if (self.hidden) return;
+    // 暂停且没有在屏弹幕时，时间轴不再变化，跳过整帧布局。
+    if (self.rate <= 0 && !self.live.count && self.pausedTick == (NSInteger)(self.lastTime * 4)) return;
+    self.pausedTick = (NSInteger)(self.lastTime * 4);
+    [self updateSubtitleText];
+    if (!self.danmuOn || !self.danmu.count) return;
+    double now = [self currentTime];
+    while (self.danmuCursor < (int)self.danmu.count && self.danmu[self.danmuCursor].time <= now) {
+        LumaDanmuItem *item = self.danmu[self.danmuCursor++];
+        if (item.time < now - 1.2) continue; // 落后太多就不补了
+        [self spawn:item at:now];
+    }
+    [self layoutDanmu];
+}
+
+- (void)spawn:(LumaDanmuItem *)item at:(double)now {
+    if (self.live.count >= 90) return;
+    NSAttributedString *text = [self danmuText:item];
+    CGFloat width = ceil([text size].width) + 4;
+    CGFloat screenWidth = self.bounds.size.width;
+    if (width > screenWidth - 24) return;
+    int mode = item.mode == 4 || item.mode == 5 ? item.mode : 1;
+    NSMutableDictionary<NSNumber *, NSNumber *> *lanes =
+        mode == 1 ? self.scrollLanes : mode == 5 ? self.topLanes : self.bottomLanes;
+    int lane = -1;
+    for (int i = 0; i < 40; i++) {
+        NSNumber *mark = lanes[@(i)];
+        if (mode == 1) {
+            // 滚动弹幕：该道最后一条已完整进入屏幕并让出右侧空间即可复用。
+            if (!mark || now - mark.doubleValue > kDanmuScroll * 0.45) { lane = i; break; }
+        } else {
+            if (!mark || now - mark.doubleValue > kDanmuFixed) { lane = i; break; }
+        }
+    }
+    if (lane < 0) return;
+    lanes[@(lane)] = @(now);
+
+    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(screenWidth, 0, width, kDanmuLineHeight)];
+    label.attributedText = text;
+    label.userInteractionEnabled = NO;
+    [self.danmuLayer addSubview:label];
+    LumaDanmuLive *live = [LumaDanmuLive new];
+    live.label = label;
+    live.start = now;
+    live.mode = mode;
+    live.lane = lane;
+    live.width = width;
+    [self.live addObject:live];
+}
+
+- (void)layoutDanmu {
+    CGFloat screenWidth = self.bounds.size.width;
+    CGFloat top = self.safeAreaInsets.top + 46; // 让开右上角按钮
+    CGFloat height = self.bounds.size.height;
+    CGFloat bottom = self.safeAreaInsets.bottom + 104;
+    int maxLanes = (int)MAX(3, (height - top - bottom) / kDanmuLineHeight);
+    double now = [self currentTime];
+    NSMutableArray<LumaDanmuLive *> *expired = [NSMutableArray array];
+    for (LumaDanmuLive *item in self.live) {
+        double age = now - item.start;
+        CGFloat x, y;
+        if (item.mode == 1) {
+            double progress = age / kDanmuScroll;
+            if (progress >= 1) { [expired addObject:item]; continue; }
+            x = screenWidth - progress * (screenWidth + item.width);
+            y = top + MIN(item.lane, maxLanes - 1) * kDanmuLineHeight;
+        } else if (item.mode == 5) {
+            if (age >= kDanmuFixed) { [expired addObject:item]; continue; }
+            x = (screenWidth - item.width) / 2;
+            y = top + MIN(item.lane, maxLanes - 1) * kDanmuLineHeight;
+        } else {
+            if (age >= kDanmuFixed) { [expired addObject:item]; continue; }
+            x = (screenWidth - item.width) / 2;
+            y = height - bottom - MIN(item.lane, maxLanes - 1) * kDanmuLineHeight;
+        }
+        item.label.frame = CGRectMake(x, y, item.width, kDanmuLineHeight);
+    }
+    for (LumaDanmuLive *item in expired) {
+        [item.label removeFromSuperview];
+        [self.live removeObject:item];
+    }
+    // 清理过期的占道记录，防止字典无限增长。
+    if (self.scrollLanes.count > 40) [self pruneLanes:self.scrollLanes older:now - kDanmuScroll];
+    if (self.topLanes.count > 40) [self pruneLanes:self.topLanes older:now - kDanmuFixed];
+    if (self.bottomLanes.count > 40) [self pruneLanes:self.bottomLanes older:now - kDanmuFixed];
+}
+
+- (void)pruneLanes:(NSMutableDictionary<NSNumber *, NSNumber *> *)lanes older:(double)limit {
+    for (NSNumber *key in lanes.allKeys) {
+        if (lanes[key].doubleValue < limit) [lanes removeObjectForKey:key];
+    }
+}
+
+- (void)setButtonsVisible:(BOOL)visible {
+    self.buttons.hidden = !visible;
+}
+
+- (void)prepareForSession {
+    self.buttons.hidden = NO;
+    self.danmuOn = YES;
+    [self clearSubtitles];
+    [self clearDanmu];
+    [self refreshDanmuButton];
+    self.lastTime = 0;
+    self.anchorTime = 0;
+    self.anchorHost = CACurrentMediaTime();
+    self.rate = 0;
+}
+
+@end

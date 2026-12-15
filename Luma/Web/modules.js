@@ -88,7 +88,7 @@ function moduleRow(record){
 function moduleCenter(layer){
  popup.innerHTML=`<div class="page">${header('模块中心')}
   <div class="about"><p>导入 Rex 单文件模块后，可在这里启用或删除。模块在独立沙箱中运行：只能访问 HTTPS 公网地址，不能读取本地文件。</p>
-  <p><small>支持列表、详情、搜索、资源线路和模块存储。字幕接口可解析，播放器暂不显示外挂字幕。暂不支持 TMDB 代理、模块弹窗与网页回调。</small></p></div>
+  <p><small>支持列表、详情、搜索、资源线路、外挂字幕与弹幕。字幕会在播放器右上角显示开关，弹幕按滚动/顶部/底部三种模式渲染。暂不支持 TMDB 代理、模块弹窗与网页回调。</small></p></div>
   <div class="inline">${native?act('moduleImport','导入模块文件','btn gold'):'<small class="hint">网页预览不能导入模块，请在 iPhone 应用中使用。</small>'}</div>
   <div id="moduleList"><div class="empty">正在读取模块…</div></div></div>`;
  refreshModuleCenter(layer);
@@ -166,7 +166,7 @@ function externalSub(item){
 }
 function externalDetail(layer,item){
  const target={kind:'externalDetail',moduleId:layer.moduleId,title:layer.title||'模块',
-  hasResource:layer.hasResource,hasSubtitle:layer.hasSubtitle,inspect:layer.inspect,
+  hasResource:layer.hasResource,hasSubtitle:layer.hasSubtitle,hasDanmu:layer.hasDanmu,inspect:layer.inspect,
   local:layer.local,shared:layer.shared,original:item,item,selected:-1,error:'',loading:false,scroll:0};
  layer.scroll=popup.scrollTop;layers.push(target);showLayer();
  if(item.link&&layer.inspect?.hasDetail!==false)loadExternalDetail(target);
@@ -225,6 +225,7 @@ async function inspectExternal(layer){
  layer.entryId=layer.entryId||reply.view.entries[0]?.id;
  layer.hasResource=!!reply.view.hasResource;
  layer.hasSubtitle=!!reply.view.hasSubtitle;
+ layer.hasDanmu=!!reply.view.hasDanmu;
  externalBrowse(layer);
 }
 function externalBrowse(layer){
@@ -368,7 +369,7 @@ async function externalPlay(layer){
  const item=layer.item,episode=layer.episodes?.[Math.max(0,layer.selected)];
  const direct=episode||item;
  cancelExternal();
- if(direct.videoUrl){startExternalStream({url:direct.videoUrl,customHeaders:direct.customHeaders||item.customHeaders});return}
+ if(direct.videoUrl){startExternalStream({url:direct.videoUrl,customHeaders:direct.customHeaders||item.customHeaders},layer,item,episode);return}
  if(!layer.hasResource){toast('这个模块没有资源入口');return}
  const box=$('#extProgress');if(box)box.textContent='正在获取播放线路…';
  const context=externalContext(item,episode);
@@ -378,12 +379,74 @@ async function externalPlay(layer){
   if(box)box.textContent=moduleErrors[reply.error]||'没有可用的播放线路';return;
  }
  if(box)box.textContent='';
- if(reply.items.length===1){startExternalStream(reply.items[0]);return}
+ if(reply.items.length===1){startExternalStream(reply.items[0],layer,item,episode);return}
  layer.scroll=popup.scrollTop;
- layers.push({kind:'extStreams',item,episode,streams:reply.items,selected:-1,scroll:0});showLayer();
+ layers.push({kind:'extStreams',item,episode,streams:reply.items,selected:-1,scroll:0,
+  moduleId:layer.moduleId,hasSubtitle:layer.hasSubtitle,hasDanmu:layer.hasDanmu});showLayer();
 }
-function startExternalStream(stream){
- openSource({kind:'stream',url:stream.url,headers:stream.customHeaders||{},start:0});
+let playSerial=0;
+function startExternalStream(stream,layer,item,episode){
+ const session='p'+(++playSerial);
+ const direct=episode||item;
+ // 条目自带的外挂字幕直接随起播消息发出，模块字幕入口的结果稍后补齐。
+ const tracks=[], seen=new Set();
+ // 选中剧集与父条目都可能带字幕，同一地址只保留第一次出现的。
+ for(const track of [...(direct.externalSubtitles||[]),...(direct===item?[]:item.externalSubtitles||[])]){
+  if(!track||!track.url||seen.has(track.url))continue;
+  seen.add(track.url);
+  tracks.push({url:track.url,title:track.title||'外挂字幕',lang:track.language||track.lang,
+   isDefault:!!track.isDefault,customHeaders:track.customHeaders||{}});
+  if(tracks.length>=4)break;
+ }
+ openSource({kind:'stream',url:stream.url,headers:stream.customHeaders||{},start:0,session,
+  subtitles:tracks.length?tracks.slice(0,4):undefined});
+ // 播放不等待字幕与弹幕：起播后再按会话补齐，失败只是少一层内容。
+ collectExtras(session,layer,item,episode).catch(()=>{});
+}
+// 弹幕先按片名找番剧，再按集数匹配分集。匹配不到就用第一条。
+function pickAnime(rows,context){
+ const names=[context.seriesName,context.title].filter(Boolean).map(t=>String(t).replace(/\s+/g,'').toLowerCase());
+ return rows.find(row=>names.includes(String(row.animeTitle||'').replace(/\s+/g,'').toLowerCase()))||rows[0];
+}
+function pickEpisode(rows,episode,context){
+ const wanted=Number(episode?.episode??context.episode);
+ if(Number.isFinite(wanted)){
+  const hit=rows.find(row=>Number(row.episodeNumber)===wanted);
+  if(hit)return hit;
+ }
+ return rows[0];
+}
+async function loadDanmuChain(layer,item,episode,context){
+ const base={title:context.title||context.seriesName,seriesName:context.seriesName,type:context.type,
+  season:context.season,episode:context.episode,tmdbId:context.tmdbId,imdbId:context.imdbId};
+ const search=await runExternal(layer.moduleId,{op:'danmuSearch',page:1,extra:base},20000);
+ if(!search.ok||!Array.isArray(search.items)||!search.items.length)return null;
+ const anime=pickAnime(search.items,context);
+ const ids={animeId:anime.animeId,bangumiId:anime.bangumiId};
+ const detail=await runExternal(layer.moduleId,{op:'danmuDetail',page:1,extra:{...base,...ids}},20000);
+ if(!detail.ok||!Array.isArray(detail.items)||!detail.items.length)return null;
+ const chosen=pickEpisode(detail.items,episode,context);
+ const comments=await runExternal(layer.moduleId,{op:'danmuComments',page:1,
+  extra:{...base,...ids,commentId:chosen.episodeId}},20000);
+ return comments.ok&&Array.isArray(comments.items)&&comments.items.length?comments.items:null;
+}
+async function collectExtras(session,layer,item,episode){
+ if(!native||!layer||!layer.moduleId)return;
+ const context=externalContext(item,episode);
+ // 弹幕入口按「片名」搜索，电影没有分集名时沿用剧名。
+ if(!context.title)context.title=context.seriesName||context.episodeName||'';
+ const subtitles=[];
+ if(layer.hasSubtitle){
+  const reply=await runExternal(layer.moduleId,{op:'subtitle',page:1,
+   context:{...context,title:context.seriesName||context.title}},18000);
+  if(reply.ok&&Array.isArray(reply.items))subtitles.push(...reply.items);
+ }
+ const danmu=layer.hasDanmu?await loadDanmuChain(layer,item,episode,context):null;
+ if(!subtitles.length&&!danmu)return;
+ const message={kind:'overlayExtras',session};
+ if(subtitles.length)message.subtitles=subtitles.slice(0,4);
+ if(danmu)message.danmu=danmu;
+ try{native.postMessage(message)}catch(_){}
 }
 function renderStreams(layer){
  const rows=layer.streams.map((stream,i)=>act('extStream:'+i,
@@ -397,7 +460,7 @@ function chooseStream(layer,index){
  if(layer?.kind!=='extStreams'||!layer.streams[index])return;
  layer.selected=index;
  const top=popup.scrollTop;renderStreams(layer);popup.scrollTop=top;
- startExternalStream(layer.streams[index]);
+ startExternalStream(layer.streams[index],layer,layer.item,layer.episode);
 }
 
 /* ---------- 外部模块图层动作 ---------- */

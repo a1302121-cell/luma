@@ -3,6 +3,7 @@
 #import "ModuleEngine.h"
 #import "ModuleStore.h"
 #import "ModuleSandbox.h"
+#import "Overlay.h"
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import <AVFoundation/AVFoundation.h>
@@ -58,6 +59,12 @@ static NSString *failureReason(NSError *error, BOOL local) {
 @property(nonatomic,strong) LumaModuleEngine *modules;
 @property(nonatomic,strong) LumaModuleStore *store;
 @property(nonatomic,strong) LumaModuleSandbox *sandbox;
+@property(nonatomic,strong) LumaOverlay *overlay;
+@property(nonatomic,strong) AVPlayerItem *sessionItem;
+@property(nonatomic,copy) NSDictionary *sessionContext;
+@property(nonatomic,copy) NSString *sessionToken;
+@property(nonatomic,copy) NSArray *pendingTracks;
+@property(nonatomic,copy) NSArray *pendingDanmu;
 @property(nonatomic,assign) BOOL pickingModule;
 @property(nonatomic,strong) NSNumber *pickingToken;
 @end
@@ -292,6 +299,22 @@ static NSString *failureReason(NSError *error, BOOL local) {
         [self presentViewController:picker animated:YES completion:nil];
         return;
     }
+    if([kind isEqualToString:@"overlayExtras"]) {
+        NSString *session=msg[@"session"];
+        // 只有当前播放会话的补充数据有效，迟到或过期的回包直接丢弃。
+        if([(NSString *)self.sessionToken length] && [session isKindOfClass:NSString.class] &&
+           [session isEqualToString:self.sessionToken]) {
+            NSArray *tracks=[self subtitleTracks:msg[@"subtitles"]];
+            NSArray *danmu=[self danmuItems:msg[@"danmu"]];
+            if(!tracks.count && !danmu.count) return;
+            if(self.overlay) [self attachTracks:tracks danmu:danmu overlay:self.overlay];
+            else {
+                // 播放器尚未完成展示，先暂存，等叠加层建好再装。
+                self.pendingTracks=tracks;self.pendingDanmu=danmu;
+            }
+        }
+        return;
+    }
     if(self.presentedViewController || self.screen) {
         if([kind isEqualToString:@"stream"]) [self rejectSource:@"bridge"];
         return;
@@ -303,6 +326,7 @@ static NSString *failureReason(NSError *error, BOOL local) {
         return;
     }
     NSURL *url=nil; NSString *clip=@""; double seek=0; NSDictionary *headers=nil;
+    NSArray *tracks=nil, *danmu=nil; NSString *session=nil;
     if([kind isEqualToString:@"clip"]) {
         NSString *key=msg[@"id"];
         if(![@[@"spring",@"sing",@"wing",@"charge",@"sprite",@"coffee",@"hero",@"cosmos"] containsObject:key]) return;
@@ -323,8 +347,11 @@ static NSString *failureReason(NSError *error, BOOL local) {
         }
         headers=[self playerHeaders:msg[@"headers"]];
         if([msg[@"start"] isKindOfClass:NSNumber.class])seek=[msg[@"start"] doubleValue];
+        tracks=[self subtitleTracks:msg[@"subtitles"]];
+        danmu=[self danmuItems:msg[@"danmu"]];
+        session=[msg[@"session"] isKindOfClass:NSString.class] ? msg[@"session"] : nil;
     } else return;
-    if(url)[self start:url clip:clip at:seek headers:headers];
+    if(url)[self start:url clip:clip at:seek headers:headers subtitles:tracks danmu:danmu session:session];
     else [self rejectSource:@"missing"];
 }
 // 只挑播放需要的请求头，过滤换行与超长值，避免模块注入任意头。
@@ -398,8 +425,139 @@ static NSString *failureReason(NSError *error, BOOL local) {
         [self failItem:item error:nil];
     }
 }
+// 字幕由原生直接下载，不能只信模块给的地址：这里同样拒绝本地与内网主机。
+static BOOL LumaPublicSubtitleHost(NSString *host) {
+    NSString *name=host.lowercaseString;
+    if(!name.length || name.length>253) return NO;
+    if([name isEqualToString:@"localhost"] || [name hasSuffix:@".local"] || [name hasSuffix:@".localhost"]) return NO;
+    if([name hasPrefix:@"["] || [name hasSuffix:@"."]) return NO;
+    if([name rangeOfString:@"."].location==NSNotFound) return NO;
+    NSArray<NSString *> *parts=[name componentsSeparatedByString:@"."];
+    if(parts.count!=4) return YES;
+    NSMutableArray<NSNumber *> *octets=[NSMutableArray array];
+    for(NSString *part in parts) {
+        if(!part.length || part.length>3) return YES;
+        for(NSUInteger i=0;i<part.length;i++) {
+            unichar c=[part characterAtIndex:i];
+            if(c<'0' || c>'9') return YES;
+        }
+        [octets addObject:@(part.integerValue)];
+    }
+    NSInteger a=octets[0].integerValue, b=octets[1].integerValue;
+    if(a==0 || a==10 || a==127) return NO;
+    if(a==169 && b==254) return NO;
+    if(a==172 && b>=16 && b<=31) return NO;
+    if(a==192 && b==168) return NO;
+    if(a==100 && b>=64 && b<=127) return NO;
+    return YES;
+}
+// 外挂字幕轨道来自模块：只接受 https 地址与受限字段，最多 4 条。
+- (NSArray *)subtitleTracks:(id)value {
+    if(![value isKindOfClass:NSArray.class]) return nil;
+    NSMutableArray *out=[NSMutableArray array];
+    for(id row in (NSArray *)value) {
+        if(out.count>=4) break;
+        if(![row isKindOfClass:NSDictionary.class]) continue;
+        NSString *link=((NSDictionary *)row)[@"url"];
+        NSString *title=((NSDictionary *)row)[@"title"];
+        if(![link isKindOfClass:NSString.class] || link.length>2048) continue;
+        NSURL *url=[NSURL URLWithString:link];
+        if(!url || ![url.scheme.lowercaseString isEqualToString:@"https"] || !url.host.length || url.user || url.password) continue;
+        if(!LumaPublicSubtitleHost(url.host)) continue;
+        NSMutableDictionary *track=[NSMutableDictionary dictionary];
+        track[@"url"]=url;
+        track[@"title"]=[title isKindOfClass:NSString.class] && title.length<=128 ? title : @"";
+        id lang=((NSDictionary *)row)[@"lang"] ?: ((NSDictionary *)row)[@"language"];
+        if([lang isKindOfClass:NSString.class] && [(NSString *)lang length] && [(NSString *)lang length]<=32) track[@"lang"]=lang;
+        id isDefault=((NSDictionary *)row)[@"isDefault"];
+        track[@"default"]=@([isDefault isKindOfClass:NSNumber.class] && [isDefault boolValue]);
+        NSDictionary *headers=[self playerHeaders:((NSDictionary *)row)[@"customHeaders"]];
+        if(headers.count) track[@"headers"]=headers;
+        [out addObject:track];
+    }
+    return out.count ? out : nil;
+}
+// 弹幕由网页侧解码成 {t, mode, color, text}，这里只做范围与类型复核。
+- (NSArray *)danmuItems:(id)value {
+    if(![value isKindOfClass:NSArray.class]) return nil;
+    NSMutableArray *out=[NSMutableArray array];
+    for(id row in (NSArray *)value) {
+        if(out.count>=3000) break;
+        if(![row isKindOfClass:NSDictionary.class]) continue;
+        NSNumber *time=((NSDictionary *)row)[@"t"];
+        NSString *text=((NSDictionary *)row)[@"text"];
+        if(![time isKindOfClass:NSNumber.class] || ![text isKindOfClass:NSString.class] || !text.length) continue;
+        double t=time.doubleValue;
+        if(!isfinite(t) || t<0 || t>86400*3) continue;
+        if(text.length>160) text=[text substringToIndex:160];
+        NSMutableDictionary *item=[NSMutableDictionary dictionary];
+        item[@"t"]=@(t);
+        item[@"text"]=text;
+        NSNumber *mode=((NSDictionary *)row)[@"mode"];
+        item[@"mode"]=@([mode isKindOfClass:NSNumber.class] && mode.intValue>=1 && mode.intValue<=6 ? mode.intValue : 1);
+        NSNumber *color=((NSDictionary *)row)[@"color"];
+        item[@"color"]=@([color isKindOfClass:NSNumber.class] && color.intValue>=0 && color.intValue<=0xffffff ? color.intValue : 0xffffff);
+        [out addObject:item];
+    }
+    return out.count ? out : nil;
+}
+// 系统播放器的内容层随视图懒加载；重复调用只会补装一次。
+- (void)installOverlayWithTracks:(NSArray *)tracks danmu:(NSArray *)danmu {
+    if(!self.screen || self.overlay) {
+        if(self.overlay) [self attachTracks:tracks danmu:danmu overlay:self.overlay];
+        return;
+    }
+    UIView *host=self.screen.contentOverlayView;
+    if(!host) {
+        // 内容层要等系统播放器装载视图后才存在，先记下来，present 完成时再装。
+        if(tracks.count || danmu.count) { self.pendingTracks=tracks; self.pendingDanmu=danmu; }
+        return;
+    }
+    if(!tracks.count && !danmu.count && (self.pendingTracks.count || self.pendingDanmu.count)) {
+        tracks=self.pendingTracks;danmu=self.pendingDanmu;
+        self.pendingTracks=nil;self.pendingDanmu=nil;
+    }
+    LumaOverlay *overlay=[[LumaOverlay alloc] initWithFrame:host.bounds];
+    overlay.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    [overlay prepareForSession];
+    [host addSubview:overlay];
+    self.overlay=overlay;
+    [self attachTracks:tracks danmu:danmu overlay:overlay];
+}
+// 字幕按需下载：单条 1MB、8 秒超时，失败只跳过这一条，不影响播放。
+- (void)attachTracks:(NSArray *)tracks danmu:(NSArray *)danmu overlay:(LumaOverlay *)overlay {
+    if(danmu.count) [overlay loadDanmu:danmu];
+    for(NSDictionary *track in tracks) {
+        NSURL *url=track[@"url"];
+        if(![url isKindOfClass:NSURL.class]) continue;
+        NSMutableURLRequest *request=[NSMutableURLRequest requestWithURL:url];
+        request.timeoutInterval=8;
+        NSDictionary *headers=track[@"headers"];
+        for(NSString *name in headers) [request setValue:headers[name] forHTTPHeaderField:name];
+        __weak typeof(self) weakSelf=self;
+        NSURLSessionDataTask *task=[NSURLSession.sharedSession dataTaskWithRequest:request
+            completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+            if(!data.length || data.length>1024*1024) return;
+            NSInteger status=[response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+            if(status<200 || status>299) return;
+            NSString *text=[LumaOverlay textFromData:data];
+            if(!text.length) return;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                LumaRoot *root=weakSelf;
+                if(!root || root.overlay!=overlay || root.stopping) return;
+                [overlay addSubtitleTrack:text title:track[@"title"] isDefault:[track[@"default"] boolValue]];
+            });
+        }];
+        [task resume];
+    }
+}
 - (void)start:(NSURL *)url clip:(NSString *)clip at:(double)seconds headers:(NSDictionary *)headers {
+    [self start:url clip:clip at:seconds headers:headers subtitles:nil danmu:nil session:nil];
+}
+- (void)start:(NSURL *)url clip:(NSString *)clip at:(double)seconds headers:(NSDictionary *)headers
+     subtitles:(NSArray *)tracks danmu:(NSArray *)danmu session:(NSString *)session {
     if(self.screen)return;
+    self.sessionToken=session;
     self.reason=nil;self.seekingStart=NO;
     AVURLAsset *asset=nil;
     if ([headers isKindOfClass:NSDictionary.class] && headers.count) {
@@ -414,11 +572,19 @@ static NSString *failureReason(NSError *error, BOOL local) {
     self.screen.modalPresentationStyle=UIModalPresentationFullScreen;
     self.screen.allowsPictureInPicturePlayback=NO;
     self.screen.player=player;
+    // 字幕与弹幕叠加在系统播放器的内容层上，只让开关按钮接收触摸。
+    // contentOverlayView 在首次访问时才创建，这里先取一次，present 之前就位。
+    [self installOverlayWithTracks:tracks danmu:danmu];
     [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:nil];
     [[AVAudioSession sharedInstance] setActive:YES error:nil];
     __weak typeof(self) weakSelf=self;
-    self.tick=[player addPeriodicTimeObserverForInterval:CMTimeMake(2,1) queue:dispatch_get_main_queue() usingBlock:^(CMTime t){
-        if(weakSelf.clip.length && weakSelf.screen.player.currentItem==item && !weakSelf.stopping) [weakSelf report:NO error:NO];
+    self.tick=[player addPeriodicTimeObserverForInterval:CMTimeMake(1,4) queue:dispatch_get_main_queue() usingBlock:^(CMTime t){
+        LumaRoot *root=weakSelf;
+        if(!root || root.stopping || root.screen.player.currentItem!=item) return;
+        double now=CMTimeGetSeconds(t);
+        double rate=root.screen.player.rate;
+        [root.overlay updateTime:isfinite(now) ? now : 0 rate:isfinite(rate) ? rate : 0];
+        if(root.clip.length) [root report:NO error:NO];
     }];
     self.failed=[NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification object:item queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
         [weakSelf failItem:note.object error:note.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey]];
@@ -428,6 +594,7 @@ static NSString *failureReason(NSError *error, BOOL local) {
         LumaRoot *root=weakSelf;
         if(!root || root.screen.player!=player || root.stopping)return;
         if(root.reason || item.status==AVPlayerItemStatusFailed){[root failItem:item error:item.error];return;}
+        [root installOverlayWithTracks:nil danmu:nil];
         root.clockState=(LumaWatch){.lastTime=NSProcessInfo.processInfo.systemUptime, .position=NAN};
         root.watchdog=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer){ [weakSelf checkPlayer:timer]; }];
         if(isfinite(seconds)&&seconds>0&&seconds<25) {
@@ -471,6 +638,9 @@ static NSString *failureReason(NSError *error, BOOL local) {
     if(self.tick)[p removeTimeObserver:self.tick];self.tick=nil;
     [p.currentItem removeObserver:self forKeyPath:@"status" context:&playbackStatusKey];
     if(self.failed)[NSNotificationCenter.defaultCenter removeObserver:self.failed];self.failed=nil;
+    [self.overlay removeFromSuperview];self.overlay=nil;
+    self.pendingTracks=nil;self.pendingDanmu=nil;
+    self.sessionToken=nil;
     self.screen.player=nil;self.screen=nil;self.clip=nil;
     [self.scoped stopAccessingSecurityScopedResource];self.scoped=nil;
     [[AVAudioSession sharedInstance] setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];

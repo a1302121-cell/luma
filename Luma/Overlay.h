@@ -1,0 +1,19 @@
+#import <UIKit/UIKit.h>
+
+// 播放器叠加层：外挂字幕与弹幕。只读展示，不接收除右上角按钮以外的触摸。
+@interface LumaOverlay : UIView
+
+// 装载一条字幕轨道（SRT / WebVTT / ASS 文本）。成功返回 YES，最多保留 4 条。
+- (BOOL)addSubtitleTrack:(NSString *)text title:(NSString *)title isDefault:(BOOL)isDefault;
+// 清空所有字幕轨道。
+- (void)clearSubtitles;
+// 弹幕条目：t（秒）、mode（1 滚动 / 4 底部 / 5 顶部）、color（0xRRGGBB）、text。
+- (void)loadDanmu:(NSArray<NSDictionary *> *)items;
+// 由播放器周期回调推进时间轴；rate 为 0 表示暂停。
+- (void)updateTime:(double)seconds rate:(double)rate;
+// 新播放会话开始前的复位。
+- (void)prepareForSession;
+// 按 UTF-8 尝试，最后回退 GB18030。
++ (NSString *)textFromData:(NSData *)data;
+
+@end

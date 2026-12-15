@@ -233,3 +233,120 @@ function lumaNormalizeExternal(raw, op, options) {
 
   return items(detail && !Array.isArray(raw) ? [raw] : raw, 0);
 }
+
+/* 弹幕三段链结果解码。只接受约定的几种结构，字符与数值逐项校验，超限截断。 */
+function lumaNormalizeDanmu(raw, op) {
+  const record = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  function check(ok) { if (!ok) throw new Error('result'); }
+  const clip = (s, max) => s.length > max ? s.slice(0, max) : s;
+  const idOk = v => (Number.isSafeInteger(v) || typeof v === 'string') &&
+    String(v).length > 0 && String(v).length <= 256 && !/[\x00-\x1f\x7f]/.test(String(v));
+
+  if (op === 'danmuSearch') {
+    check(record(raw) && Array.isArray(raw.animes));
+    const seen = new Set(), out = [];
+    for (const row of raw.animes) {
+      if (out.length >= 20) break;
+      if (!record(row)) continue;
+      const id = row.animeId ?? row.bangumiId;
+      if (!idOk(id)) continue;
+      const key = String(id);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const title = typeof row.animeTitle === 'string' ? row.animeTitle.trim() : '';
+      const item = { animeId: key, animeTitle: clip(title || key, 128) };
+      if (idOk(row.bangumiId)) item.bangumiId = String(row.bangumiId);
+      out.push(item);
+    }
+    return out;
+  }
+
+  if (op === 'danmuDetail') {
+    check(Array.isArray(raw));
+    const seen = new Set(), out = [];
+    for (const row of raw) {
+      if (out.length >= 200) break;
+      if (!record(row) || !idOk(row.episodeId)) continue;
+      const key = String(row.episodeId);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const title = typeof row.episodeTitle === 'string' ? row.episodeTitle.trim() : '';
+      const item = { episodeId: key, episodeTitle: clip(title || `第 ${out.length + 1} 集`, 128) };
+      const num = row.episodeNumber;
+      if (typeof num === 'string' && num.length <= 32) item.episodeNumber = num;
+      else if (Number.isSafeInteger(num) && num >= 0) item.episodeNumber = String(num);
+      out.push(item);
+    }
+    return out;
+  }
+
+  check(op === 'danmuComments');
+  const list = [], seen = new Set();
+  function push(time, mode, color, text) {
+    // 上限先放宽到 4000，排序后再按 64KB 回包限制收缩。
+    if (list.length >= 4000) return;
+    if (typeof time !== 'number' || !Number.isFinite(time) || time < 0 || time > 86400 * 3) return;
+    if (typeof text !== 'string') return;
+    text = text.replace(/[\r\n\t]+/g, ' ').trim();
+    if (!text) return;
+    text = clip(text, 160);
+    mode = Number.isInteger(mode) && mode >= 1 && mode <= 6 ? mode : 1;
+    color = Number.isInteger(color) && color >= 0 && color <= 0xffffff ? color : 16777215;
+    const t = Math.round(time * 100) / 100;
+    const key = t + ':' + text;
+    if (seen.has(key)) return;
+    seen.add(key);
+    list.push({ t, mode, color, text });
+  }
+  function fromPair(p, m) {
+    if (Array.isArray(p)) {
+      push(Number(p[0]), p.length > 1 ? Number(p[1]) : 1, p.length > 2 ? Number(p[2]) : 16777215, m);
+      return;
+    }
+    if (typeof p !== 'string') return;
+    const parts = p.split(',');
+    push(Number(parts[0]), parts.length > 1 ? Number(parts[1]) : 1,
+      parts.length > 2 ? Number(parts[2]) : 16777215, m);
+  }
+  function fromRow(row) {
+    if (Array.isArray(row)) {
+      // danmuku: [时间, 位置/模式, 颜色, 未知, 文本, ...]
+      push(Number(row[0]), row.length > 1 ? Number(row[1]) : 1,
+        row.length > 2 ? Number(row[2]) : 16777215, row[4] ?? row[row.length - 1]);
+      return;
+    }
+    if (!record(row)) return;
+    if (row.p !== undefined) { fromPair(row.p, row.m); return; }
+    if (row.time !== undefined) {
+      push(Number(row.time), Number(row.mode ?? 1), Number(row.color ?? 16777215), row.text ?? row.m);
+    }
+  }
+  if (typeof raw === 'string') {
+    check(raw.length <= 512 * 1024);
+    const xml = raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+    const pattern = /<d\s+p="([^"]*)"[^>]*>([\s\S]*?)<\/d>/g;
+    let match;
+    while ((match = pattern.exec(xml)) && list.length < 4000) {
+      const decoded = match[2].replace(/&#x([0-9a-fA-F]{1,6});/g, (_, hex) => {
+        const code = parseInt(hex, 16); return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ' ';
+      }).replace(/&#(\d{1,7});/g, (_, dec) => {
+        const code = Number(dec); return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ' ';
+      }).replace(/&(amp|lt|gt|quot|apos);/g, (_, name) =>
+        ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[name]);
+      fromPair(match[1], decoded);
+    }
+  } else if (Array.isArray(raw)) {
+    for (const row of raw) { if (list.length >= 4000) break; fromRow(row); }
+  } else {
+    check(record(raw));
+    const rows = Array.isArray(raw.comments) ? raw.comments : Array.isArray(raw.danmuku) ? raw.danmuku : null;
+    check(rows !== null);
+    for (const row of rows) { if (list.length >= 4000) break; fromRow(row); }
+  }
+  check(list.length > 0 || (typeof raw === 'string' ? true : Array.isArray(raw)));
+  list.sort((a, b) => a.t - b.t);
+  // 回包整体上限约 64KB，给元数据留出余量；先按数量粗裁，再逐个收缩。
+  while (list.length > 700) list.length -= 50;
+  while (list.length > 1 && JSON.stringify(list).length > 52000) list.pop();
+  return list;
+}

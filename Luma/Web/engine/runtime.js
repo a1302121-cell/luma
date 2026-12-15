@@ -11,6 +11,10 @@ function lumaRun(request, finish, host = {}) {
     check(typeof json === 'string' && json.length <= (request?.op === 'detail' ? 256 * 1024 : 65536));
     return json;
   }
+  function hasDanmuChain(map) {
+    const has = id => map.get(id)?.type === 'danmu';
+    return has('searchDanmu') && has('getDetail') && (has('getComments') || has('getCommentsWithSegmentTime'));
+  }
   function resolve(name) {
     check(typeof name === 'string' && /^[A-Za-z_$][\w$]{0,127}$/.test(name));
     check(!['lumaRun', 'lumaParameters', 'lumaNormalizeItems', 'lumaNormalizeExternal'].includes(name));
@@ -39,7 +43,7 @@ function lumaRun(request, finish, host = {}) {
     error = 'argument';
     check(record(request));
     const { op, page, keyword, entryId, offset, view } = request;
-    check(['list', 'search', 'detail', 'inspect', 'resource', 'subtitle'].includes(op));
+    check(['list', 'search', 'detail', 'inspect', 'resource', 'subtitle', 'danmuSearch', 'danmuDetail', 'danmuComments'].includes(op));
     check(view === undefined || view === 1);
     if (op === 'inspect') {
       check(page === undefined && offset === undefined && entryId === undefined && keyword === undefined &&
@@ -57,7 +61,7 @@ function lumaRun(request, finish, host = {}) {
     for (const entry of modules) {
       check(record(entry));
       const type = entry.type ?? 'video';
-      if (type !== 'video' && type !== 'person' && type !== 'stream' && type !== 'subtitle') continue;
+      if (!['video', 'person', 'stream', 'subtitle', 'danmu'].includes(type)) continue;
       const key = entry.id ?? entry.title;
       check(text(key, 128) && text(entry.title, 128) && !byId.has(key));
       byId.set(key, entry);
@@ -74,7 +78,41 @@ function lumaRun(request, finish, host = {}) {
       const { filters } = lumaParameters(manifest.globalParams, [], request, host, false);
       return response({ ok: true, meta, items: [], view: { entries, searchable, filters,
         actions: [], hasResource: resources, hasDetail: typeof loadDetail === 'function',
-        hasSubtitle: byId.get('loadSubtitle')?.type === 'subtitle' } });
+        hasSubtitle: byId.get('loadSubtitle')?.type === 'subtitle',
+        hasDanmu: hasDanmuChain(byId) } });
+    }
+
+    // 弹幕三段链：searchDanmu -> getDetail -> getComments，外加分段加载。
+    if (op === 'danmuSearch' || op === 'danmuDetail' || op === 'danmuComments') {
+      const extra = request.extra;
+      if (extra !== undefined) check(record(extra));
+      const segmented = typeof extra?.segmentTime === 'string' || typeof extra?.segmentTime === 'number';
+      const ids = op === 'danmuSearch' ? ['searchDanmu'] : op === 'danmuDetail' ? ['getDetail']
+        : (segmented ? ['getCommentsWithSegmentTime', 'getComments'] : ['getComments', 'getCommentsWithSegmentTime']);
+      const chain = ids.map(id => byId.get(id)).filter(entry => entry && entry.type === 'danmu');
+      check(chain.length > 0);
+      const entry = chain.find(item => item.functionName) || chain[0];
+      const call = resolve(entry.functionName || entry.id);
+      const declared = lumaParameters(manifest.globalParams, entry.params, request, host, false);
+      const argument = declared.values;
+      const keys = op === 'danmuSearch'
+        ? ['title', 'seriesName', 'type', 'tmdbId', 'imdbId', 'season', 'episode', 'runtime']
+        : op === 'danmuDetail'
+          ? ['animeId', 'bangumiId', 'title', 'seriesName', 'type', 'tmdbId', 'imdbId', 'season', 'episode']
+          : ['commentId', 'animeId', 'bangumiId', 'segmentTime', 'title', 'seriesName', 'type', 'tmdbId', 'imdbId', 'season', 'episode'];
+      if (extra) {
+        for (const key of keys) {
+          let value = extra[key];
+          if (value == null || value === '') continue;
+          check(typeof value === 'string' || typeof value === 'number');
+          check(String(value).length <= (key === 'title' ? 256 : 128));
+          argument[key] = String(value);
+        }
+      }
+      error = 'execution';
+      const raw = await call(argument);
+      error = 'result';
+      return response({ ok: true, meta, items: lumaNormalizeDanmu(raw, op) });
     }
 
     // 播放相关入口按固定 id 识别，函数名由模块自己声明。
