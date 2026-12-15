@@ -102,7 +102,8 @@ function refreshModuleCenter(layer){
  }
  loadModules(true).then(list=>{
   if(layers.at(-1)!==layer)return;
-  box.innerHTML=list.length?list.map(moduleRow).join(''):`<div class="empty">${icon('library',35)}还没有导入模块</div>`;
+  const demo=`<div class="moduleDemo"><div class="fill"><strong>自检模块</strong><small>内置字幕与弹幕，用来验证显示效果</small></div>${act('moduleDemo','一键导入','btn gold')}</div>`;
+  box.innerHTML=(list.length?list.map(moduleRow).join(''):`<div class="empty">${icon('library',35)}还没有导入模块</div>`)+demo;
   if(layer.error)box.insertAdjacentHTML('afterbegin',`<div class="moduleError">${escapeText(layer.error)}</div>`);
  }).catch(error=>{
   if(layers.at(-1)!==layer)return;
@@ -115,6 +116,15 @@ function moduleImport(){
   if(!reply.ok){if(reply.error!=='cancelled')toast(moduleErrors[reply.error]||'导入失败');return}
   moduleCache=null;
   toast('已导入 '+((reply.meta&&reply.meta.title)||'模块'));
+  refreshModuleCenter(layers.at(-1));
+ });
+}
+function moduleDemo(){
+ if(!native){toast('请在 iPhone 应用里导入模块');return}
+ moduleBridge('moduleDemo').then(reply=>{
+  if(!reply.ok){toast(moduleErrors[reply.error]||'导入失败');return}
+  moduleCache=null;
+  toast('已导入 '+((reply.meta&&reply.meta.title)||'自检模块'));
   refreshModuleCenter(layers.at(-1));
  });
 }
@@ -193,8 +203,11 @@ function renderExternalDetail(layer,item){
  const groups=episodes.length<=50?'':`<div class="extRanges"><span>分集范围</span><select id="extRange" aria-label="选择分集范围">${Array.from({length:Math.ceil(episodes.length/50)},(_,g)=>`<option value="${g}"${start===g*50?' selected':''}>${g*50+1} – ${Math.min((g+1)*50,episodes.length)}</option>`).join('')}</select></div>`;
  const rows=episodes.slice(start,start+50).map((e,j)=>{const i=j+start;return act('extEp:'+i,escapeText(e.title||e.name||`第 ${e.episode??i+1} 集`),
   'extEpisode'+(layer.selected===i?' current':''),'',`aria-pressed="${layer.selected===i}"`)}).join('');
+ // 模块能力角标：一眼看出这次播放有没有字幕与弹幕，避免装完才发现没有。
+ const caps=[layer.hasSubtitle?'字幕':'',layer.hasDanmu?'弹幕':'',item.externalSubtitles?.length?'自带字幕':''].filter(Boolean);
+ const capRow=caps.length?`<div class="extCaps">${caps.map(c=>`<span class="extCap">${c}</span>`).join('')}</div>`:'';
  popup.innerHTML=`<article class="page externalPage">${header(escapeText(layer.title||'模块'))}
-  <div class="extSummary">${externalArt(item)}<div class="fill"><h1>${externalTitle(item)}</h1><div class="meta">${shMeta(item)}</div></div></div>
+  <div class="extSummary">${externalArt(item)}<div class="fill"><h1>${externalTitle(item)}</h1><div class="meta">${shMeta(item)}</div>${capRow}</div></div>
   ${status}<div class="actions">${!layer.loading&&playable?act('extPlay',icon('play',16)+`<span>${escapeText(playText)}</span>`,'btn gold'):''}${act('extBack','返回列表','btn')}</div>
   <div id="extProgress" role="status"></div>
   ${episodes.length?`<div class="section-title"><h2>选集</h2><small>共 ${episodes.length} 集</small></div>${groups}<div class="extEpisodes">${rows}</div>`:''}
@@ -232,7 +245,12 @@ function externalBrowse(layer){
  if(!layer.inspect){inspectExternal(layer);return}
  popup.innerHTML=`<div class="page extLibrary">${header(escapeText(layer.title||'模块'))}
   ${layer.searchable?`<form id="extForm" class="search-line"><label class="bar">${icon('search',18)}<input id="extInput" type="search" enterkeyhint="search" autocomplete="off" maxlength="80" placeholder="在模块中搜索" aria-label="搜索"></label><button class="btn" type="submit">搜索</button></form>`:''}
-  <div id="extPrefs"></div><div id="extControls"></div><div id="extBody"></div></div>`;
+  <div id="extPrefs"></div><div id="extCaps"></div><div id="extControls"></div><div id="extBody"></div></div>`;
+ const capBox=$('#extCaps');
+ if(capBox){
+  const caps=[layer.hasSubtitle?'支持字幕':'',layer.hasDanmu?'支持弹幕':''].filter(Boolean);
+  capBox.innerHTML=caps.length?`<div class="extCaps">${caps.map(c=>`<span class="extCap">${c}</span>`).join('')}</div>`:'';
+ }
  const input=$('#extInput');
  if(layer.searchable&&input){
   input.value=layer.keyword;
@@ -392,9 +410,13 @@ function startExternalStream(stream,layer,item,episode){
  const tracks=[], seen=new Set();
  // 选中剧集与父条目都可能带字幕，同一地址只保留第一次出现的。
  for(const track of [...(direct.externalSubtitles||[]),...(direct===item?[]:item.externalSubtitles||[])]){
-  if(!track||!track.url||seen.has(track.url))continue;
-  seen.add(track.url);
-  tracks.push({url:track.url,title:track.title||'外挂字幕',lang:track.language||track.lang,
+  if(!track||(!track.url&&!track.content))continue;
+  const key=track.url||('inline:'+track.title);
+  if(seen.has(key))continue;
+  seen.add(key);
+  // 内联字幕直接带正文，不用再下载。
+  if(track.content){tracks.push({content:track.content,title:track.title||'内嵌字幕',isDefault:!!track.isDefault});}
+  else tracks.push({url:track.url,title:track.title||'外挂字幕',lang:track.language||track.lang,
    isDefault:!!track.isDefault,customHeaders:track.customHeaders||{}});
   if(tracks.length>=4)break;
  }

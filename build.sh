@@ -54,6 +54,9 @@ for asset in index.html catalog.js icons.js app.js look.css playback.js discover
 done
 cp "$STAGE/Luma" Luma/Info.plist Luma/*.png "$APP/"
 cp -R Luma/Web "$APP/"
+# 自检演示模块随包分发，模块中心可直接导入，不用另外传文件。
+mkdir -p "$APP/Web/samples"
+cp samples/luma-demo.js "$APP/Web/samples/"
 echo "-- 4/4 生成 IPA"
 IPA="Luma-$VER-unsigned.ipa"
 (cd "$STAGE" && zip -qry "$IPA" Payload)

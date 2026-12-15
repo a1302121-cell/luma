@@ -277,6 +277,17 @@ static NSString *failureReason(NSError *error, BOOL local) {
         if([token isKindOfClass:NSNumber.class])[self importModule:msg token:token];
         return;
     }
+    if([kind isEqualToString:@"moduleDemo"]) {
+        NSNumber *token=msg[@"token"];
+        if(![token isKindOfClass:NSNumber.class]) return;
+        // 自检模块随包分发，直接读包内源码导入，省去用户找文件。
+        NSURL *demo=[NSBundle.mainBundle URLForResource:@"luma-demo" withExtension:@"js" subdirectory:@"Web/samples"];
+        NSData *data=demo ? [NSData dataWithContentsOfURL:demo options:0 error:nil] : nil;
+        NSString *source=data.length ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+        if(!source.length) { [self replyExternal:token reply:@{@"ok":@NO, @"error":@"source"}]; return; }
+        [self importModule:@{@"source":source, @"name":@"luma-demo.js"} token:token];
+        return;
+    }
     if([kind isEqualToString:@"moduleSet"]) {
         NSNumber *token=msg[@"token"];
         if([token isKindOfClass:NSNumber.class])[self setModule:msg token:token];
@@ -458,15 +469,25 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     for(id row in (NSArray *)value) {
         if(out.count>=4) break;
         if(![row isKindOfClass:NSDictionary.class]) continue;
-        NSString *link=((NSDictionary *)row)[@"url"];
         NSString *title=((NSDictionary *)row)[@"title"];
+        NSMutableDictionary *track=[NSMutableDictionary dictionary];
+        track[@"title"]=[title isKindOfClass:NSString.class] && title.length<=128 ? title : @"";
+        // 内联字幕：模块直接给出正文，不走网络。
+        NSString *inlineText=((NSDictionary *)row)[@"content"] ?: ((NSDictionary *)row)[@"text"];
+        if([inlineText isKindOfClass:NSString.class] && inlineText.length) {
+            if(inlineText.length>65536) continue;
+            track[@"content"]=inlineText;
+            id flag=((NSDictionary *)row)[@"isDefault"];
+            track[@"default"]=@([flag isKindOfClass:NSNumber.class] && [flag boolValue]);
+            [out addObject:track];
+            continue;
+        }
+        NSString *link=((NSDictionary *)row)[@"url"];
         if(![link isKindOfClass:NSString.class] || link.length>2048) continue;
         NSURL *url=[NSURL URLWithString:link];
         if(!url || ![url.scheme.lowercaseString isEqualToString:@"https"] || !url.host.length || url.user || url.password) continue;
         if(!LumaPublicSubtitleHost(url.host)) continue;
-        NSMutableDictionary *track=[NSMutableDictionary dictionary];
         track[@"url"]=url;
-        track[@"title"]=[title isKindOfClass:NSString.class] && title.length<=128 ? title : @"";
         id lang=((NSDictionary *)row)[@"lang"] ?: ((NSDictionary *)row)[@"language"];
         if([lang isKindOfClass:NSString.class] && [(NSString *)lang length] && [(NSString *)lang length]<=32) track[@"lang"]=lang;
         id isDefault=((NSDictionary *)row)[@"isDefault"];
@@ -528,6 +549,12 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 - (void)attachTracks:(NSArray *)tracks danmu:(NSArray *)danmu overlay:(LumaOverlay *)overlay {
     if(danmu.count) [overlay loadDanmu:danmu];
     for(NSDictionary *track in tracks) {
+        // 内联字幕不需要下载，直接解析。
+        NSString *inlineText=track[@"content"];
+        if([inlineText isKindOfClass:NSString.class] && inlineText.length) {
+            [overlay addSubtitleTrack:inlineText title:track[@"title"] isDefault:[track[@"default"] boolValue]];
+            continue;
+        }
         NSURL *url=track[@"url"];
         if(![url isKindOfClass:NSURL.class]) continue;
         NSMutableURLRequest *request=[NSMutableURLRequest requestWithURL:url];

@@ -20,10 +20,11 @@
 - 前端：`Luma/Web/` 的 index.html、app.js、catalog.js、playback.js、discovery.js（内置片单）、modules.js（模块中心 + 外部浏览）。`Luma/Web/engine/` 的 shim.js（Widget 实现）、runtime.js（入口与解码调度）、items.js（外部条目解码）、parameters.js（参数适配）、cheerio.bundle.js。
 - 图标/plist：`Luma/Icon.png`、`Luma/AppIcon*.png`、`Luma/Info.plist`（由 `icons.py` 生成）
 - **手机预览版**：`/var/minis/workspace/Luma/`（同步自 Luma/Web，用户可直接点开体验）
-- 本轮产物 `/root/Luma_build/Luma-0.6.0-unsigned.ipa`，24.8MB，ARM64，最低 iOS 16.0，SHA-256 `4b6fadb8…5b0e50`。共享副本：`/var/minis/shared/Luma/releases/Luma-0.6.0-final-unsigned.ipa`（同名旧文件因文件保护无法覆盖，用 final 后缀）。
+- 本轮产物 `/root/Luma_build/Luma-0.6.1-unsigned.ipa`，24.8MB，ARM64，最低 iOS 16.0，SHA-256 `b6a49f65…0ac64`。共享副本：`/var/minis/shared/Luma/releases/Luma-0.6.1-final-unsigned.ipa`（同名旧文件因文件保护无法覆盖，用 final 后缀）。
 
 ## 当前版本
-- **v0.6.0**（构建号 6，未签名 IPA 已产出并校验）
+- **v0.6.1**（构建号 7，未签名 IPA 已产出并校验）
+- 2026-12-16 本轮（可测性补强）：新增随包分发的自检模块 `samples/luma-demo.js`（内置 2 条字幕、15 条弹幕、公共 Apple 示例 HLS），模块中心加「一键导入自检模块」（原生 `moduleDemo` 消息直接读包内源码）。条目与字幕入口都支持**内联字幕正文** `content`/`text`，不必托管字幕文件。外部模块详情页与列表页新增能力角标（字幕 / 弹幕 / 自带字幕），一眼看出哪个模块有这些能力。叠加层按标题+条数去重同名字幕轨。
 - 2026-12-15 本轮（TASK-08）：新增 `Luma/Subtitle.{h,c}` 单文件字幕解析（SRT/VTT/ASS，去标签、实体、\N 换行、按开始时间排序、2 万条上限）；新增 `Luma/Overlay.{h,m}` 播放器叠加层（字幕多轨切换 + 描边阴影、弹幕滚动/顶部/底部三模式、CADisplayLink 驱动、暂停停住、拖动重置、暂停降帧、命中测试只放行右上角按钮）。原生按 `overlayExtras` 会话令牌补齐字幕与弹幕，字幕直连下载（1MB、8 秒超时、HTTPS + 公网主机校验），弹幕字段在原生二次复核。引擎新增弹幕三段链 `danmuSearch`/`danmuDetail`/`danmuComments`（含 `getCommentsWithSegmentTime`），`inspect` 增加 `hasDanmu`，`items.js` 新增 `lumaNormalizeDanmu`（兼容 p 串、对象、数组与 XML 四种常见格式，回包 ≤52KB）。
 - 2026-12-15 上轮：修复模块存储回包（存储 256KB/单值 32KB 配额保留）；全局文本参数按模块单独持久化并隐藏用户填值；轻量 inspect 先返回参数；实际的外部片库两页与分类切换会保留缓存；详情滞留保护、选集/线路选择、空海报兼容；长剧集实响应支持（详情 820 集，两组、每 50 集切换），重复海报与请求头只传一份；资源入口可接收声明参数及完整媒体上下文；修复原生模块取消同时停止内置引擎的问题；更新模块支持说明和版本号。
 - Bundle ID：`studio.luma.yingyu.xs.beta`

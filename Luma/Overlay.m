@@ -216,8 +216,16 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     if (!data.length) return NO;
     LumaSubtitle parsed = {0};
     if (lumaSubtitleParse(data.bytes, data.length, &parsed) != 0) return NO;
+    NSString *name = title.length ? title : [NSString stringWithFormat:@"字幕 %lu", (unsigned long)self.tracks.count + 1];
+    // 同名字幕只保留一条：条目自带字幕和字幕入口经常返回同一轨。
+    for (LumaSubtitleTrack *existing in self.tracks) {
+        if ([existing.title isEqualToString:name] && existing.data.count == parsed.count) {
+            lumaSubtitleFree(&parsed);
+            return YES;
+        }
+    }
     LumaSubtitleTrack *track = [LumaSubtitleTrack new];
-    track.title = title.length ? title : [NSString stringWithFormat:@"字幕 %lu", (unsigned long)self.tracks.count + 1];
+    track.title = name;
     track.data = parsed;
     [self.tracks addObject:track];
     self.subtitleButton.hidden = NO;

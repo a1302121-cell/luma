@@ -112,7 +112,11 @@ function lumaNormalizeExternal(raw, op, options) {
     if (rows == null) return;
     item.externalSubtitles = array(rows, entry => {
       check(record(entry));
-      const out = { url: asset(read(entry, 'url')), title: text(read(entry, 'title'), 128) };
+      // 模块可以直接给出字幕正文（内联），省掉一次下载；有 url 时仍按地址加载。
+      const inline = read(entry, 'content') ?? read(entry, 'text');
+      const out = inline != null
+        ? { content: text(inline, 65536), title: text(read(entry, 'title'), 128) }
+        : { url: asset(read(entry, 'url')), title: text(read(entry, 'title'), 128) };
       const lang = read(entry, 'language') ?? read(entry, 'lang');
       if (lang != null) out.language = text(lang, 32);
       const isDefault = read(entry, 'isDefault');
@@ -205,7 +209,11 @@ function lumaNormalizeExternal(raw, op, options) {
   }
   function subtitleRow(row) {
     check(record(row));
-    const out = { url: remote(read(row, 'url')), title: text(read(row, 'title'), 128) };
+    // 字幕入口两种形态：给 url 由播放器下载，或直接给正文 content / text。
+    const inline = read(row, 'content') ?? read(row, 'text');
+    const out = inline != null
+      ? { content: text(inline, 65536), title: text(read(row, 'title'), 128) }
+      : { url: remote(read(row, 'url')), title: text(read(row, 'title'), 128) };
     const lang = read(row, 'lang') ?? read(row, 'language');
     if (lang != null) out.lang = text(lang, 32);
     const isDefault = read(row, 'isDefault');

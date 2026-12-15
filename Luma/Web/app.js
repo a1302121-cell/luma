@@ -26,7 +26,7 @@ const discover=()=>`<div class="brand">${brand}映屿</div>`;
 const searchButton=()=>circle('search','search','搜索影片');
 const heroBody=()=>{const id=featured[slide],f=byId[id];return `${act('info:'+id,poster(id,f.pos),'hero-art',f.title+'详情')}<div class="intro"><div class="tag">今日精选</div>${act('info:'+id,'<h1>'+f.title+'</h1>')}${info(f)}<div class="actions">${playBtn(id)}${addBtn(id)}<div class="dots">${featured.map((x,i)=>act('slide:'+i,'',i===slide?'on':'',byId[x].title)).join('')}</div></div></div>`};
 function shelf(title,items,more='',label='全部'){return `<section class="shelf"><div class="section-title"><h2>${title}</h2>${more?act(more,label+icon('next',14)):''}</div><div class="scroll">${items}</div></section>`}
-const foot='<div class="foot">映屿 0.6.0 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
+const foot='<div class="foot">映屿 0.6.1 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
 function home(){const cont=recent().filter(id=>progress(id)>0);return `<section class="hero" id="featured"><header class="top">${discover()}<div class="row">${searchButton()}${circle('tab:player','plus','打开视频')}</div></header><div id="heroBody">${heroBody()}</div></section>`+(cont.length?shelf('继续观看',cont.map(historyCard).join(''),'history','历史'):'')+shelf('精选短片',order.map(tile).join(''),'tab:library')+shelf('主题片单',collections.map((c,i)=>act('group:'+i,montage(c),'wide')).join(''))+moduleLink()+showcaseCardLink()+foot}
 function moduleLink(){
  const modules=(typeof moduleCache==='undefined'?[]:moduleCache||[]).filter(m=>m.enabled!==false);
@@ -89,6 +89,7 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b
  case 'search':case 'info':case 'about':case 'group':case 'showcase':if(a==='search')query='';if(layers.length)layers.at(-1).scroll=popup.scrollTop;layers.push({kind:a,id:x});showLayer(true);break;
  case 'modules':if(layers.length)layers.at(-1).scroll=popup.scrollTop;layers.push({kind:'modules'});showLayer(true);loadModules().catch(()=>{});break;
  case 'moduleImport':moduleImport();break;
+ case 'moduleDemo':moduleDemo();break;
  case 'moduleToggle':moduleToggle(x);break;
  case 'moduleRemove':moduleRemove(x);b.disabled=true;break;
  case 'moduleOpen':openExternalModule(x);break;
