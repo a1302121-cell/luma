@@ -1,4 +1,4 @@
-// 映屿 Luma v0.2.0. UIKit, WKWebView, AVKit. Deployment target iOS 16.
+// 映屿 Luma. UIKit, WKWebView, AVKit. Deployment target iOS 16.
 #import "Playback.h"
 #import "ModuleEngine.h"
 #import <UIKit/UIKit.h>

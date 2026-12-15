@@ -6,9 +6,9 @@ const { join } = require('node:path');
 
 const read = file => readFileSync(join(__dirname, '../Luma/Web', file), 'utf8');
 const showcase = new vm.Script(read('modules/showcase.js'));
-const runtime = new vm.Script(read('modules/runtime.js'));
+const runtime = new vm.Script(['parameters','items','runtime'].map(name => read(`modules/${name}.js`)).join('\n'));
 const films = JSON.parse(vm.runInNewContext(read('catalog.js') + '\nJSON.stringify(films)'));
-const meta = { id: 'studio.luma.showcase', title: '光影漫游', version: '1.0.0', requiredVersion: '0.0.1' };
+const meta = { id: 'studio.luma.showcase', title: '光影漫游', version: '1.1.0', requiredVersion: '0.0.1' };
 const list = { op: 'list', page: 1 };
 const search = (keyword, page = 1) => ({ op: 'search', keyword, page });
 const detail = link => ({ op: 'detail', link, page: 1 });
@@ -80,8 +80,11 @@ test('按元数据选择第一个视频入口、顶层搜索及固定详情，�
   const ctx = createContext();
   const calls = [];
   const m = ctx.WidgetMetadata;
+  // 单独构造一个只有 page 默认参数的入口，确保不注入片单其他筛选项。
+  delete m.globalParams;
   m.modules.unshift({ type: 'stream', functionName: 'ignored', title: '资源' },
-    { type: 'video', functionName: 'picks', title: '推荐' });
+    { type: 'video', functionName: 'picks', title: '推荐', params:[{name:'page',title:'页码',type:'page'}] });
+  m.search.params = [{name:'page',title:'页码',type:'page'}];
   m.search.functionName = 'lookup';
   m.detailFunctionName = 'ignored';
   const keyword = ' 春天\n"\\ ';
@@ -89,7 +92,9 @@ test('按元数据选择第一个视频入口、顶层搜索及固定详情，�
   for (const name of ['picks', 'lookup', 'loadDetail']) {
     ctx[name] = (...args) => { calls.push([name, ...args]); return []; };
   }
-  for (const req of [{ ...list, keyword, link }, search(keyword, 2), detail(link)]) {
+  // 列表请求夹带关键词或链接会被拒绝，入口不会收到未声明字段。
+  await fails(ctx, { ...list, keyword, link }, 'argument');
+  for (const req of [list, search(keyword, 2), detail(link)]) {
     assert.deepEqual(await run(ctx, req), { ok: true, meta, items: [] });
   }
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [

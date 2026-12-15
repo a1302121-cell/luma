@@ -2,18 +2,40 @@
 var WidgetMetadata = {
   id: "studio.luma.showcase",
   title: "光影漫游",
-  version: "1.0.0",
+  version: "1.1.0",
   requiredVersion: "0.0.1",
   description: "从清晨的山谷出发，跟着八部动画短片漫游到星海。",
+  globalParams: [{
+    name: "genre", title: "类型", type: "enumeration",
+    enumOptions: [
+      { title: "全部类型", value: "all" }, { title: "奇幻", value: "奇幻" },
+      { title: "喜剧", value: "喜剧" }, { title: "科幻", value: "科幻" },
+      { title: "冒险", value: "冒险" }, { title: "动作", value: "动作" },
+      { title: "日常", value: "日常" }, { title: "惊悚", value: "惊悚" }
+    ]
+  }],
   modules: [{
     id: "picks", title: "短片精选", functionName: "loadList",
-    params: [{ name: "page", title: "页码", type: "page" }]
+    params: [
+      { name: "page", title: "页码", type: "page" },
+      { name: "count", title: "每页数量", type: "count", value: "4" }
+    ]
+  }, {
+    id: "timeline", title: "光影年表", functionName: "loadTimeline",
+    params: [
+      { name: "page", title: "页码", type: "page", startPage: 0 },
+      { name: "count", title: "每页数量", type: "count", value: "3" },
+      { name: "order", title: "年份排序", type: "enumeration", enumOptions: [
+        { title: "从新到旧", value: "new" }, { title: "从旧到新", value: "old" }
+      ] }
+    ]
   }],
   search: {
     id: "search", title: "搜索短片", functionName: "search",
     params: [
       { name: "keyword", title: "片名、年份或类型", type: "input" },
-      { name: "page", title: "页码", type: "page" }
+      { name: "page", title: "页码", type: "page" },
+      { name: "count", title: "每页数量", type: "count", value: "4" }
     ]
   }
 };
@@ -42,21 +64,37 @@ function showcaseCard({ id, title, subtitle }) {
   return { id, type: "url", title, subtitle, link: "luma:clip:" + id };
 }
 
-function showcasePage(clips, page = "1") {
-  const n = Number(page);
-  if (!Number.isSafeInteger(n) || n < 1) throw new Error("页码应为正整数");
-  return clips.slice((n - 1) * 4, n * 4).map(showcaseCard);
+function showcaseGenre(genre) {
+  return showcaseClips.filter(clip => !genre || genre === "all" || clip.genres.split(" ").includes(genre));
 }
 
-async function loadList({ page } = {}) {
-  return showcasePage(showcaseClips, page);
+function showcasePage(clips, page = "1", count = "4") {
+  const n = Number(page), size = Number(count);
+  if (!Number.isSafeInteger(n) || n < 1 || !Number.isInteger(size) || size < 1 || size > 32) {
+    throw new Error("请检查页码和每页数量");
+  }
+  return clips.slice((n - 1) * size, n * size).map(showcaseCard);
 }
 
-function search({ keyword = "", page } = {}) {
+async function loadList({ page, count, genre } = {}) {
+  return showcasePage(showcaseGenre(genre), page, count);
+}
+
+function loadTimeline({ page = "0", count = "3", genre, order = "new" } = {}) {
+  if (order !== "new" && order !== "old") throw new Error("无法识别的年份排序");
+  const clips = showcaseGenre(genre);
+  clips.sort((a, b) => (Number(a.year) - Number(b.year)) * (order === "old" ? 1 : -1));
+  return showcasePage(clips, Number(page) + 1, count).map(card => {
+    const clip = showcaseClips.find(c => c.id === card.id);
+    return { ...card, subtitle: clip.year + " · " + clip.genres.split(" ").join(" / ") };
+  });
+}
+
+function search({ keyword = "", page, count, genre } = {}) {
   const query = keyword.trim().toLowerCase();
-  const matches = showcaseClips.filter(clip =>
+  const matches = showcaseGenre(genre).filter(clip =>
     [clip.title, clip.en, clip.year, clip.genres].some(text => text.toLowerCase().includes(query)));
-  return showcasePage(matches, page);
+  return showcasePage(matches, page, count);
 }
 
 function loadDetail(link) {

@@ -2,7 +2,8 @@
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' minis: file: 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <title>光影漫游 · 内置片单预览</title></head><body>
-<script src="showcase.js"></script><script src="runtime.js"></script>
+<script src="showcase.js"></script><script src="parameters.js"></script>
+<script src="items.js"></script><script src="runtime.js"></script>
 <script>
 'use strict';
 // Each browser preview call has its own sandboxed frame. The app uses JSContext.
@@ -10,7 +11,7 @@ window.addEventListener('message', event => {
   if (parent === window || event.source !== parent || event.data?.kind !== 'showcase') return;
   const {token,request} = event.data;
   const reply = value => parent.postMessage({kind:'showcase-result', token, value}, '*');
-  try {lumaRun(request, reply);}
+  try {lumaRun(request, reply, {builtin:true, env:{language:navigator.language, timezone:Intl.DateTimeFormat().resolvedOptions().timeZone}});}
   catch (_) {reply(JSON.stringify({ok:false,error:'source'}));}
 }, {once:true});
 </script></body></html>

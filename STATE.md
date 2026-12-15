@@ -11,7 +11,7 @@
 - SDK：`/root/Luma_build/iPhoneOS16.5.sdk`（theos/sdks，约 233MB，含 headers+tbd）
 - 资源：ffmpeg 6.1.2、python3+Pillow、node 22、zip、git 2.47.3
 - **一键构建**：`sh /root/Luma_build/build.sh` → 输出 `Luma-<版本>-unsigned.ipa`
-- 编译分两步，先生成 LLVM 位码再编译 ARM64，使用 `.objects/` 缓存。直接一次编译曾遇到执行器停止，分步编译已成功。
+- 编译分两步，先生成 LLVM 位码再编译 ARM64，使用 `.objects/` 缓存，按源文件、头文件与编译参数判断是否重编。一次命令里连续跑两步 clang 容易让执行器停止：如遇中断，逐步执行 `clang -emit-llvm` 和 `clang -c` 即可，不必重走整条构建。
 
 ## 关键路径
 - 工程根：`/root/Luma_build`
@@ -20,10 +20,10 @@
 - 图标/plist：`Luma/Icon.png`、`Luma/AppIcon*.png`、`Luma/Info.plist`（由 `icons.py` 生成）
 - 媒体生产：`assets.py`（转码）、`posters.py`（竖版海报）、`frames.py`（抽帧）、`library.py`（素材抓取）
 - **手机预览版**：`/var/minis/workspace/Luma/`（同步自 Luma/Web，用户可直接点开体验）
-- 本轮产物 `/root/Luma_build/Luma-0.2.0-unsigned.ipa`，25,748,059 字节，ARM64，最低 iOS 16.0。原 v0.1.0 包仍保留。
+- 本轮产物 `/root/Luma_build/Luma-0.3.0-unsigned.ipa`，25,756,378 字节，ARM64，最低 iOS 16.0。v0.1.0 与 v0.2.0 包仍保留。
 
 ## 当前版本
-- **v0.2.0**（构建号 2，未签名 IPA 已产出并校验）
+- **v0.3.0**（构建号 3，未签名 IPA 已产出并校验）
 - Bundle ID：`studio.luma.yingyu.xs.beta`
 - 显示名：映屿 / Luma
 
@@ -35,16 +35,19 @@
 - 首页和片库可进入内置片单「光影漫游」。每次请求独立 JSContext，支持 Promise，带有请求取消与过期回调过滤。网页预览用隔离的 iframe 加载同一组脚本。当前只处理随包片单和内置短片。
 - 构建脚本分步生成对象文件并链接 JavaScriptCore。Git 已纳入 index.html 和 modules/preview.html。
 - 视觉采用深色界面，保留原海报、渐变、横屏和平板布局。
+- v0.3.0 补齐模块协议：入口由元数据声明，支持全局与入口筛选、页码/偏移/语言/时区等参数类型、条件显示、翻页与最低版本检查；新增通用影片条目与详情解码，内置片单仍保持严格的 `luma:clip:` 离线限制。
+- 「光影漫游」升到模块 v1.1.0：新增「光影年表」入口，每页 3 部、从第 0 页起、支持年份正序/倒序；「短片精选」每页 4 部。类型筛选同时作用于列表、年表与搜索；搜索继承当前类型。片单页支持连续翻页、切换入口与从详情返回后保留页码。
 
 ## 2026-12-15 本轮验证
-- `node tests/modules.test.cjs` 同一组模块测试 7 项通过。`node tests/bridge.test.cjs` 播放和模块消息模拟 5 项通过。计时测试用 `clang -std=c11 -Wall -Wextra -Werror tests/playback.c -lm -o /tmp/luma-watch && /tmp/luma-watch`。
-- Rex 离线工具验证了内置模块的元数据、两页列表、搜索和详情。WebKit 预览验证翻页、搜索、空结果、返回页码、损坏文件及无效地址反馈。8 个片段分别从播放入口加载到 readyState 4。
-- 未签名 IPA 通过 ZIP 完整性检查。共享副本与构建结果的 SHA-256 均为 `c65d1b66a9b0d1cc1f616d032b04b9574e3aeea4c270cf09fe02ab3c59a0833a`。
+- 脚本测试 32 项全过：`node tests/modules.test.cjs` 7 项、`items.test.cjs` 10 项、`protocol.test.cjs` 9 项、`bridge.test.cjs` 5 项、`journey.test.cjs` 1 项。计时测试用 `clang -std=c11 -Wall -Wextra -Werror tests/playback.c -lm -o /tmp/luma-watch && /tmp/luma-watch`。
+- Rex 离线工具验证元数据无问题，并核对短片精选两页、年表新旧排序和末页、类型筛选、详情与空搜索。
+- WebKit 预览验证入口切换、连续翻页、年表起页、年份正序、类型筛选、搜索、空结果、详情返回后保留页码，以及从片单详情起播到 readyState 4。
+- 未签名 IPA 通过 ZIP 完整性检查，包内网页脚本与源码逐字节一致。共享副本与构建结果的 SHA-256 均为 `64f370f263917f74e6ae8e2bad9fad4c302f3215d51a1c7304804c78f8ee966e`。
 
 ## 下一步（按 TASK 优先级）
-用户已选 **A（自行侧载）**。跨会话使用 [下载映屿 v0.2.0](minis://shared/Luma/releases/Luma-0.2.0-unsigned.ipa)。
+用户已选 **A（自行侧载）**。跨会话使用 [下载映屿 v0.3.0](minis://shared/Luma/releases/Luma-0.3.0-unsigned.ipa)。
 
-TASK-01 等待用户安装反馈，之后进行 TASK-02。未收到反馈时可推进 TASK-05，补全参数默认值、入口选择、版本校验和通用返回类型。相关规范在 `/var/minis/skills/rex-modules/references/guide.md`。
+TASK-01 等待用户安装反馈，之后进行 TASK-02。TASK-05 已补齐参数默认值、入口选择、版本校验和通用条目。下一步等待用户提供模块以推进 TASK-06；可先做 TASK-07 的模块列表和启停，但外部脚本导入仍属未开放范围，需先补隔离与资源限制。相关规范在 `/var/minis/skills/rex-modules/references/guide.md`。
 
 `/var/minis/workspace/` 随会话变化。同步时可将 media/ 和其余文件分批复制，避免一次命令超出传输限额。
 

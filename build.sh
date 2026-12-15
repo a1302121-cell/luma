@@ -8,22 +8,25 @@ echo "== 版本 $VER =="
 STAGE=$(mktemp -d "$PWD/.build.XXXXXX")
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p .objects
+compile_flags="-target arm64-apple-ios16.0 -isysroot $SDK -fobjc-arc -fblocks -O0 -fintegrated-cc1 -fno-crash-diagnostics -fno-spell-checking -Wall -Wextra -Wno-unused-parameter"
 echo "-- 1/4 编译"
 for unit in ModuleEngine main; do
   obj=".objects/$unit.o"
-  for dependency in "Luma/$unit.m" Luma/*.h build.sh; do
-    if [ ! -f "$obj" ] || [ "$dependency" -nt "$obj" ]; then
-      echo "  $unit.m"
-      # Keep SDK parsing and ARM64 code generation in separate clang processes.
-      clang -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -fblocks -O0 \
-        -fintegrated-cc1 -fno-crash-diagnostics -fno-spell-checking \
-        -Wall -Wextra -Wno-unused-parameter -emit-llvm -c "Luma/$unit.m" -o "$STAGE/$unit.bc"
-      clang -target arm64-apple-ios16.0 -isysroot "$SDK" -O0 \
-        -fintegrated-cc1 -fno-crash-diagnostics -c "$STAGE/$unit.bc" -o "$STAGE/$unit.o"
-      mv "$STAGE/$unit.o" "$obj"
-      break
-    fi
+  stamp=".objects/$unit.flags"
+  stale=0
+  for dependency in "Luma/$unit.m" Luma/*.h; do
+    if [ ! -f "$obj" ] || [ "$dependency" -nt "$obj" ]; then stale=1; fi
   done
+  [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$compile_flags" ] || stale=1
+  if [ "$stale" = 1 ]; then
+    echo "  $unit.m"
+    # Keep SDK parsing and ARM64 code generation in separate clang processes.
+    clang $compile_flags -emit-llvm -c "Luma/$unit.m" -o "$STAGE/$unit.bc"
+    clang -target arm64-apple-ios16.0 -isysroot "$SDK" -O0 \
+      -fintegrated-cc1 -fno-crash-diagnostics -c "$STAGE/$unit.bc" -o "$STAGE/$unit.o"
+    mv "$STAGE/$unit.o" "$obj"
+    printf '%s' "$compile_flags" > "$stamp"
+  fi
 done
 echo "-- 2/4 链接"
 ld64.lld -arch arm64 -platform_version ios 16.0 16.5 -syslibroot "$SDK" -o "$STAGE/Luma" .objects/main.o .objects/ModuleEngine.o \
@@ -33,7 +36,7 @@ ld64.lld -arch arm64 -platform_version ios 16.0 16.5 -syslibroot "$SDK" -o "$STA
 echo "-- 3/4 打包"
 APP="$STAGE/Payload/Luma.app"
 mkdir -p "$APP"
-for asset in index.html catalog.js icons.js app.js look.css playback.js discovery.js modules/runtime.js modules/showcase.js modules/preview.html; do
+for asset in index.html catalog.js icons.js app.js look.css playback.js discovery.js modules/runtime.js modules/parameters.js modules/items.js modules/showcase.js modules/preview.html; do
   test -s "Luma/Web/$asset" || { echo "缺少资源 $asset" >&2; exit 1; }
 done
 cp "$STAGE/Luma" Luma/Info.plist Luma/*.png "$APP/"
