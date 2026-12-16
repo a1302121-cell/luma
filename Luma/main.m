@@ -58,6 +58,16 @@ static UIWindowScene *lumaActiveScene(void) {
     return fallback;
 }
 
+// 手机向左横握还是向右横握，决定画面该用哪个横屏。
+// 注意映射是反的：设备朝左（LandscapeLeft，home 在右）对应界面的 LandscapeRight。
+// 竖着拿或方向未知时给 0，由调用方决定回退策略。
+static UIInterfaceOrientationMask lumaDeviceLandscapeMask(void) {
+    UIDeviceOrientation o = UIDevice.currentDevice.orientation;
+    if (o == UIDeviceOrientationLandscapeLeft) return UIInterfaceOrientationMaskLandscapeRight;
+    if (o == UIDeviceOrientationLandscapeRight) return UIInterfaceOrientationMaskLandscapeLeft;
+    return 0;
+}
+
 static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     LumaOrientMask = mask;
     UIWindowScene *scene = lumaActiveScene();
@@ -70,13 +80,34 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     for (UIWindow *w in scene.windows) [w.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
 }
 
-@interface LumaScreen : AVPlayerViewController @end
+@interface LumaScreen : AVPlayerViewController
+@property(nonatomic,assign) UIInterfaceOrientationMask lastLandscape;
+@end
 @implementation LumaScreen
-// 播放期间只允许横屏。长按画面、控件收起/展开时系统会重新询问方向，
-// 若这里放开竖屏，系统就会按设备物理方向（竖着拿）转回竖屏——这正是长按松手变竖屏的原因。
+// 播放期间只允许横屏：长按画面、控件收起时系统会重新询问方向，
+// 这里绝不能放开竖屏，否则会按竖握的手机方向转成竖屏。
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations {return UIInterfaceOrientationMaskLandscape;}
-- (UIInterfaceOrientation)preferredInterfaceOrientationForPresentation {return UIInterfaceOrientationLandscapeRight;}
+// 起播方向按手机实际横握的那一侧，而不是固定朝一边。
+- (UIInterfaceOrientation)preferredInterfaceOrientationForPresentation {
+    UIInterfaceOrientationMask m = lumaDeviceLandscapeMask();
+    if (!m) m = self.lastLandscape ?: UIInterfaceOrientationMaskLandscapeRight;
+    return (m == UIInterfaceOrientationMaskLandscapeLeft) ? UIInterfaceOrientationLandscapeLeft : UIInterfaceOrientationLandscapeRight;
+}
 - (BOOL)prefersHomeIndicatorAutoHidden {return YES;}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(lumaDeviceTurned:)
+        name:UIDeviceOrientationDidChangeNotification object:nil];
+}
+- (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; }
+// 手机换到另一侧横握时跟着转过去；竖握/平放不理会，保持横屏（长按也不会变竖屏）。
+- (void)lumaDeviceTurned:(NSNotification *)note {
+    if (!self.player || self.isBeingDismissed || self.isBeingPresented) return;
+    UIInterfaceOrientationMask side = lumaDeviceLandscapeMask();
+    if (!side || side == self.lastLandscape) return;
+    self.lastLandscape = side;
+    lumaSetOrient(side);
+}
 // 关闭播放器时先把方向锁回竖屏，让旋转和退出动画同时发生，不会先看到横屏的浏览页。
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
@@ -84,10 +115,20 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 }
 - (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
     [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
-    // 兜底：万一仍被转成竖屏（高大于宽），立刻请求回横屏。
-    // 正在关闭时不干预，否则会和退出动画抢方向。
-    if (size.height > size.width && !self.isBeingDismissed && self.player) {
-        lumaSetOrient(UIInterfaceOrientationMaskLandscape);
+    BOOL landscape = size.width > size.height;
+    if (landscape) {
+        // 记住当前横屏朝向，之后兜底纠正时原路转回来，不会跳到另一侧。
+        UIInterfaceOrientationMask m = lumaDeviceLandscapeMask();
+        if (m) self.lastLandscape = m;
+        else {
+            UIWindowScene *scene = self.view.window.windowScene;
+            UIInterfaceOrientation o = scene ? scene.interfaceOrientation : 0;
+            if (o == UIInterfaceOrientationLandscapeLeft) self.lastLandscape = UIInterfaceOrientationMaskLandscapeLeft;
+            else if (o == UIInterfaceOrientationLandscapeRight) self.lastLandscape = UIInterfaceOrientationMaskLandscapeRight;
+        }
+    } else if (!self.isBeingDismissed && self.player) {
+        // 兜底：万一仍被转成竖屏，立刻回到刚才那一侧横屏。
+        lumaSetOrient(self.lastLandscape ?: UIInterfaceOrientationMaskLandscape);
     }
 }
 @end
@@ -95,7 +136,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @interface LumaRoot : UIViewController <WKNavigationDelegate, WKScriptMessageHandler, UIDocumentPickerDelegate>
 @property(nonatomic,strong) WKWebView *web;
 @property(nonatomic,strong) NSURL *indexFile;
-@property(nonatomic,strong) AVPlayerViewController *screen;
+@property(nonatomic,strong) LumaScreen *screen;
 @property(nonatomic,strong) id tick;
 @property(nonatomic,strong) id failed;
 @property(nonatomic,strong) NSURL *scoped;
@@ -136,6 +177,9 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor=backdrop();
+    // 读取 UIDevice.orientation 前必须开启方向通知，否则它一直是 Unknown，
+    // 就无法判断手机是向左横握还是向右横握。
+    [UIDevice.currentDevice beginGeneratingDeviceOrientationNotifications];
     WKWebViewConfiguration *config=[WKWebViewConfiguration new];
     config.allowsInlineMediaPlayback=YES;
     LumaBridge *bridge=[LumaBridge new]; bridge.target=self;
@@ -716,7 +760,10 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     AVPlayer *player=[AVPlayer playerWithPlayerItem:item];
     self.screen=[LumaScreen new];self.clip=clip;self.stopping=NO;
     self.screen.modalPresentationStyle=UIModalPresentationFullScreen;
-    // 起播前先允许横屏，present 时系统直接以横屏进场，不会先竖着闪一下。
+    // 起播前先放开横屏，present 时直接横屏进场；方向取手机当前横握的那一侧。
+    UIInterfaceOrientationMask side = lumaDeviceLandscapeMask();
+    if (!side) side = UIInterfaceOrientationMaskLandscapeRight;
+    self.screen.lastLandscape = side;
     lumaSetOrient(UIInterfaceOrientationMaskLandscape);
     self.screen.allowsPictureInPicturePlayback=NO;
     self.screen.player=player;
@@ -802,7 +849,10 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         [self finish:self.reason!=nil || player.status==AVPlayerStatusFailed || player.currentItem.status==AVPlayerItemStatusFailed];
     }
 }
-- (void)dealloc { [self.modules cancel];[self finish:NO]; }
+- (void)dealloc {
+    [UIDevice.currentDevice endGeneratingDeviceOrientationNotifications];
+    [self.modules cancel];[self finish:NO];
+}
 @end
 
 @interface LumaScene : UIResponder <UIWindowSceneDelegate>
