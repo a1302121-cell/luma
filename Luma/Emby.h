@@ -25,6 +25,9 @@
 // 进度回写：记录已看位置（ticks 为 100 纳秒单位，Emby 的标准单位）。
 - (void)reportProgress:(NSString *)itemId ticks:(long long)ticks played:(BOOL)played
             completion:(void (^)(NSDictionary *reply))completion;
+@property (nonatomic, strong) NSString *playSessionId;
+@property (nonatomic, strong) NSString *playItemId;
+@property (nonatomic, strong) NSString *playMediaSourceId;
 // 取某条目的续播位置。
 - (void)fetchResume:(NSString *)itemId completion:(void (^)(NSDictionary *reply))completion;
 // 解析播放地址。回包 {ok,url,headers,resume,title}，令牌只放在 headers 里交给原生播放器，

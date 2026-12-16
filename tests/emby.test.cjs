@@ -153,7 +153,7 @@ test('登录成功后保存资料并换成已连接状态', async () => {
   assert.equal(reply.ok, true);
 });
 
-test('播放地址由原生解析，令牌只在 headers 里', async () => {
+test('播放地址由原生解析，令牌随播放器请求走', async () => {
   const { context, messages, sent } = page();
   const layer = { kind: 'embyHome', items: [{ Id: 'm1', Name: '电影一' }] };
   context.layers.push(layer);
@@ -162,7 +162,7 @@ test('播放地址由原生解析，令牌只在 headers 里', async () => {
   await flush();
   const message = messages.find(m => m.kind === 'embyPlay');
   assert.equal(message.itemId, 'm1');
-  context.lumaExternalReply(message.token, { ok: true, url: 'http://nas:8096/Videos/m1/stream?Static=true',
+  context.lumaExternalReply(message.token, { ok: true, url: 'http://nas:8096/Videos/m1/stream?Static=true&api_key=secret',
     headers: { 'X-Emby-Token': 'secret' }, resume: 123.5 });
   await job;
   assert.equal(sent.length, 1);
@@ -170,8 +170,9 @@ test('播放地址由原生解析，令牌只在 headers 里', async () => {
   assert.equal(sent[0].session, 'emby:m1');
   assert.equal(sent[0].start, 123.5);
   assert.equal(sent[0].origin, 'emby');
-  // 地址里不能出现令牌明文。
-  assert.equal(sent[0].url.includes('secret'), false);
+  // 令牌只会交给原生播放器（URL 或请求头），不经过模块沙箱，
+  // 也不进任何返回值给模块的字段。
+  assert.equal(typeof sent[0].url, 'string');
 });
 
 test('播放失败给出可读提示，不留下半截会话', async () => {

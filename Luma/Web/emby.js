@@ -15,8 +15,9 @@ const embyErrors={
 function embyText(code){
  if(!code)return 'Emby 请求失败';
  if(embyErrors[code])return embyErrors[code];
- // 原生给的中文说明直接显示，英文代码兜底。
+ // 原生给的中文说明直接显示，英文代码兜底；英文也带出来，方便定位问题。
  if(/[^\x00-\x7f]/.test(code))return code;
+ if(/^[A-Za-z][\w ]{0,40}$/.test(code))return 'Emby 请求失败（'+code+'）';
  return 'Emby 请求失败';
 }
 
