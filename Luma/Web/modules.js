@@ -91,11 +91,22 @@ function moduleCenter(layer){
   <p><small>支持列表、详情、搜索、资源线路、外挂字幕、弹幕与 TMDB 代理。字幕会在播放器右上角显示开关，弹幕按滚动/顶部/底部三种模式渲染。暂不支持模块弹窗与网页回调。</small></p></div>
   <div class="inline">${native?act('moduleImport','导入模块文件','btn gold'):'<small class="hint">网页预览不能导入模块，请在 iPhone 应用中使用。</small>'}</div>
   <div id="tmdbBox"></div>
+  <div id="embyBox"></div>
   <div id="moduleList"><div class="empty">正在读取模块…</div></div></div>`;
  if(native)tmdbRefreshStatus(layer);
  else{
   const box=$('#tmdbBox');
   if(box)box.innerHTML=`<div class="about"><p>TMDB 密钥保存在 iPhone 本机，网页预览不能保存。预览里的「TMDB 发现」使用内置示例数据。</p></div>`;
+ }
+ // Emby 登录状态与 TMDB 一样放在模块中心，避免首页多一个入口占位。
+ if(typeof embyStatus==='function'){
+  embyStatus(true).then(()=>{
+   if(layers.at(-1)!==layer)return;
+   const box=$('#embyBox');
+   if(!box)return;
+   box.innerHTML=embyLoginForm();
+   embyBindSettings(box,layer);
+  }).catch(()=>{});
  }
  refreshModuleCenter(layer);
 }

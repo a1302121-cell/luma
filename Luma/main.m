@@ -4,6 +4,7 @@
 #import "ModuleStore.h"
 #import "ModuleSandbox.h"
 #import "TMDB.h"
+#import "Emby.h"
 #import "Overlay.h"
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
@@ -150,6 +151,9 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,strong) LumaModuleStore *store;
 @property(nonatomic,strong) LumaModuleSandbox *sandbox;
 @property(nonatomic,strong) LumaTMDB *tmdb;
+@property(nonatomic,strong) LumaEmby *emby;
+@property(nonatomic,assign) BOOL longResume;
+@property(nonatomic,assign) NSTimeInterval embyReportedAt;
 @property(nonatomic,strong) LumaOverlay *overlay;
 @property(nonatomic,strong) AVPlayerItem *sessionItem;
 @property(nonatomic,copy) NSDictionary *sessionContext;
@@ -220,6 +224,13 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         _tmdb = [[LumaTMDB alloc] initWithRoot:[base URLByAppendingPathComponent:@"TMDB" isDirectory:YES]];
     }
     return _tmdb;
+}
+- (LumaEmby *)emby {
+    if (!_emby) {
+        NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+        _emby = [[LumaEmby alloc] initWithRoot:[base URLByAppendingPathComponent:@"Emby" isDirectory:YES]];
+    }
+    return _emby;
 }
 - (void)replyModule:(NSNumber *)token reply:(NSDictionary *)reply {
     [self replyTo:@"lumaModuleReply" token:token reply:reply];
@@ -463,6 +474,91 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         }];
         return;
     }
+    if([kind isEqualToString:@"embyStatus"]) {
+        NSNumber *token=msg[@"token"];
+        if([token isKindOfClass:NSNumber.class])
+            [self replyExternal:token reply:@{@"ok":@YES, @"profile":[self.emby profile]}];
+        return;
+    }
+    if([kind isEqualToString:@"embyLogin"]) {
+        NSNumber *token=msg[@"token"];
+        if(![token isKindOfClass:NSNumber.class]) return;
+        NSString *server=msg[@"server"], *user=msg[@"username"], *secret=msg[@"password"];
+        if(![server isKindOfClass:NSString.class] || ![user isKindOfClass:NSString.class]) {
+            [self replyExternal:token reply:@{@"ok":@NO, @"error":@"服务器地址和用户名都要填写"}];return;
+        }
+        // 密码可以是空串（部分自建 Emby 允许），但类型必须正确。
+        NSString *password=[secret isKindOfClass:NSString.class] ? secret : @"";
+        __weak typeof(self) weakSelf=self;
+        [self.emby loginServer:server username:user password:password completion:^(NSDictionary *reply) {
+            [weakSelf replyExternal:token reply:reply];
+        }];
+        return;
+    }
+    if([kind isEqualToString:@"embyLogout"]) {
+        NSNumber *token=msg[@"token"];
+        if(![token isKindOfClass:NSNumber.class]) return;
+        BOOL done=[self.emby logout];
+        [self replyExternal:token reply:@{@"ok":@(done), @"profile":[self.emby profile],
+            @"error":done?@"":@"storage"}];
+        return;
+    }
+    if([kind isEqualToString:@"embyGet"]) {
+        NSNumber *token=msg[@"token"];
+        NSString *path=msg[@"path"];
+        if(![token isKindOfClass:NSNumber.class]) return;
+        if(![path isKindOfClass:NSString.class]) {
+            [self replyExternal:token reply:@{@"ok":@NO, @"error":@"Emby 路径无效"}];return;
+        }
+        __weak typeof(self) weakSelf=self;
+        [self.emby fetchPath:path completion:^(NSDictionary *reply) {
+            [weakSelf replyExternal:token reply:reply];
+        }];
+        return;
+    }
+    if([kind isEqualToString:@"embyResume"]) {
+        NSNumber *token=msg[@"token"];
+        NSString *itemId=msg[@"itemId"];
+        if(![token isKindOfClass:NSNumber.class]) return;
+        if(![itemId isKindOfClass:NSString.class]) {
+            [self replyExternal:token reply:@{@"ok":@NO, @"error":@"Emby 条目无效"}];return;
+        }
+        __weak typeof(self) weakSelf=self;
+        [self.emby fetchResume:itemId completion:^(NSDictionary *reply) {
+            [weakSelf replyExternal:token reply:reply];
+        }];
+        return;
+    }
+    if([kind isEqualToString:@"embyPlay"]) {
+        NSNumber *token=msg[@"token"];
+        NSString *itemId=msg[@"itemId"];
+        if(![token isKindOfClass:NSNumber.class]) return;
+        if(![itemId isKindOfClass:NSString.class]) {
+            [self replyExternal:token reply:@{@"ok":@NO, @"error":@"Emby 条目无效"}];return;
+        }
+        __weak typeof(self) weakSelf=self;
+        [self.emby playbackFor:itemId completion:^(NSDictionary *reply) {
+            [weakSelf replyExternal:token reply:reply];
+        }];
+        return;
+    }
+    if([kind isEqualToString:@"embyProgress"]) {
+        NSNumber *token=msg[@"token"];
+        NSString *itemId=msg[@"itemId"];
+        if(![token isKindOfClass:NSNumber.class]) return;
+        if(![itemId isKindOfClass:NSString.class]) {
+            [self replyExternal:token reply:@{@"ok":@NO, @"error":@"Emby 条目无效"}];return;
+        }
+        // 界面传秒，原生换成 Emby 的 100 纳秒 ticks，避免网页侧算大整数丢精度。
+        double seconds=[msg[@"seconds"] isKindOfClass:NSNumber.class] ? [msg[@"seconds"] doubleValue] : 0;
+        BOOL played=[msg[@"played"] boolValue];
+        long long ticks=(long long)llround(MAX(0, seconds) * 10000000.0);
+        __weak typeof(self) weakSelf=self;
+        [self.emby reportProgress:itemId ticks:ticks played:played completion:^(NSDictionary *reply) {
+            [weakSelf replyExternal:token reply:reply];
+        }];
+        return;
+    }
     if([kind isEqualToString:@"modulePick"]) {
         NSNumber *token=msg[@"token"];
         self.pickingModule=YES;
@@ -501,6 +597,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     }
     NSURL *url=nil; NSString *clip=@""; double seek=0; NSDictionary *headers=nil;
     NSArray *tracks=nil, *danmu=nil; NSString *session=nil;
+    BOOL longResume=NO;
     if([kind isEqualToString:@"clip"]) {
         NSString *key=msg[@"id"];
         if(![@[@"spring",@"sing",@"wing",@"charge",@"sprite",@"coffee",@"hero",@"cosmos"] containsObject:key]) return;
@@ -524,8 +621,14 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         tracks=[self subtitleTracks:msg[@"subtitles"]];
         danmu=[self danmuItems:msg[@"danmu"]];
         session=[msg[@"session"] isKindOfClass:NSString.class] ? msg[@"session"] : nil;
+        // 网络线路可以续播到任意位置，标记一下，起播时放宽 seek 上限。
+        longResume=YES;
     } else return;
-    if(url)[self start:url clip:clip at:seek headers:headers subtitles:tracks danmu:danmu session:session];
+    if(url) {
+        // start: 内部用这个标记决定续播位置上限。
+        self.longResume=longResume;
+        [self start:url clip:clip at:seek headers:headers subtitles:tracks danmu:danmu session:session];
+    }
     else [self rejectSource:@"missing"];
 }
 // 只挑播放需要的请求头，过滤换行与超长值，避免模块注入任意头。
@@ -748,6 +851,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
      subtitles:(NSArray *)tracks danmu:(NSArray *)danmu session:(NSString *)session {
     if(self.screen)return;
     self.sessionToken=session;
+    self.embyReportedAt=0;
     self.reason=nil;self.seekingStart=NO;
     AVURLAsset *asset=nil;
     if ([headers isKindOfClass:NSDictionary.class] && headers.count) {
@@ -779,7 +883,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         double now=CMTimeGetSeconds(t);
         double rate=root.screen.player.rate;
         [root.overlay updateTime:isfinite(now) ? now : 0 rate:isfinite(rate) ? rate : 0];
-        if(root.clip.length) [root report:NO error:NO];
+        if(root.clip.length || [root embyItemForSession]) [root report:NO error:NO];
     }];
     self.failed=[NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification object:item queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
         [weakSelf failItem:note.object error:note.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey]];
@@ -792,7 +896,9 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         [root installOverlayWithTracks:nil danmu:nil];
         root.clockState=(LumaWatch){.lastTime=NSProcessInfo.processInfo.systemUptime, .position=NAN};
         root.watchdog=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer){ [weakSelf checkPlayer:timer]; }];
-        if(isfinite(seconds)&&seconds>0&&seconds<25) {
+        // 内置短片只记几十秒内的进度；网络线路（Emby 等）可能续播到任意位置，放宽到 4 小时。
+        double limit = self.longResume ? 14400.0 : 25.0;
+        if(isfinite(seconds)&&seconds>0&&seconds<limit) {
             root.seekingStart=YES;
             [player seekToTime:CMTimeMakeWithSeconds(seconds,600) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero completionHandler:^(BOOL ok){
                 dispatch_async(dispatch_get_main_queue(), ^{
@@ -820,8 +926,27 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     AVPlayer *p=self.screen.player;
     double t=CMTimeGetSeconds(p.currentTime),d=CMTimeGetSeconds(p.currentItem.duration);
     if(!isfinite(t)||!isfinite(d)||d<0){t=0;d=0;}
+    // Emby 会话的进度单独回写服务器；播放器自己的续播进度只对内置片单有意义。
+    NSString *embyItem=[self embyItemForSession];
+    if(embyItem.length && isfinite(t) && t>=0) {
+        double since=NSProcessInfo.processInfo.systemUptime-self.embyReportedAt;
+        // 播完必写；平时最多每 20 秒一次，别把服务器刷爆。
+        if(close || since>=20) {
+            self.embyReportedAt=NSProcessInfo.processInfo.systemUptime;
+            BOOL played=d>0&&t>=d-3;
+            [self.emby reportProgress:embyItem ticks:(long long)llround(t*10000000.0) played:played
+                           completion:^(NSDictionary *reply){}];
+        }
+    }
     NSDictionary *msg=@{@"id":self.clip?:@"",@"t":@(t),@"d":@(d),@"done":@(d>0&&t>=d-.4),@"close":@(close),@"error":@(error),@"reason":self.reason?:@""};
     [self notifyWeb:msg];
+}
+// 当前播放会话若来自 Emby，返回条目标识。
+- (NSString *)embyItemForSession {
+    NSString *session=self.sessionToken;
+    if(![session isKindOfClass:NSString.class] || ![session hasPrefix:@"emby:"]) return nil;
+    NSString *item=[session substringFromIndex:5];
+    return item.length ? item : nil;
 }
 - (void)finish:(BOOL)error {
     if(!self.screen)return;

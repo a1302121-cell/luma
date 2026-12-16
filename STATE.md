@@ -93,6 +93,15 @@
 - WebKit 预览回归：首页 4 个导航、精选与片单两个横滑、片库 8 张卡、详情 3 集、搜索命中 1 部、选集起播 `media/sing.mp4`、关闭正常；模块中心在网页预览下给出「不能运行外部模块」提示，文案已更新为含字幕与弹幕。
 - IPA 校验：magic `0xfeedfacf`、355288 字节、含 `LumaOverlay`/`lumaSubtitleParse` 符号，Web 侧 modules.js 含 `collectExtras`/`loadDanmuChain`/`hasDanmu`，Info.plist 0.6.0。
 
+## 2026-12-16 v0.8.0（构建 14，Emby 接入）
+- IPA：`minis://shared/Luma/releases/Luma-0.8.0-unsigned.ipa`，SHA-256 `744ab427…97fa6`，24.8MB。Git 提交见下。
+- 新增原生 `Luma/Emby.{h,m}`：`/Users/AuthenticateByName` 登录，令牌与 userId 存 `Application Support/Emby/config.json`；REST 代理 `fetchPath`（拒协议/主机/换行，8MB 上限，15s 超时）；`playbackFor` 解析 `PlaybackInfo` 的 `DirectStreamUrl`/`TranscodingUrl`，都没有就退回 `Videos/{id}/stream?Static=true`，**令牌只放 `X-Emby-Token` 请求头，不写进 URL**；`reportProgress` 走 `/Sessions/Playing/Progress`。
+- `main.m` 新增消息：`embyStatus`/`embyLogin`/`embyLogout`/`embyGet`/`embyResume`/`embyPlay`/`embyProgress`；`LumaEmby *emby` 惰性属性；`report:` 对 `emby:` 会话每 20 秒或关闭时回写进度（`embyReportedAt` 限频）；`longResume` 让网络线路 seek 上限从 25 秒放宽到 4 小时。
+- 前端 `Web/emby.js`（新文件，已加入 build.sh 资源清单与 index.html）：登录表单（模块中心 + Emby 页）、首页入口、媒体库→文件夹→条目逐级浏览（`stack` 保存上级）、卡片（`embyImage` 拼 `/Items/{id}/Images/Primary?maxWidth=`，无图标签给占位）、`embyPlay` 走原生解析后以 `stream` 通道起播（`session: emby:{itemId}`、`origin: emby`）。
+- 修 bug：`embyRuntime` 单位换算错（除以 6e8，实际应除 1e7 再除 60），测试抓出；`embyImage` 三元逻辑写错导致永返回空串。
+- 测试：新增 `tests/emby.test.cjs` 8 项；全量 14 个套件 90 项 JS 全过。
+- 未验证：真机连真实 Emby 服务器（登录、列表、起播、进度回写）。网页预览已确认入口、免责提示、卡片排版（3 卡、占位图、动作区分、无横向溢出）。
+
 ## 2026-12-16 v0.7.5（构建 13，横屏跟随手机横握方向）
 - 用户澄清：横屏方向应当是手机的方向（左横握/右横握各自对应），v0.7.4 固定 LandscapeRight 会让换个方向横握时画面反着来。
 - 修法：
@@ -101,7 +110,7 @@
   - `LumaScreen` 监听 `UIDeviceOrientationDidChangeNotification`：换到另一侧横握就 `lumaSetOrient(side)`；竖握/平放忽略，保持横屏。
   - `preferredInterfaceOrientationForPresentation` 按手机实际横握侧返回；`lastLandscape` 记录当前侧，`viewWillTransitionToSize` 兜底纠正时原路转回，不跳到另一侧。
   - `LumaRoot.screen` 属性类型改为 `LumaScreen *`。
-- IPA：`minis://shared/Luma/releases/Luma-0.7.5-unsigned.ipa`，SHA-256 `d364a722…405e5`，24.8MB。
+- IPA：`minis://shared/Luma/releases/Luma-0.8.0-unsigned.ipa`，SHA-256 `d364a722…405e5`，24.8MB。
 - 测试：全量 82 JS 通过；main.m 交叉编译无警告。
 - 未验证：真机左右横握切换、长按不变竖屏。
 
@@ -109,12 +118,12 @@
 - 用户真机反馈：横屏播放时在画面上长按、松手后会变成竖屏。用户说明片源都是横屏剧集，要求播放期间始终保持横屏。
 - 根因：v0.7.3 的 `LumaScreen.supportedInterfaceOrientations` 返回 `AllButUpsideDown`，长按触发系统重新询问方向时按设备物理方向（竖握）重排，于是转回竖屏。
 - 修法：`LumaScreen.supportedInterfaceOrientations` 只返回 `UIInterfaceOrientationMaskLandscape`；新增 `viewWillTransitionToSize` 兜底（尺寸变成高>宽且仍在播放且未在关闭时立刻 `lumaSetOrient(Landscape)`）；新增 `viewWillDisappear` 在 `isBeingDismissed` 时先 `lumaSetOrient(Portrait)`，让转回竖屏与退出动画同步。`lumaSetOrient` 抽出 `lumaActiveScene()`，优先取非后台 scene。
-- IPA：`minis://shared/Luma/releases/Luma-0.7.5-unsigned.ipa`，SHA-256 `10d529b2…2f2373`，24.8MB。
+- IPA：`minis://shared/Luma/releases/Luma-0.8.0-unsigned.ipa`，SHA-256 `10d529b2…2f2373`，24.8MB。
 - 测试：全量 82 项 JS + 2 项 C 通过（原生改动不影响前端用例），main.m 交叉编译无警告。
 - 未验证：真机长按是否仍触发旋转、退出播放是否顺畅回竖屏。
 
 ## 2026-12-16 v0.7.3（构建 11，Git a2ca9cf）
-- IPA：`minis://shared/Luma/releases/Luma-0.7.5-unsigned.ipa`，SHA-256 `80702c65…45521`，24.8MB。
+- IPA：`minis://shared/Luma/releases/Luma-0.8.0-unsigned.ipa`，SHA-256 `80702c65…45521`，24.8MB。
 - 用户反馈四条：左滑生硬、多线路想按清晰度分栏、播放默认横屏、季太多要能切换。
 - 前端：
   - 左滑返回重写：`#overlay` 跟手位移（≤60px 1:1，超出按 0.28 减速）+ 透明度联动，越阈值滑出 100% 后 `popLayer(true)` 跳过二次进场，未越阈值 0.24s 回弹；移除 `#overlay` 原有 `arrive` 动画（fill:both 会盖内联透明度）。新增 `layerIn`/`layerBack` 弹层进/退场（0.26s），`animationend` + 300ms 定时双兜底摘类，`prefers-reduced-motion` 关闭。

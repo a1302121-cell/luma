@@ -11,7 +11,7 @@ mkdir -p .objects
 compile_flags="-target arm64-apple-ios16.0 -isysroot $SDK -fobjc-arc -fblocks -O0 -fintegrated-cc1 -fno-crash-diagnostics -fno-spell-checking -Wall -Wextra -Wno-unused-parameter"
 c_flags="-target arm64-apple-ios16.0 -isysroot $SDK -O0 -fintegrated-cc1 -fno-crash-diagnostics -fno-spell-checking -Wall -Wextra"
 echo "-- 1/4 编译"
-for unit in ModuleEngine ModuleStore ModuleSandbox TMDB Overlay main; do
+for unit in ModuleEngine ModuleStore ModuleSandbox TMDB Emby Overlay main; do
   obj=".objects/$unit.o"
   stamp=".objects/$unit.flags"
   stale=0
@@ -42,14 +42,14 @@ fi
 echo "-- 2/4 链接"
 ld64.lld -arch arm64 -platform_version ios 16.0 16.5 -syslibroot "$SDK" -o "$STAGE/Luma" \
   .objects/main.o .objects/ModuleEngine.o .objects/ModuleStore.o .objects/ModuleSandbox.o \
-  .objects/TMDB.o .objects/Overlay.o .objects/Subtitle.o \
+  .objects/TMDB.o .objects/Emby.o .objects/Overlay.o .objects/Subtitle.o \
   -framework UIKit -framework WebKit -framework AVKit -framework AVFoundation \
   -framework UniformTypeIdentifiers -framework CoreMedia -framework Foundation \
   -framework JavaScriptCore -framework CoreGraphics -framework QuartzCore -framework Security -lobjc -lSystem
 echo "-- 3/4 打包"
 APP="$STAGE/Payload/Luma.app"
 mkdir -p "$APP"
-for asset in index.html catalog.js icons.js app.js look.css playback.js discovery.js modules.js engine/shim.js engine/runtime.js engine/parameters.js engine/items.js engine/cheerio.bundle.js modules/runtime.js modules/parameters.js modules/items.js modules/showcase.js modules/preview.html; do
+for asset in index.html catalog.js icons.js app.js look.css playback.js discovery.js modules.js emby.js engine/shim.js engine/runtime.js engine/parameters.js engine/items.js engine/cheerio.bundle.js modules/runtime.js modules/parameters.js modules/items.js modules/showcase.js modules/preview.html; do
   test -s "Luma/Web/$asset" || { echo "缺少资源 $asset" >&2; exit 1; }
 done
 cp "$STAGE/Luma" Luma/Info.plist Luma/*.png "$APP/"
