@@ -16,18 +16,22 @@ const playbackIssues={
  access:['无法访问这段视频','内容可能受到保护或链接已失效，请选择其他可用的视频。'],
  source:['视频无法打开','确认链接有效并直接指向 MP4 或 HLS 视频，或换用兼容的文件。'],
  clip:['试播片段无法打开','请重新加载，或返回片库选择其他短片。'],
+ remux:['本机兼容播放失败','这段视频未能完成 MKV 重封装。请检查网络或尝试其他版本；DTS、TrueHD、HDR／杜比视界和图形字幕暂不保证兼容。'],
  bridge:['播放器暂时不可用','请关闭当前页面后重新打开。']
 };
 function showIssue(source,code){
  if(!source){toast('视频无法播放，请重新选择');return}
  recovery=source;
- const [title,body]=playbackIssues[code]||playbackIssues.source;
+ let [title,body]=playbackIssues[code]||playbackIssues.source;
+ if(source.origin==='emby'&&['format','decode','source','access'].includes(code)) {
+  body='Emby 可能返回了系统不支持的编码或封装。点「兼容重试」会重新协商 HLS，或对兼容编码的 MKV 在本机无损重封装；不需要服务器转码权限。';
+ }
  $('#issueTitle').textContent=title;
  $('#issueText').textContent=source.kind==='stream' ? body+' 也可以返回后切换线路或重新获取。' : source.kind!=='url' && ['startTimeout','stall','source'].includes(code)
    ? (source.kind==='clip'?playbackIssues.clip[1]:playbackIssues.file[1]) : body;
  $('.issue-icon').innerHTML=icon(source.kind==='file'?'file':source.kind==='url'?'link':'player',24);
  $('#issueBack').textContent=source.kind==='url'?'修改地址':'返回';
- $('#issueRetry').textContent=source.kind==='file'?'重新选择':'重试';
+ $('#issueRetry').textContent=source.origin==='emby'?'兼容重试':source.kind==='file'?'重新选择':'重试';
  if(!issueBox.open)issueBox.showModal();
 }
 function closeIssue(retry){
@@ -35,6 +39,12 @@ function closeIssue(retry){
  if(issueBox.open)issueBox.close();
  if(!source)return;
  if(retry){
+  if(source.origin==='emby'){
+   const layer=layers.at(-1);
+   if(['embyHome','embyDetail'].includes(layer?.kind)&&typeof embyPlay==='function')embyPlay(layer,source.itemId,true);
+   else toast('请返回 Emby 详情页重新选择视频');
+   return;
+  }
   if(source.origin==='jellyfin'){
    const layer=layers.at(-1);
    if(layer?.kind==='jellyfinHome'&&typeof jellyfinPlay==='function')jellyfinPlay(layer,source.itemId,true);
@@ -58,7 +68,7 @@ function openSource(source){
   nativeSource=source;
   // 播放消息按需携带会话令牌、外挂字幕与弹幕，未声明的来源保持原样。
   const msg=source.kind==='clip'?{kind:'clip',id:source.id,start:progress(source.id)}:
-   source.origin==='jellyfin'?{kind:'stream',origin:'jellyfin',playbackId:source.playbackId}:
+   ['jellyfin','emby'].includes(source.origin)?{kind:'stream',origin:source.origin,playbackId:source.playbackId}:
    source.kind==='stream'?{kind:'stream',url:source.url,headers:source.headers||{},start:source.start||0,
     session:source.session,subtitles:source.subtitles,danmu:source.danmu,
     // origin 让原生侧知道这是网络线路（Emby 等可以续播到任意位置）。
@@ -80,6 +90,12 @@ window.lumaUpdate=({id,t,d,done,close,error,reason})=>{
  nativeSource=null;
  if(id)refresh();
  if(source?.kind==='url'&&!error&&$('#address'))$('#address').value='';
+ if(error && source?.origin==='emby' && !source.forceTranscode && source.method!=='LocalRemux' && ['format','decode','source'].includes(reason)) {
+  const layer=layers.at(-1);
+  if(['embyHome','embyDetail'].includes(layer?.kind)&&typeof embyPlay==='function') {
+   toast('正在自动切换 Emby 兼容播放…');embyPlay(layer,source.itemId,true);return;
+  }
+ }
  if(error)showIssue(source,source?.kind==='clip'&&reason==='file'?'clip':reason);
 };
 function releaseWeb(){

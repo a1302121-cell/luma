@@ -30,7 +30,12 @@
 @property (nonatomic, strong) NSString *playMediaSourceId;
 // 取某条目的续播位置。
 - (void)fetchResume:(NSString *)itemId completion:(void (^)(NSDictionary *reply))completion;
-// 解析播放地址。回包 {ok,url,headers,resume,title}，令牌只放在 headers 里交给原生播放器，
-// 网页不参与拼接，模块更是拿不到。
+// 兼容旧入口；现在只回复一次性播放句柄，不向网页返回流地址或请求头。
 - (void)playbackFor:(NSString *)itemId completion:(void (^)(NSDictionary *reply))completion;
+- (void)preparePlaybackFor:(NSString *)itemId forceTranscode:(BOOL)force
+                completion:(void (^)(NSDictionary *reply))completion;
+// 句柄只能在原生播放分支消费一次；结果包含原生私有 URL、headers、resume。
+- (NSDictionary *)activatePlaybackHandle:(NSString *)handle;
+// 真正起播后记录 Playing，关闭写 Stopped；失败不把原续播位置覆盖成 0。
+- (void)reportPlaybackAt:(double)seconds paused:(BOOL)paused stopped:(BOOL)stopped failed:(BOOL)failed;
 @end

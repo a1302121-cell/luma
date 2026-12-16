@@ -1,4 +1,13 @@
 #import "Emby.h"
+#import "EmbyPlayback.h"
+#import <math.h>
+
+static NSString *embyString(id value) { return [value isKindOfClass:NSString.class] ? value : @""; }
+static BOOL embyIdentifier(NSString *value) {
+    if (!value.length || value.length > 256) return NO;
+    return [value rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:
+        @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"].invertedSet].location == NSNotFound;
+}
 
 // Emby 代理：只做「用户自己填的服务器」上的读写，令牌不出本机。
 // 服务器地址允许 http，因为多数人是在局域网里自建 Emby。
@@ -11,6 +20,10 @@ static const long long kTicksPerSecond = 10000000LL;
     NSURL *_configURL;
     NSURLSession *_session;
     NSDictionary *_config;
+    NSDictionary *_pendingPlayback, *_activePlayback;
+    NSUInteger _generation, _prepareSerial;
+    BOOL _playStarted, _eventRunning;
+    NSMutableArray<NSDictionary *> *_playEvents;
 }
 
 - (instancetype)initWithRoot:(NSURL *)root {
@@ -18,6 +31,7 @@ static const long long kTicksPerSecond = 10000000LL;
     if (self) {
         [NSFileManager.defaultManager createDirectoryAtURL:root withIntermediateDirectories:YES attributes:nil error:nil];
         _configURL = [root URLByAppendingPathComponent:@"account.json"];
+        _playEvents = [NSMutableArray array];
         NSURLSessionConfiguration *config = [NSURLSessionConfiguration ephemeralSessionConfiguration];
         config.timeoutIntervalForRequest = kEmbyTimeout;
         config.timeoutIntervalForResource = kEmbyTimeout + 15;
@@ -56,9 +70,13 @@ static const long long kTicksPerSecond = 10000000LL;
 - (BOOL)configured { return [self loadConfig] != nil; }
 
 - (BOOL)logout {
-    _config = nil;
-    if (![NSFileManager.defaultManager fileExistsAtPath:_configURL.path]) return YES;
-    return [NSFileManager.defaultManager removeItemAtURL:_configURL error:nil];
+    if (_activePlayback) return NO;
+    if ([NSFileManager.defaultManager fileExistsAtPath:_configURL.path] &&
+        ![NSFileManager.defaultManager removeItemAtURL:_configURL error:nil]) return NO;
+    ++_generation; ++_prepareSerial;
+    _config = nil; _pendingPlayback = nil;
+    self.playSessionId = nil; self.playItemId = nil; self.playMediaSourceId = nil;
+    return YES;
 }
 
 - (NSDictionary *)profile {
@@ -77,19 +95,25 @@ static const long long kTicksPerSecond = 10000000LL;
 - (NSURL *)normalizeServer:(NSString *)server {
     if (![server isKindOfClass:NSString.class]) return nil;
     NSString *text = [server stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (!text.length || text.length > 300) return nil;
+    if (!text.length || text.length > 300 || [text containsString:@"\\"] ||
+        [text rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location != NSNotFound) return nil;
     if (![text containsString:@"://"]) text = [@"http://" stringByAppendingString:text];
     while ([text hasSuffix:@"/"]) text = [text substringToIndex:text.length - 1];
     NSURLComponents *parts = [NSURLComponents componentsWithString:text];
     if (!parts || !parts.host.length) return nil;
     if (![@[@"http", @"https"] containsObject:parts.scheme.lowercaseString]) return nil;
     if (parts.user || parts.password || parts.query || parts.fragment) return nil;
-    parts.path = @"";
+    NSString *encoded = parts.percentEncodedPath.lowercaseString;
+    if ([encoded containsString:@"%2f"] || [encoded containsString:@"%5c"] || [encoded containsString:@"%25"]) return nil;
+    for (NSString *part in [parts.path componentsSeparatedByString:@"/"])
+        if ([part isEqual:@"."] || [part isEqual:@".."]) return nil;
+    if (parts.port && (parts.port.integerValue < 1 || parts.port.integerValue > 65535)) return nil;
+    // 保留反向代理 /emby 前缀，不再把用户的子目录强行抹掉。
     return parts.URL;
 }
 
 - (BOOL)validPath:(NSString *)path {
-    if (![path isKindOfClass:NSString.class] || !path.length || path.length > 400) return NO;
+    if (![path isKindOfClass:NSString.class] || !path.length || path.length > 4096) return NO;
     if ([path rangeOfString:@".."].location != NSNotFound) return NO;
     // 允许路径与查询串，但不能是绝对地址，也不能夹带换行（防止请求头注入）。
     if ([path hasPrefix:@"//"] || [path hasPrefix:@"http"]) return NO;
@@ -115,11 +139,17 @@ static const long long kTicksPerSecond = 10000000LL;
 
 - (void)callURL:(NSURL *)url method:(NSString *)method body:(NSData *)body
      completion:(void (^)(NSDictionary *reply))completion {
+    [self callURL:url method:method body:body account:[self loadConfig] completion:completion];
+}
+- (void)callURL:(NSURL *)url method:(NSString *)method body:(NSData *)body account:(NSDictionary *)row
+     completion:(void (^)(NSDictionary *reply))completion {
     void (^done)(NSDictionary *) = ^(NSDictionary *reply) {
-        if (completion) completion(reply ?: @{@"ok": @NO, @"error": @"Emby 请求失败"});
+        NSDictionary *result = reply ?: @{@"ok": @NO, @"error": @"Emby 请求失败"};
+        if (!completion) return;
+        if (NSThread.isMainThread) completion(result);
+        else dispatch_async(dispatch_get_main_queue(), ^{ completion(result); });
     };
     if (!url) { done(@{@"ok": @NO, @"error": @"Emby 地址无效"}); return; }
-    NSDictionary *row = [self loadConfig];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
     request.HTTPMethod = method ?: @"GET";
     request.timeoutInterval = kEmbyTimeout;
@@ -155,26 +185,8 @@ static const long long kTicksPerSecond = 10000000LL;
         if (status == 403) { done(@{@"ok": @NO, @"error": @"这个 Emby 账号没有访问权限"}); return; }
         if (status == 404) { done(@{@"ok": @NO, @"error": @"Emby 上没有这个条目"}); return; }
         if (status < 200 || status > 299) {
-            // 把服务器自己给的原因带出来，比只显示状态码更容易定位。
-            NSString *detail = nil;
-            if (data.length && data.length < 4096) {
-                id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-                if ([parsed isKindOfClass:NSDictionary.class]) {
-                    id text = parsed[@"Message"] ?: parsed[@"message"] ?: parsed[@"error"];
-                    if ([text isKindOfClass:NSString.class]) {
-                        NSString *line = text;
-                        if (line.length && line.length < 200) detail = line;
-                    }
-                }
-                if (!detail) {
-                    NSString *plain = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-                    plain = [plain stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-                    if (plain.length && plain.length < 200) detail = plain;
-                }
-            }
-            done(@{@"ok": @NO,
-                @"error": detail ? [NSString stringWithFormat:@"Emby HTTP %ld：%@", (long)status, detail]
-                                 : [NSString stringWithFormat:@"Emby HTTP %ld", (long)status]}); return;
+            // 不把错误页原文交给网页：服务器可能把带 api_key 的流地址回显出来。
+            done(@{@"ok": @NO, @"error": [NSString stringWithFormat:@"Emby 请求失败（HTTP %ld）", (long)status]}); return;
         }
         if (data.length > kMaxEmbyBody) { done(@{@"ok": @NO, @"error": @"Emby 响应过大"}); return; }
         if (!data.length) { done(@{@"ok": @YES, @"body": @{}}); return; }
@@ -203,8 +215,9 @@ static const long long kTicksPerSecond = 10000000LL;
     NSString *secret = [password isKindOfClass:NSString.class] ? password : @"";
     if (secret.length > 256) { done(@{@"ok": @NO, @"error": @"密码过长"}); return; }
 
-    // 先清掉旧账号，避免登录失败时还留着上一台的令牌。
-    [self logout];
+    // 活动播放器期间不能切换账号。
+    if (![self logout]) { done(@{@"ok": @NO, @"error": @"无法切换账号，请先关闭播放器"}); return; }
+    NSUInteger generation = _generation;
 
     NSDictionary *payload = @{@"Username": user, @"Pw": secret};
     NSData *body = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
@@ -213,6 +226,8 @@ static const long long kTicksPerSecond = 10000000LL;
     [self callURL:url method:@"POST" body:body completion:^(NSDictionary *reply) {
         typeof(weakSelf) self = weakSelf;
         if (!self) return;
+        __strong typeof(self) strongSelf = self;
+        if (generation != strongSelf->_generation) { done(@{@"ok": @NO, @"error": @"账号已切换，请重新登录"}); return; }
         if (![reply[@"ok"] boolValue]) {
             NSString *error = reply[@"error"];
             // 401 在登录语境下就是账号或密码不对，换成更好懂的说法。
@@ -244,6 +259,8 @@ static const long long kTicksPerSecond = 10000000LL;
            completion:^(NSDictionary *probe) {
             typeof(weakSelf) self = weakSelf;
             if (!self) return;
+            __strong typeof(self) strongSelf = self;
+            if (generation != strongSelf->_generation) { done(@{@"ok": @NO, @"error": @"账号已切换，请重新登录"}); return; }
             NSDictionary *result = @{@"ok": @YES,
                 @"user": @{@"id": userId, @"name": row[@"userName"]},
                 @"server": @{@"base": base.absoluteString ?: @""}};
@@ -289,32 +306,12 @@ static const long long kTicksPerSecond = 10000000LL;
 
 - (void)reportProgress:(NSString *)itemId ticks:(long long)ticks played:(BOOL)played
             completion:(void (^)(NSDictionary *))completion {
-    void (^done)(NSDictionary *) = ^(NSDictionary *reply) {
-        if (completion) completion(reply ?: @{@"ok": @NO, @"error": @"Emby 进度回写失败"});
-    };
-    NSDictionary *row = [self loadConfig];
-    if (!row) { done(@{@"ok": @NO, @"error": @"尚未登录 Emby", @"auth": @NO}); return; }
-    if (![itemId isKindOfClass:NSString.class] || !itemId.length || itemId.length > 80) {
-        done(@{@"ok": @NO, @"error": @"Emby 条目无效"}); return;
+    // 保留旧桥接入口，但只允许给当前已激活会话回写。
+    if (![_activePlayback[@"itemId"] isEqual:embyString(itemId)] || !_playStarted) {
+        if (completion) completion(@{@"ok": @NO, @"error": @"这个 Emby 播放会话已结束"}); return;
     }
-    if (ticks < 0) ticks = 0;
-    NSURL *base = [NSURL URLWithString:row[@"base"]];
-    if (!base) { done(@{@"ok": @NO, @"error": @"Emby 服务器地址无效"}); return; }
-    // 进度回写必须带 PlaySessionId（来自起播时的 PlaybackInfo 回包），
-    // 缺了服务器直接 400：Value cannot be null. (Parameter 'key')。
-    NSMutableDictionary *payload = [@{
-        @"ItemId": itemId,
-        @"PositionTicks": @(ticks),
-        @"CanSeek": @YES,
-        @"IsPaused": @NO,
-        @"IsMuted": @NO,
-        @"PlayMethod": @"DirectStream",
-        @"RepeatMode": @"RepeatNone"} mutableCopy];
-    if (self.playSessionId.length) payload[@"PlaySessionId"] = self.playSessionId;
-    if (self.playMediaSourceId.length) payload[@"MediaSourceId"] = self.playMediaSourceId;
-    NSData *body = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
-    NSURL *url = [base URLByAppendingPathComponent:@"Sessions/Playing/Progress"];
-    [self callURL:url method:@"POST" body:body completion:done];
+    [self reportPlaybackAt:MAX(0, ticks) / (double)kTicksPerSecond paused:NO stopped:NO failed:NO];
+    if (completion) completion(@{@"ok": @YES});
 }
 
 - (void)fetchResume:(NSString *)itemId completion:(void (^)(NSDictionary *))completion {
@@ -335,134 +332,7 @@ static const long long kTicksPerSecond = 10000000LL;
         done(@{@"ok": @YES, @"seconds": @(seconds), @"played": @([userData[@"Played"] boolValue])});
     }];
 }
-- (void)playbackFor:(NSString *)itemId completion:(void (^)(NSDictionary *reply))completion {
-    void (^done)(NSDictionary *) = ^(NSDictionary *reply) {
-        if (completion) completion(reply ?: @{@"ok": @NO, @"error": @"Emby 请求失败"});
-    };
-    NSDictionary *row = [self loadConfig];
-    if (!row) { done(@{@"ok": @NO, @"error": @"尚未登录 Emby", @"auth": @NO}); return; }
-    if (![itemId isKindOfClass:NSString.class] || !itemId.length || itemId.length > 80) {
-        done(@{@"ok": @NO, @"error": @"Emby 条目无效"}); return;
-    }
-    NSString *userId = row[@"userId"], *token = row[@"token"];
-    NSURL *base = [NSURL URLWithString:row[@"base"]];
-    if (!userId.length || !token.length || !base) {
-        done(@{@"ok": @NO, @"error": @"尚未登录 Emby", @"auth": @NO}); return;
-    }
-
-    // 必须 POST 且带 DeviceProfile，Emby 才会回 DirectStreamUrl 和 PlaySessionId；
-    // 只有 PlaySessionId 在手，进度回写才不会 400（Value cannot be null. (Parameter 'key')）。
-    NSDictionary *profile = @{
-        @"MaxStreamingBitrate": @120000000,
-        @"MaxStaticBitrate": @120000000,
-        @"MusicStreamingTranscodingBitrate": @192000,
-        @"DirectPlayProfiles": @[
-            @{@"Container": @"mkv,mp4,m4v,mov,avi,ts,m2ts,webm,wmv,flv,3gp,mpg,mpeg,ogv", @"Type": @"Video",
-              @"VideoCodec": @"h264,hevc,vp8,vp9,av1,mpeg2video,mpeg4,vc1,wmv3", @"AudioCodec": @"aac,mp3,ac3,eac3,dts,truehd,flac,opus,vorbis,pcm"},
-            @{@"Container": @"mp3,aac,m4a,flac,opus,ogg,wav", @"Type": @"Audio"},
-            @{@"Container": @"srt,ass,ssa,vtt,sub", @"Type": @"Subtitle"}
-        ],
-        @"TranscodingProfiles": @[
-            @{@"Container": @"ts", @"Type": @"Video", @"VideoCodec": @"h264", @"AudioCodec": @"aac",
-              @"Protocol": @"hls", @"Context": @"Streaming", @"MaxAudioChannels": @"2"},
-            @{@"Container": @"mp4", @"Type": @"Video", @"VideoCodec": @"h264", @"AudioCodec": @"aac",
-              @"Protocol": @"http", @"Context": @"Streaming", @"MaxAudioChannels": @"2"}
-        ],
-        @"ContainerProfiles": @[],
-        @"CodecProfiles": @[],
-        @"SubtitleProfiles": @[
-            @{@"Format": @"srt", @"Method": @"External"},
-            @{@"Format": @"ass", @"Method": @"External"},
-            @{@"Format": @"vtt", @"Method": @"External"},
-            @{@"Format": @"pgssub", @"Method": @"Embed"},
-            @{@"Format": @"dvdsub", @"Method": @"Embed"}
-        ]
-    };
-    NSDictionary *payload = @{@"UserId": userId, @"DeviceProfile": profile};
-    NSData *body = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
-    NSString *path = [NSString stringWithFormat:@"Items/%@/PlaybackInfo?UserId=%@", itemId, userId];
-    NSString *joined = [base.absoluteString hasSuffix:@"/"] ? base.absoluteString : [base.absoluteString stringByAppendingString:@"/"];
-    NSURL *url = [NSURL URLWithString:[joined stringByAppendingString:path]];
-    __weak typeof(self) weakSelf = self;
-    [self callURL:url method:@"POST" body:body completion:^(NSDictionary *reply) {
-        typeof(weakSelf) self = weakSelf;
-        if (!self) return;
-        if (![reply[@"ok"] boolValue]) { done(reply); return; }
-        NSDictionary *info = [reply[@"body"] isKindOfClass:NSDictionary.class] ? reply[@"body"] : @{};
-        NSArray *sources = [info[@"MediaSources"] isKindOfClass:NSArray.class] ? info[@"MediaSources"] : @[];
-        NSDictionary *source = nil;
-        for (id row2 in sources) {
-            if ([row2 isKindOfClass:NSDictionary.class] && [row2[@"Id"] isKindOfClass:NSString.class]) { source = row2; break; }
-        }
-        if (!source) { done(@{@"ok": @NO, @"error": @"Emby 没有给出可播放的媒体源"}); return; }
-        NSString *playSession = info[@"PlaySessionId"];
-        if (![playSession isKindOfClass:NSString.class]) playSession = nil;
-
-        // 直链优先，其次转码地址，最后退回静态流（Emby 自己找文件）。
-        NSString *stream = source[@"DirectStreamUrl"];
-        if (![stream isKindOfClass:NSString.class] || !stream.length) stream = source[@"TranscodingUrl"];
-        BOOL fallback = NO;
-        if (![stream isKindOfClass:NSString.class] || !stream.length) {
-            fallback = YES;
-            stream = [NSString stringWithFormat:@"Videos/%@/stream?Static=true&MediaSourceId=%@",
-                itemId, source[@"Id"]];
-            if (playSession) stream = [stream stringByAppendingFormat:@"&PlaySessionId=%@", playSession];
-        }
-        NSString *full = ([stream hasPrefix:@"http://"] || [stream hasPrefix:@"https://"]) ? stream
-            : [joined stringByAppendingString:[stream hasPrefix:@"/"] ? [stream substringFromIndex:1] : stream];
-        // AVPlayer 不会替我们补 api_key，Emby 直链默认也不带；这串只交给原生播放器。
-        if (![full containsString:@"api_key="]) {
-            full = [full stringByAppendingFormat:@"%@api_key=%@",
-                [full containsString:@"?"] ? @"&" : @"?", token];
-        }
-
-        NSMutableDictionary *headers = [NSMutableDictionary dictionary];
-        headers[@"X-Emby-Token"] = token;
-        headers[@"X-Emby-Authorization"] = [self authHeader];
-
-        NSDictionary *userData = [info[@"UserData"] isKindOfClass:NSDictionary.class] ? info[@"UserData"]
-            : ([source[@"UserData"] isKindOfClass:NSDictionary.class] ? source[@"UserData"] : @{});
-        NSNumber *ticks = [userData[@"PlaybackPositionTicks"] isKindOfClass:NSNumber.class] ? userData[@"PlaybackPositionTicks"] : @0;
-
-        // 记住会话，播放器上报进度时要用；PlaySessionId 由 Emby 分配，用来对齐播放会话。
-        self.playSessionId = playSession;
-        self.playItemId = itemId;
-        self.playMediaSourceId = source[@"Id"];
-        // 告诉 Emby 开始播放，否则服务器不知道这个会话在播什么，进度也不会进「继续观看」。
-        if (playSession) {
-            [self reportStart:itemId session:playSession mediaSource:source[@"Id"]
-                      seconds:ticks.doubleValue / (double)kTicksPerSecond];
-        }
-
-        done(@{@"ok": @YES, @"url": full, @"headers": headers,
-               @"resume": @(ticks.doubleValue / (double)kTicksPerSecond),
-               @"played": @([userData[@"Played"] boolValue]),
-               @"session": playSession ?: @"",
-               @"direct": @(!fallback)});
-    }];
-}
-
-// 通知 Emby 会话开始播放；失败不影响起播，只是进度可能不计入服务器。
-- (void)reportStart:(NSString *)itemId session:(NSString *)session mediaSource:(NSString *)sourceId seconds:(double)seconds {
-    if (!itemId.length || !session.length) return;
-    NSDictionary *row = [self loadConfig];
-    if (!row) return;
-    NSURL *base = [NSURL URLWithString:row[@"base"]];
-    if (!base) return;
-    NSDictionary *payload = @{
-        @"ItemId": itemId,
-        @"PlaySessionId": session,
-        @"MediaSourceId": sourceId ?: @"",
-        @"PositionTicks": @((long long)llround(MAX(0, seconds) * (double)kTicksPerSecond)),
-        @"CanSeek": @YES,
-        @"IsPaused": @NO,
-        @"IsMuted": @NO,
-        @"PlayMethod": @"DirectStream"
-    };
-    NSData *body = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
-    NSString *joined = [base.absoluteString hasSuffix:@"/"] ? base.absoluteString : [base.absoluteString stringByAppendingString:@"/"];
-    NSURL *url = [NSURL URLWithString:[joined stringByAppendingString:@"Sessions/Playing"]];
-    [self callURL:url method:@"POST" body:body completion:^(NSDictionary *reply) {}];
-}
+// Playback selection and lifecycle stay private to this native proxy.
+#include "EmbyPlayback.inc"
 
 @end

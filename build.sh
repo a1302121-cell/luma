@@ -34,15 +34,23 @@ for unit in ModuleEngine ModuleStore ModuleSandbox TMDB Emby Jellyfin Overlay ma
     printf '%s' "$compile_flags" > "$stamp"
   fi
 done
-# 字幕解析是纯 C，与电脑端单测共用同一份源码。
-if [ ! -f .objects/Subtitle.o ] || [ Luma/Subtitle.c -nt .objects/Subtitle.o ] || [ Luma/Subtitle.h -nt .objects/Subtitle.o ]; then
-  echo "  Subtitle.c"
-  clang $c_flags -c Luma/Subtitle.c -o .objects/Subtitle.o
+# 纯 C 内核：字幕与 MKV 重封装，与电脑端单测共用同一份源码。
+for unit in Subtitle MkvRemux; do
+  if [ ! -f ".objects/$unit.o" ] || [ "Luma/$unit.c" -nt ".objects/$unit.o" ] || [ "Luma/$unit.h" -nt ".objects/$unit.o" ]; then
+    echo "  $unit.c"
+    clang $c_flags -c "Luma/$unit.c" -o ".objects/$unit.o"
+  fi
+done
+# 本地重封装服务是 C + ObjC 混合，单独作为一个编译单元。
+if [ ! -f .objects/Remux.o ] || [ Luma/Remux.m -nt .objects/Remux.o ] || [ Luma/MkvRemux.h -nt .objects/Remux.o ]; then
+  echo "  Remux.m"
+  clang $compile_flags -c Luma/Remux.m -o .objects/Remux.o
 fi
 echo "-- 2/4 链接"
 ld64.lld -arch arm64 -platform_version ios 16.0 16.5 -syslibroot "$SDK" -o "$STAGE/Luma" \
   .objects/main.o .objects/ModuleEngine.o .objects/ModuleStore.o .objects/ModuleSandbox.o \
   .objects/TMDB.o .objects/Emby.o .objects/Jellyfin.o .objects/Overlay.o .objects/Subtitle.o \
+  .objects/MkvRemux.o .objects/Remux.o \
   -framework UIKit -framework WebKit -framework AVKit -framework AVFoundation \
   -framework UniformTypeIdentifiers -framework CoreMedia -framework Foundation \
   -framework JavaScriptCore -framework CoreGraphics -framework QuartzCore -framework Security -lobjc -lSystem

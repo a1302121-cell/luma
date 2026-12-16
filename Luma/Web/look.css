@@ -189,3 +189,49 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .embySettings .inline{margin-top:8px}
 .embySettings label{display:block;margin:8px 0}
 .embySettings label input{display:block;width:100%;margin-top:4px}
+
+/* Emby 分类与独立详情。全部限定在 Emby 容器中，不改变 TMDB / Jellyfin 布局。 */
+.embyTabs{padding-top:4px;padding-bottom:13px}
+.embyModes{flex-wrap:wrap;gap:8px}
+.embyModes .pill:last-child{margin-left:auto}
+.embyTypes{padding-top:14px;padding-bottom:18px}
+.embyCount{padding-top:18px}
+.embyPage .grid .tile small{line-height:1.5;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.embyPage .posterFallback,.embyDetail .posterFallback{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(145deg,#202731,#12151b);color:#78818f}
+.embyDetail{position:relative;isolation:isolate}
+.embyDetail .head{position:relative;z-index:2}
+.embyBackdrop{position:absolute;top:0;left:0;right:0;height:clamp(260px,70vw,420px);z-index:-1;overflow:hidden;background:var(--card);pointer-events:none}
+.embyBackdrop:after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,var(--bg),#090b1060 75%)}
+.embySummary{align-items:flex-end;margin:28px 0 23px}
+.embySummary .poster{flex:0 0 clamp(96px,29vw,155px)}
+.embySummary h1{font-size:clamp(23px,5.8vw,32px);line-height:1.3;overflow-wrap:anywhere;margin:7px 0 12px}
+.embySummary .meta{flex-wrap:wrap;row-gap:6px}
+.embyGenres{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.embyGenres span{font-size:11px;border-radius:6px;padding:3px 7px;background:#ffffff12;color:#d3d8e0}
+.embyPlayActions{flex-wrap:wrap;margin:8px 0 10px}
+.embyPlayActions .btn{flex:1;min-width:125px;padding:11px 14px}
+.embyDetail button:disabled{opacity:.55;pointer-events:none}
+.embyPlaybackHint{font-size:12px;color:var(--muted);line-height:1.7}
+.embyDetail .section-title{padding:24px 0 13px}
+.embyDetail .section-title h2{margin:0}
+.embyDetail .copy{white-space:pre-line;overflow-wrap:anywhere}
+.embyNotice{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:14px;margin:14px 0;border-radius:13px;background:#ffb56a12;color:#d8be9e;font-size:13px;line-height:1.6}
+.embySeasons{display:grid;grid-template-columns:repeat(auto-fill,minmax(95px,1fr));gap:9px;margin-bottom:14px}
+.embySeason{display:grid;place-items:center;min-height:49px;padding:9px;border-radius:12px;background:var(--card);color:#bac1cc;font-size:13px;gap:3px}
+.embySeason small{font-size:11px}
+.embyEpGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:8px;margin:15px 0}
+.embyEp{min-height:46px;border-radius:12px;background:var(--card);display:grid;place-items:center;font-weight:650;font-variant-numeric:tabular-nums;color:#b9bec8}
+.embyEp.current,.embySeason.current{color:#24160e;background:linear-gradient(115deg,#ffce91,#ffb471);box-shadow:0 0 0 1px #ffd8a8,0 5px 14px #ffb47120}
+.embySeason.current small{color:#5b3c21}
+.embyPicked{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:12px 14px;border-radius:12px;background:#ffb56a14;font-size:13px;line-height:1.5;margin-bottom:10px}
+.embyPicked b{color:#ffd098}.embyPicked span{flex:1;min-width:100px}
+.embyEpisodeCopy{font-size:13px;margin:8px 0 13px}
+.embyRanges{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--muted);margin:12px 0}
+.embyRanges select{font:inherit;color:#ffd39e;background:var(--card);border:1px solid #ffffff14;padding:7px 10px;border-radius:9px}
+.embyCast{display:flex;gap:14px;overflow:auto;padding-bottom:8px;scrollbar-width:none}
+.embyPerson{flex:0 0 88px;min-width:0}
+.embyFace{height:112px;position:relative;overflow:hidden;display:grid;place-items:center;border-radius:11px;background:var(--card);color:#697180}
+.embyFace img{position:absolute;inset:0}
+.embyPerson strong,.embyPerson small{display:block;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.embyPerson strong{font-size:13px;margin:7px 0 3px}.embyPerson small{font-size:11px}
+@media(max-width:350px){.embyModes .pill{padding-inline:11px}.embySummary{gap:13px}.embySummary h1{font-size:22px}}

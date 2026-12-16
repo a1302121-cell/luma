@@ -7,6 +7,7 @@
 #import "Emby.h"
 #import "Jellyfin.h"
 #import "Overlay.h"
+#import "Remux.h"
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import <AVFoundation/AVFoundation.h>
@@ -160,6 +161,12 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,assign) double jellyfinPosition;
 @property(nonatomic,assign) BOOL longResume;
 @property(nonatomic,assign) NSTimeInterval embyReportedAt;
+@property(nonatomic,assign) BOOL embyStarted;
+@property(nonatomic,assign) BOOL embyPaused;
+@property(nonatomic,assign) double embyPosition;
+@property(nonatomic,strong) LumaRemux *remux;
+@property(nonatomic,assign) BOOL preparingRemux;
+@property(nonatomic,assign) double remuxOffset;
 @property(nonatomic,strong) LumaOverlay *overlay;
 @property(nonatomic,strong) AVPlayerItem *sessionItem;
 @property(nonatomic,copy) NSDictionary *sessionContext;
@@ -520,6 +527,11 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         if(![item isKindOfClass:NSString.class]) {done(@{@"ok":@NO, @"error":@"Jellyfin 条目无效"});return;}
         [self.jellyfin preparePlaybackFor:item forceTranscode:[msg[@"forceTranscode"] isEqual:@YES] completion:done];return;
     }
+    if([@[@"embyLogin", @"embyLogout", @"embyPlay"] containsObject:kind] && (self.screen || self.preparingRemux)) {
+        NSNumber *token=msg[@"token"];
+        if([token isKindOfClass:NSNumber.class]) [self replyExternal:token reply:@{@"ok":@NO, @"error":@"请先关闭当前播放器"}];
+        return;
+    }
     if([kind isEqualToString:@"embyStatus"]) {
         NSNumber *token=msg[@"token"];
         if([token isKindOfClass:NSNumber.class])
@@ -583,7 +595,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
             [self replyExternal:token reply:@{@"ok":@NO, @"error":@"Emby 条目无效"}];return;
         }
         __weak typeof(self) weakSelf=self;
-        [self.emby playbackFor:itemId completion:^(NSDictionary *reply) {
+        [self.emby preparePlaybackFor:itemId forceTranscode:[msg[@"forceTranscode"] isEqual:@YES] completion:^(NSDictionary *reply) {
             [weakSelf replyExternal:token reply:reply];
         }];
         return;
@@ -631,7 +643,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         }
         return;
     }
-    if(self.presentedViewController || self.screen) {
+    if(self.presentedViewController || self.screen || self.preparingRemux) {
         if([kind isEqualToString:@"stream"]) [self rejectSource:@"bridge"];
         return;
     }
@@ -656,6 +668,15 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
             [self rejectSource:@"address"];return;
         }
         headers=[self playerHeaders:msg[@"headers"]];
+    } else if([kind isEqualToString:@"stream"] && [msg[@"origin"] isEqual:@"emby"]) {
+        NSDictionary *prepared=[self.emby activatePlaybackHandle:msg[@"playbackId"]];
+        if(!prepared) {[self rejectSource:@"access"];return;}
+        if([prepared[@"method"] isEqual:@"LocalRemux"]) {
+            [self startRemux:prepared];return;
+        }
+        self.remuxOffset=0;
+        url=prepared[@"url"];headers=prepared[@"headers"];seek=[prepared[@"resume"] doubleValue];
+        session=[@"emby:" stringByAppendingString:prepared[@"itemId"]];longResume=YES;
     } else if([kind isEqualToString:@"stream"] && [msg[@"origin"] isEqual:@"jellyfin"]) {
         // 网页只有一次性句柄；取流 URL 与访问令牌在这里才交给 AVPlayer。
         NSDictionary *prepared=[self.jellyfin activatePlaybackHandle:msg[@"playbackId"]];
@@ -899,6 +920,27 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         [task resume];
     }
 }
+- (void)startRemux:(NSDictionary *)prepared {
+    self.preparingRemux=YES;
+    LumaRemux *remux=[LumaRemux new];self.remux=remux;
+    double resume=[prepared[@"resume"] doubleValue];
+    __weak typeof(self) weakSelf=self;
+    [remux prepareURL:prepared[@"url"] headers:prepared[@"headers"] start:resume
+        audioIndex:[prepared[@"audioIndex"] intValue] completion:^(NSURL *url, double offset, NSString *error) {
+        LumaRoot *root=weakSelf;
+        if(!root || root.remux!=remux)return;
+        root.preparingRemux=NO;
+        if(!url || error) {
+            [remux stop];root.remux=nil;
+            [root.emby reportPlaybackAt:resume paused:YES stopped:YES failed:YES];
+            [root rejectSource:@"remux"];return;
+        }
+        root.remuxOffset=offset;root.longResume=YES;
+        NSString *session=[@"emby:" stringByAppendingString:prepared[@"itemId"]];
+        [root start:url clip:@"" at:MAX(0,resume-offset) headers:nil subtitles:nil danmu:nil session:session];
+        root.embyPosition=resume;
+    }];
+}
 - (void)start:(NSURL *)url clip:(NSString *)clip at:(double)seconds headers:(NSDictionary *)headers {
     [self start:url clip:clip at:seconds headers:headers subtitles:nil danmu:nil session:nil];
 }
@@ -906,7 +948,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
      subtitles:(NSArray *)tracks danmu:(NSArray *)danmu session:(NSString *)session {
     if(self.screen)return;
     self.sessionToken=session;
-    self.embyReportedAt=0;
+    self.embyReportedAt=0;self.embyStarted=NO;self.embyPaused=NO;
+    self.embyPosition=(isfinite(seconds)&&seconds>0?seconds:0)+self.remuxOffset;
     self.jellyfinReportedAt=0;self.jellyfinStarted=NO;
     self.jellyfinPaused=NO;self.jellyfinPosition=isfinite(seconds)&&seconds>0?seconds:0;
     self.reason=nil;self.seekingStart=NO;
@@ -1003,16 +1046,22 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
             }
         }
     }
-    // Emby 会话的进度单独回写服务器；播放器自己的续播进度只对内置片单有意义。
-    NSString *embyItem=[self embyItemForSession];
-    if(embyItem.length && isfinite(t) && t>=0) {
-        double since=NSProcessInfo.processInfo.systemUptime-self.embyReportedAt;
-        // 播完必写；平时最多每 20 秒一次，别把服务器刷爆。
-        if(close || since>=20) {
-            self.embyReportedAt=NSProcessInfo.processInfo.systemUptime;
-            BOOL played=d>0&&t>=d-3;
-            [self.emby reportProgress:embyItem ticks:(long long)llround(t*10000000.0) played:played
-                           completion:^(NSDictionary *reply){}];
+    // Emby 与 Jellyfin 使用同样的真实起播/暂停/停止语义。
+    // remux 的时间轴从前一个关键帧归零，向服务器回写时必须加回原片偏移。
+    if([self embyItemForSession]) {
+        BOOL advancing=p.timeControlStatus==AVPlayerTimeControlStatusPlaying && !self.seekingStart;
+        double previous=self.embyPosition;
+        if((advancing||self.embyStarted) && !self.seekingStart && isfinite(raw) && raw>=0)
+            self.embyPosition=raw+self.remuxOffset;
+        if(self.remux)[self.remux updatePosition:self.embyPosition];
+        BOOL paused=p.rate==0;
+        double now=NSProcessInfo.processInfo.systemUptime;
+        BOOL changed=self.embyStarted&&(paused!=self.embyPaused||fabs(self.embyPosition-previous)>3);
+        if(close||advancing||self.embyStarted) {
+            if(close||!self.embyStarted||now-self.embyReportedAt>=10||changed) {
+                [self.emby reportPlaybackAt:self.embyPosition paused:paused stopped:close failed:error];
+                self.embyReportedAt=now;self.embyPaused=paused;if(!close)self.embyStarted=YES;
+            }
         }
     }
     NSDictionary *msg=@{@"id":self.clip?:@"",@"t":@(t),@"d":@(d),@"done":@(d>0&&t>=d-.4),@"close":@(close),@"error":@(error),@"reason":self.reason?:@""};
@@ -1038,6 +1087,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     [self.overlay removeFromSuperview];self.overlay=nil;
     self.pendingTracks=nil;self.pendingDanmu=nil;
     self.sessionToken=nil;
+    [self.remux stop];self.remux=nil;self.remuxOffset=0;self.preparingRemux=NO;
     self.screen.player=nil;self.screen=nil;self.clip=nil;
     [self.scoped stopAccessingSecurityScopedResource];self.scoped=nil;
     [[AVAudioSession sharedInstance] setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];

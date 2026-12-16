@@ -1,0 +1,65 @@
+#!/bin/sh
+# Host-side regression test for the pure-C MKV -> fMP4/HLS remuxer.
+# Needs ffmpeg + ffprobe to generate samples and verify the output.
+# Run from the repository root:  sh scripts/test_mkv_remux.sh
+set -eu
+cd "$(dirname "$0")/.."
+ROOT="$PWD"
+WORK="${TMPDIR:-/tmp}/luma_mkv_test"
+mkdir -p "$WORK"
+
+echo "== build host driver"
+# -O0 on purpose: -O1 needs more memory than the small build box has.
+clang -std=c99 -O0 -c -I Luma Luma/MkvRemux.c -o "$WORK/MkvRemux.o"
+clang -std=c99 -O0 -c -I Luma tests/mkv_remux.c -o "$WORK/mkv_remux.o"
+clang "$WORK/MkvRemux.o" "$WORK/mkv_remux.o" -o "$WORK/mkv_remux"
+
+echo "== generate samples"
+if [ ! -f "$WORK/h264_aac.mkv" ]; then
+  ffmpeg -hide_banner -loglevel error -y \
+    -f lavfi -i testsrc=size=320x240:rate=25:duration=12 \
+    -f lavfi -i sine=frequency=440:sample_rate=48000:duration=12 \
+    -c:v libx264 -preset ultrafast -g 50 -pix_fmt yuv420p \
+    -c:a aac -b:a 96k -ac 2 "$WORK/h264_aac.mkv"
+fi
+if [ ! -f "$WORK/hevc_ac3.mkv" ]; then
+  ffmpeg -hide_banner -loglevel error -y \
+    -f lavfi -i testsrc=size=256x144:rate=25:duration=10 \
+    -f lavfi -i sine=frequency=440:sample_rate=48000:duration=10 \
+    -c:v libx265 -x265-params log-level=none -g 50 -pix_fmt yuv420p \
+    -c:a ac3 "$WORK/hevc_ac3.mkv"
+fi
+
+fail=0
+check() { # name, expected frames
+  name="$1"; expect="$2"
+  rm -rf "$WORK/out_$name"; mkdir -p "$WORK/out_$name"
+  line=$("$WORK/mkv_remux" "$WORK/$name.mkv" "$WORK/out_$name")
+  frames=$(ffprobe -v error -count_frames -select_streams v:0 \
+    -show_entries stream=nb_read_frames -of csv=p=0 "$WORK/out_$name/index.m3u8" 2>/dev/null | head -n1)
+  errs=$(ffmpeg -hide_banner -v error -i "$WORK/out_$name/index.m3u8" -f null - 2>&1 | head -n1)
+  if [ "$frames" = "$expect" ] && [ -z "$errs" ]; then
+    echo "PASS $name ($frames frames) $line"
+  else
+    echo "FAIL $name frames=$frames expect=$expect errors=$errs $line"
+    fail=1
+  fi
+}
+check h264_aac 300
+check hevc_ac3 250
+
+echo "== resume"
+rm -rf "$WORK/out_r"; mkdir -p "$WORK/out_r"
+line=$("$WORK/mkv_remux" "$WORK/hevc_ac3.mkv" "$WORK/out_r" 6.0)
+frames=$(ffprobe -v error -count_frames -select_streams v:0 \
+  -show_entries stream=nb_read_frames -of csv=p=0 "$WORK/out_r/index.m3u8" 2>/dev/null | head -n1)
+if [ "$frames" = "50" ]; then echo "PASS resume@6s ($frames frames) $line"
+else echo "FAIL resume@6s frames=$frames $line"; fail=1; fi
+
+echo "== cancel"
+rm -rf "$WORK/out_c"; mkdir -p "$WORK/out_c"
+line=$("$WORK/mkv_remux" "$WORK/h264_aac.mkv" "$WORK/out_c" 0 60000 || true)
+case "$line" in rc=1*) echo "PASS cancel ($line)";; *) echo "FAIL cancel ($line)"; fail=1;; esac
+
+[ "$fail" = 0 ] && echo "ALL PASS" || echo "SOME FAILED"
+exit $fail

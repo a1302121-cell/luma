@@ -1,14 +1,24 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 当前交付 v0.9.0（构建 16）· 2026-12-16
+## 当前交付 v0.9.1（构建 17）· 2026-12-17
 
-- **已补齐 IPA 交付**：上一轮完成 Jellyfin 源码与测试后停在 LLVM 位码阶段，没有生成安装包。本轮续做 ARM64 代码生成、链接、打包与手机共享副本校验，没有额外变更功能代码。
-- 下载：`minis://shared/Luma/releases/Luma-0.9.0-build16-unsigned.ipa`
-- 产物 `/root/Luma_build/Luma-0.9.0-unsigned.ipa`，26,059,866 字节（约 24.9 MiB），ARM64，最低 iOS 16.0，未签名；沿用用户已选的自行侧载方式。
-- SHA-256：`ebd112d2787a9a945a975a2bf16c96c27438f70b6f2b7a0619d9ad8538f076ca`；手机共享副本与本机构建一致；ZIP CRC、Info.plist 0.9.0 / 16、ARM64 魔数、Jellyfin 原生类与网页资源均已检查。
-- 0.9.0 内容：独立 Jellyfin 账号与设置、媒体库/文件夹/剧集/季分页浏览、播放协商、原生播放与进度回写；保留 Emby、TMDB、Rex 模块与横屏逻辑。网页只接收一次性播放句柄，不接收 Jellyfin 令牌或流地址；补局域网说明与原生 HTTP 访问配置。
-- 测试：上轮 `.objects/all-tests-v9.json` 记录 15 套件 / 125 项 JS 全过，API 合约 6 项通过；本轮重新运行 Jellyfin 33 项全部通过。构建日志 `.objects/build-v9-delivery.log`。
-- **未验证**：没有真实 Jellyfin 账号，未做真实服务器端到端及 iPhone 起播、转码、续播和退出回写验收。不可把合约/脚本测试等同于真机成功。
+- 下载：`minis://shared/Luma/releases/Luma-0.9.1-build17-unsigned.ipa`
+- 产物 `/root/Luma_build/Luma-0.9.1-unsigned.ipa`，26,111,569 字节（约 24.9 MiB），ARM64，最低 iOS 16.0，未签名；沿用自行侧载。
+- SHA-256：`ba1bd21fcc524ff007afdfe3c142bd51abad4d610d9ef397a93ce7fe9b98a122`；手机共享副本与本机构建一致。
+- 本版内容（Emby 无法播放 + 分类/详情改造）：
+  - **根因确认**（真实 Emby 账号实测）：账号被服务端关闭「视频转码 / 音频转码 / 重封装」权限，片源为 MKV，服务端只给 MKV 直链，AVPlayer 不认；动态 copy 端点全部 400。
+  - **本机 MKV→fMP4 HLS 重封装**（纯 C99，零依赖，不重编码）：
+    - `Luma/MkvRemux.h` + `Luma/MkvRemux.c`（约 2500 行）：EBML/Matroska 解析、轨道选择（AVC/HEVC + AAC/AC3/EAC3/MP3）、avcC/hvcC/esds/dac3/dec3、init.mp4（ftyp+moov）、fMP4 分片（moof+mdat，含 styp）、EVENT→VOD 播放列表、关键帧对齐约 4 秒分段、续播（跳过整段 Cluster + 末级回退到含关键帧的 Cluster + 跳过栈回溯）、取消、进度回调。
+    - `Luma/Remux.h` + `Luma/Remux.m`：本地回环 HLS 服务（私有缓存目录 + 随机路径）、NSURLSession Range 顺序读、预读限流、失败原因回传。
+    - 原生取流：`Luma/Emby.{h,m}`、`Luma/EmbyPlayback.{h,inc}` 能力协商（MP4 直放/转码优先，仅 MKV/WebM 走本机重封装；LocalRemux 不再错报成 DirectStream）。
+  - **Emby 分类与详情页改造**：媒体库标签、类型筛选（电影/剧集/单集/其他）、关键词搜索、分页与加载更多；独立详情层（海报/背景/年份/评分/时长/类型/简介/演职员）；剧集按「季 → 集」数字网格选集，先选中再播放；与 TMDB 页一致的交互。改动文件：`Luma/Web/emby.js`、`app.js`、`look.css`、`playback.js`、`tests/emby.test.cjs`。
+- 测试：
+  - 重封装内核主机端（`scripts/test_mkv_remux.sh`，`-O0` 编译）：H.264/AAC 300 帧、HEVC/AC3 250 帧（ffmpeg 全片解码零报错）、10bit HEVC（yuv420p10le 保留，200 帧）、H.264+AC3/E-AC3/MP3、HEVC+AC3 全部通过；续播 3/6 秒对应 150/50 帧；9 秒回退到 8 秒关键帧；取消 rc=1；损坏/截断/空文件有中文错误提示；20 秒多音轨（未知尺寸 Segment）500 帧 + 624 音频帧。
+  - 前端全量：emby 20、protocol 9、bridge 7、items 10、tmdb 15、jellyfin 33、external 7、modules 7、center 5、demo 4、journey 1、danmu 3、extras 4、wushunyun 10、storage 2 = 137 项全过（本轮逐批实跑）。
+  - IPA 校验：ZIP CRC、plist 0.9.1/17、ARM64 魔数 `cffaedfe`、Web 资源齐全。
+- **未验证**：真机 iPhone 上的 Emby 实际起播（本机重封装的 init/分片在 AVPlayer 的兼容性，尤其 HEVC Main10 10bit 在真机的解码）、续播跳转与进度回写；无 iOS 设备与真实后端投屏确认。
+- 已知限制：DTS/TrueHD 音频、HDR/Dolby Vision 元数据、PGS/VobSub 图形字幕未在本机重封装中保留（内核只支持 AVC/HEVC + AAC/AC3/EAC3/MP3，其它轨道跳过）；重封装需要下载整片 MKV，非边下边播（分段随读随写，播放器按 EVENT 列表可先播已写出部分）。
+- 经验：`mkv-k.c` 内核字符串硬编码长度曾多算/少算 1 字节导致 m3u8 混入 NUL（已逐条用脚本校验）；`stsd` 音频采样条必须写全 28 字节标准布局；`trun` 的 flags 必须与写入字段一致；未知尺寸 Segment 必须下潜而不是跳过；`-O1` 编译内核在 1.8GB 机器上 OOM，改用 `-O0`。
 
 > 下文版本段落是历史记录；版本、产物和下一步以本节及文末「下一步」为准。
 
@@ -140,13 +150,11 @@
 - IPA 结构检查：Web/engine 下 5 个脚本与 cheerio 均已打包，ARM64、magic 0xfeedfacf。
 
 ## 下一步（按 TASK 优先级）
-用户已选 **A（自行侧载）**。当前交付 [下载映屿 v0.9.0（构建 16）](minis://shared/Luma/releases/Luma-0.9.0-build16-unsigned.ipa)。
+用户已选 **A（自行侧载）**。当前交付 [下载映屿 v0.9.1（构建 17）](minis://shared/Luma/releases/Luma-0.9.1-build17-unsigned.ipa)。
 
-1. **TASK-02 真机验收（最高优先）**：安装 0.9.0 后验收 Jellyfin 登录、逐级浏览/加载更多、起播与失败重试、退出回写、断点续播；回归 Emby 登录/起播、TMDB、Rex 模块、字幕弹幕和左右横屏。没有真实 Jellyfin 账号时明确保留端到端未验证状态。
-2. **TASK-06**：等用户提供更多真实 Rex 模块做兼容验证；`Widget.alert`/`openWebView` 仍需真机反馈决定是否补原生界面。
-3. **TASK-12 WebDAV / SMB**：下一数据源任务，用户要求继续时再推进，不在补发安装包时擅自扩展功能。
-4. **TASK-14 剩余**：双字幕同屏、字幕样式设置。
-
+1. **TASK-02 真机验收（最高优先）**：装 0.9.1 后在真实 Emby 服务器上验证 —— 分类/详情页/选集、MKV 条目起播（本机重封装）、续播与进度回写、退出回首页；回归 TMDB、Jellyfin、Rex 模块、字幕弹幕与横屏。
+2. 若真机对本机重封装的 MKV 播放失败，优先看 `Remux.m` 的 `lastError` 文案与 `LumaMkvToHls` 返回码，再考虑 `HLS` 分片写出的时间戳/`tfdt` 或 `styp` 兼容问题（AVPlayer 对 EVENT 列表与 init 段的要求）。
+3. **TASK-06 / TASK-12 / TASK-14 剩余**：等用户指令。
 ## 已知限制
 - 原生包需要自行签名安装。**沙箱与原生播放头未经真机验证**（无 iOS 设备/模拟器）。
 - 执行时限依赖私有符号 `JSContextGroupSetExecutionTimeLimit`，取不到时只有超时提示，不能抢占死循环。

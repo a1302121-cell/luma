@@ -1,209 +1,355 @@
 const test = require('node:test');
-const assert = require('node:assert/strict');
+const strict = require('node:assert/strict');
 const vm = require('node:vm');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
+let assertions = 0;
+const assert = new Proxy(strict, { get(target, key) {
+  if (typeof target[key] !== 'function') return target[key];
+  return (...args) => { assertions++; return target[key](...args); };
+}});
+const read = name => readFileSync(join(__dirname, '../Luma/Web', name), 'utf8');
+const plain = value => JSON.parse(JSON.stringify(value));
+const flush = () => new Promise(resolve => setImmediate(resolve));
+const settle = async (n=5) => { for (let i=0;i<n;i++) await flush(); };
 
-const read = file => readFileSync(join(__dirname, '../Luma/Web', file), 'utf8');
-
-// 网页侧：与 tmdb 测试同一套最小 DOM 桩，另加 Emby 需要的辅助函数。
-function page(native = true) {
-  const nodes = new Map();
-  const messages = [];
+// 最小 DOM + 原生消息 fixture：不连接真实服务器，也不假冒真机播放器。
+function page(native = true, app = false) {
+  const nodes = new Map(), messages = [], listeners = {};
   const el = key => {
     if (!nodes.has(key)) nodes.set(key, {
-      key, innerHTML: '', hidden: false, value: '', scrollTop: 0, disabled: false, textContent: '',
-      insertAdjacentHTML(pos, html) { this.innerHTML = html + this.innerHTML; },
-      querySelector() { return null; },
-      remove() {}
+      key,innerHTML:'',outerHTML:'',value:'',hidden:true,scrollTop:0,scrollLeft:0,disabled:false,textContent:'',
+      dataset:{},style:{},offsetWidth:1,classList:{add(){},remove(){},toggle(){},contains(){return false}},
+      insertAdjacentHTML(pos,html){this.innerHTML+=html},querySelector:sel=>el(sel),querySelectorAll:()=>[],
+      addEventListener(){},remove(){},blur(){},focus(){},select(){},setAttribute(){},getBoundingClientRect(){return {width:390}}
     });
     return nodes.get(key);
   };
-  const context = vm.createContext({
-    webkit: native ? { messageHandlers: { luma: { postMessage: m => messages.push(JSON.parse(JSON.stringify(m))) } } } : undefined,
-    document: { querySelector: sel => el(sel), querySelectorAll: () => [], body: el('body'), addEventListener() {} },
-    localStorage: { getItem: () => null, setItem() {} },
-    navigator: { onLine: true }, performance: { now: () => 0 }, URL,
-    addEventListener() {}, scrollY: 0, scrollTo() {},
-    clearInterval, clearTimeout, setTimeout, setInterval, console
+  const context=vm.createContext({
+    webkit:native?{messageHandlers:{luma:{postMessage:m=>messages.push(plain(m))}}}:undefined,
+    document:{querySelector:el,querySelectorAll:()=>[],body:el('body'),addEventListener:(type,fn)=>(listeners[type]??=[]).push(fn)},
+    localStorage:{getItem:()=>null,setItem(){}},navigator:{onLine:true},performance:{now:()=>0},URL,
+    addEventListener(){},scrollY:0,scrollTo(){},requestAnimationFrame:fn=>fn(),
+    clearTimeout,clearInterval,setInterval,console,
+    // 模块 bridge 不启动永不结束的测试定时器；原生回复仍通过真实 modulePending 匹配。
+    setTimeout(fn,ms){return ms>=6000?0:setTimeout(fn,ms)}
   });
-  context.window = context;
+  context.window=context;
   vm.runInContext(`
-    function $(sel){return document.querySelector(sel)}
-    var native=webkit?webkit.messageHandlers.luma:null;
-    var layers=[], popup=document.querySelector('#overlay'), toasts=[];
     function escapeText(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])}
-    function icon(){return '<svg></svg>'}
-    function header(t){return '<h1>'+escapeText(t)+'</h1>'}
-    function act(a,body,cls,label,extra){return '<button data-act="'+a+'" class="'+(cls||'')+'"'+(label?' aria-label="'+label+'" ':'')+(extra||'')+'>'+body+'</button>'}
+    var toasts=[],sent=[];
+    function cancelExternal(){} function stopDiscovery(){}
+    function openSource(source){sent.push(JSON.parse(JSON.stringify(source)))}
     function toast(m){toasts.push(m)}
-    function paint(){}
-    function showLayer(){}
-    function popLayer(){layers.pop()}
-    function time(s){return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')}
-    var sent=[];
-    function openSource(source){sent.push(JSON.parse(JSON.stringify({kind:source.kind,url:source.url,session:source.session,start:source.start,headers:source.headers,origin:source.origin})))}
-    function cancelExternal(){}
-    var moduleBridgeCalls=[];
-  `, context);
-  for (const name of ['catalog', 'icons', 'modules', 'emby']) {
-    new vm.Script(read(name + '.js'), { filename: name + '.js' }).runInContext(context);
+  `,context);
+  if(!app) vm.runInContext(`
+    function $(sel){return document.querySelector(sel)}
+    var native=webkit?webkit.messageHandlers.luma:null,layers=[],popup=document.querySelector('#overlay');
+    function icon(){return '<svg></svg>'} function header(t){return '<h1>'+escapeText(t)+'</h1>'}
+    function act(a,b,c='',label='',extra=''){return '<button data-act="'+a+'" class="'+c+'" '+extra+'>'+b+'</button>'}
+    function showLayer(){var l=layers.at(-1);if(l)popup.scrollTop=l.scroll||0}
+    function popLayer(){var l=layers.pop();if(l)embyInvalidate(l);showLayer()}
+    function paint(){} function time(s){return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')}
+  `,context);
+  for(const name of ['catalog','icons','modules','emby'])new vm.Script(read(name+'.js'),{filename:name+'.js'}).runInContext(context);
+  if(app)new vm.Script(read('app.js'),{filename:'app.js'}).runInContext(context);
+  const run=code=>vm.runInContext(code,context);
+  const click=action=>{
+    const button={dataset:{act:action}};
+    for(const fn of listeners.click||[])fn({target:{closest:()=>button}});
+  };
+  return {context,messages,el,run,click,sent:context.sent};
+}
+function profile(p,extra={}) {
+  p.context.__profile={configured:true,base:'https://nas.test/emby',userId:'u1',userName:'小帅',serverName:'家里',...extra};
+  p.run('embyProfile=__profile;embyProfileLoaded=true');
+}
+function home(p,extra={}) {
+  const layer={kind:'embyHome',title:'Emby 媒体库',view:{kind:'items'},parent:'lib1',libraryId:'lib1',
+    libraries:[{Id:'lib1',Name:'电影库',Type:'CollectionFolder'},{Id:'lib2',Name:'剧集库',Type:'CollectionFolder'}],
+    libraryStates:new Map(),items:[],stack:[],scroll:0,seq:0,browseMode:'catalog',type:'',keyword:'',viewsLoaded:true,...extra};
+  p.context.__layer=layer;p.run('layers.push(__layer)');return layer;
+}
+function detail(p,item,extra={}){
+  return home(p,{kind:'embyDetail',id:item.Id,item,base:item,seasons:{items:[]},episodes:{items:[]},...extra});
+}
+function last(p,kind='embyGet'){return p.messages.filter(m=>m.kind===kind).at(-1)}
+function reply(p,body,message=last(p),ok=true){
+  strict.ok(message,'fixture 应存在待回复消息');
+  p.context.lumaExternalReply(message.token,ok?{ok:true,body}:{ok:false,error:body});
+}
+function playReply(p,extra={},message=last(p,'embyPlay')){
+  p.context.lumaExternalReply(message.token,{ok:true,playbackId:'opaque-handle',resume:123.5,method:'DirectStream',...extra});
+}
+function query(path){return new URL('https://fixture/'+path).searchParams}
+const movie={Id:'m1',Name:'电影一',Type:'Movie',ProductionYear:2020,RunTimeTicks:5400*1e7,CommunityRating:8.25,
+  ImageTags:{Primary:'p1'},BackdropImageTags:['b1'],UserData:{PlaybackPositionTicks:600*1e7}};
+const series={Id:'s1',Name:'剧集一',Type:'Series',Overview:'Emby 简介',Genres:['科幻'],People:[{Id:'person',Name:'演员甲',Role:'主角'}]};
+const episode=(n,season='season1')=>({Id:'e'+n,Name:'单集 '+n,Type:'Episode',SeriesId:'s1',SeasonId:season,IndexNumber:n,Overview:'本集介绍'});
+
+test('图片缺标签、继承剧集图、坏地址与年份 ticks 可靠降级',()=>{
+  const p=page();profile(p);
+  assert.equal(p.context.embyImage({Id:'abc',ImageTags:{Primary:'t'}}),'https://nas.test/emby/Items/abc/Images/Primary?maxWidth=300&tag=t');
+  assert.equal(p.context.embyImage({Id:'abc',BackdropImageTags:['b']},'Backdrop',400),'https://nas.test/emby/Items/abc/Images/Backdrop/0?maxWidth=400&tag=b');
+  assert.equal(p.context.embyImage({Id:'e',SeriesId:'s',SeriesPrimaryImageTag:'p'}).includes('/Items/s/'),true);
+  assert.equal(p.context.embyImage({Id:'none'}),'');
+  assert.equal(p.context.embyRuntime({RunTimeTicks:2700*1e7}),45);
+  assert.equal(p.context.embyRuntime({RunTimeTicks:-1}),0);
+  assert.equal(p.context.embyYear({PremiereDate:'2021-05-04'}),'2021');
+  assert.equal(p.context.embyYear({}),'');
+  profile(p,{base:'https://user:pass@nas.test'});
+  assert.equal(p.context.embyImage(movie),'');
+  profile(p,{configured:false});assert.equal(p.context.embyImage(movie),'');
+});
+
+test('分类不是文件夹墙，所有影片先详情且库标签与筛选存在',()=>{
+  const p=page();profile(p);const l=home(p,{items:[movie,series]});p.context.embyHomeLayer(l);
+  const html=p.el('#overlay').innerHTML;
+  assert.match(html,/embyLibrary:lib1/);assert.match(html,/embyLibrary:lib2/);
+  assert.match(html,/海报分类/);assert.match(html,/文件夹浏览/);
+  assert.match(html,/embyType:Movie/);assert.match(html,/embyType:Series/);
+  assert.match(html,/embySearchForm/);assert.match(html,/embyItem:m1/);
+  assert.match(html,/embyItem:s1/);assert.doesNotMatch(html,/embyPlay:m1/);
+  assert.match(html,/继续/);assert.match(html,/★ 8.3/);
+});
+
+test('递归分类使用 ParentId 类型搜索与 StartIndex Limit，超过 200 不封顶',async()=>{
+  const p=page();profile(p);const l=home(p,{type:'Movie',keyword:'中文 & test'});
+  const job=p.context.embyLoadItems(l);const first=last(p),q=query(first.path);
+  assert.equal(first.path.startsWith('Users/u1/Items?'),true);
+  assert.equal(q.get('ParentId'),'lib1');assert.equal(q.get('Recursive'),'true');
+  assert.equal(q.get('IncludeItemTypes'),'Movie');assert.equal(q.get('SearchTerm'),'中文 & test');
+  assert.equal(q.get('StartIndex'),'0');assert.equal(q.get('Limit'),'60');
+  reply(p,{Items:Array.from({length:60},(_,i)=>({...movie,Id:'m'+i})),TotalRecordCount:245});await job;
+  for(let start=60;start<245;start+=60){
+    const more=p.context.embyMore(l);assert.equal(query(last(p).path).get('StartIndex'),String(start));
+    reply(p,{Items:Array.from({length:Math.min(60,245-start)},(_,i)=>({...movie,Id:'m'+(start+i)})),TotalRecordCount:245});await more;
   }
-  return { context, messages, el, sent: context.sent };
-}
-const flush = () => new Promise(resolve => setImmediate(resolve));
-const settle = async (n = 6) => { for (let i = 0; i < n; i++) await flush(); };
-
-// 原生侧对 embyGet 的回包统一从这里注入。
-function replyGet(context, messages, body) {
-  const message = messages.filter(m => m.kind === 'embyGet').at(-1);
-  assert.ok(message, '应当发出 embyGet');
-  context.lumaExternalReply(message.token, { ok: true, body });
-  return message;
-}
-
-// embyProfile 在 emby.js 里是 let 声明，测试必须走 vm 才能改到同一个绑定。
-function setProfile(context, profile, loaded = true) {
-  context.__profile = profile;
-  context.__loaded = loaded;
-  vm.runInContext('embyProfile = __profile; embyProfileLoaded = __loaded;', context);
-}
-
-test('Emby 图片地址按条目类型与宽度拼装', () => {
-  const { context } = page();
-  setProfile(context, { configured: true, base: 'http://192.168.1.10:8096' });
-  const withTag = context.embyImage({ Id: 'abc', ImageTags: { Primary: 'tag1' } }, 'Primary', 300);
-  assert.equal(withTag, 'http://192.168.1.10:8096/Items/abc/Images/Primary?maxWidth=300&tag=tag1');
-  const backdrop = context.embyImage({ Id: 'abc', BackdropImageTags: ['bt'] }, 'Backdrop', 400);
-  assert.equal(backdrop, 'http://192.168.1.10:8096/Items/abc/Images/Backdrop/0?maxWidth=400&tag=bt');
-  // 没有图片标签时返回空串，界面走占位图标而不是坏链。
-  assert.equal(context.embyImage({ Id: 'abc' }), '');
-  // 未登录时任何图片都不拼，避免暴露地址。
-  setProfile(context, { configured: false });
-  assert.equal(context.embyImage({ Id: 'abc', ImageTags: { Primary: 't' } }), '');
+  assert.equal(l.items.length,245);assert.equal(l.nextStart,245);assert.equal(l.hasMore,false);
 });
 
-test('Emby 时长与年份从 ticks 与日期里取', () => {
-  const { context } = page();
-  // 100 纳秒单位：45 分钟 = 2700 秒 = 2.7e10 ticks。
-  assert.equal(context.embyRuntime({ RunTimeTicks: 2700 * 10000000 }), 45);
-  assert.equal(context.embyRuntime({ RunTimeTicks: 0 }), 0);
-  assert.equal(context.embyRuntime({}), 0);
-  assert.equal(context.embyYear({ ProductionYear: 2019 }), '2019');
-  assert.equal(context.embyYear({ PremiereDate: '2021-05-04T00:00:00.0000000Z' }), '2021');
-  assert.equal(context.embyYear({}), '');
+test('分页用原始行数前进、去重、保留失败页并支持同偏移重试',async()=>{
+  const p=page();profile(p);const l=home(p);let job=p.context.embyLoadItems(l);
+  reply(p,{Items:[movie,null,movie,{Id:'m2',Type:'Movie'}],TotalRecordCount:9});await job;
+  assert.equal(l.items.length,2);assert.equal(l.nextStart,4);assert.equal(l.hasMore,true);
+  p.el('#overlay').scrollTop=360;job=p.context.embyMore(l);const request=last(p);
+  reply(p,'读取超时',request,false);await job;
+  assert.equal(l.items.length,2);assert.equal(l.nextStart,4);assert.equal(l.moreError,'读取超时');
+  job=p.context.embyRetry(l);assert.equal(query(last(p).path).get('StartIndex'),'4');
+  reply(p,{Items:[movie,{Id:'m3',Type:'Movie'}],TotalRecordCount:9});await job;
+  assert.equal(l.items.length,3);assert.equal(l.scroll,360);
+  job=p.context.embyMore(l);reply(p,{Items:[movie],TotalRecordCount:9});await job;
+  assert.equal(l.hasMore,false);
 });
 
-test('媒体库列表按真实回包渲染，可播放项与文件夹区分动作', async () => {
-  const { context, messages, el } = page();
-  const layer = { kind: 'embyHome', view: null, parent: null, title: 'Emby', items: [], loading: false, error: '', scroll: 0, stack: [] };
-  context.layers.push(layer);
-  setProfile(context, { configured: true, base: 'http://nas:8096', userName: '小帅', userId: 'u1', serverName: '家里' });
-  context.embyHomeLayer(layer);
-  layer.parent = 'lib1';
-  const job = context.embyLoadItems(layer);
-  await flush();
-  const message = replyGet(context, messages, { Items: [
-    { Id: 'm1', Name: '电影一', Type: 'Movie', ProductionYear: 2020, RunTimeTicks: 5400 * 10000000,
-      ImageTags: { Primary: 'p1' }, UserData: { PlaybackPositionTicks: 600 * 10000000 } },
-    { Id: 's1', Name: '剧集一', Type: 'Series', ProductionYear: 2021, ImageTags: { Primary: 'p2' } },
-    { Id: 'bad' }
-  ] });
-  await job;
-  assert.equal(layer.items.length, 3);
-  // 测试桩里 showLayer 是空实现，这里手动触发一次渲染。
-  context.embyHomeLayer(layer);
-  const html = el('#overlay').innerHTML;
-  assert.match(html, /电影一/);
-  assert.match(html, /剧集一/);
-  assert.match(html, /embyPlay:m1/);
-  assert.match(html, /embyItem:s1/);
-  assert.match(html, /继续/);
-  assert.match(html, /http:\/\/nas:8096\/Items\/m1\/Images\/Primary/);
-  assert.equal(message.path.startsWith('Users/u1/Items'), true);
+test('搜索及翻页旧响应不能覆盖新关键词，关闭重开同对象也失效',async()=>{
+  const p=page();profile(p);const l=home(p);
+  const a=p.context.embyLoadItems(l),old=last(p);
+  const b=p.context.embySearch(l,'new');const fresh=last(p);
+  reply(p,{Items:[{Id:'new',Name:'新',Type:'Movie'}]},fresh);await b;
+  reply(p,{Items:[movie]},old);await a;
+  assert.equal(l.keyword,'new');assert.equal(l.items[0].Id,'new');
+  l.hasMore=true;l.nextStart=60;const c=p.context.embyMore(l),late=last(p);
+  p.context.embyInvalidate(l);p.run('layers.pop();layers.push(__layer)');
+  reply(p,{Items:[{Id:'late',Type:'Movie'}]},late);await c;
+  assert.equal(l.items.some(r=>r.Id==='late'),false);
 });
 
-test('未登录时浏览页给出登录表单，而不是空白', async () => {
-  const { context, el } = page();
-  setProfile(context, { configured: false });
-  const layer = { kind: 'embyHome', view: null, parent: null, title: 'Emby', items: [], loading: false, error: '', scroll: 0, stack: [] };
-  context.layers.push(layer);
-  context.embyHomeLayer(layer);
-  const html = el('#overlay').innerHTML;
-  assert.match(html, /embyForm/);
-  assert.match(html, /服务器地址/);
-  assert.match(html, /用户名/);
+test('选库保留独立分类搜索与滚动，原文件夹浏览可返回原列表',async()=>{
+  const p=page();profile(p);const l=home(p,{items:[movie,{Id:'folder',Name:'子目录',Type:'Folder'}],keyword:'电影',type:'Movie'});
+  p.el('#overlay').scrollTop=470;
+  const job=p.context.embyChooseLibrary(l,'lib2');
+  assert.equal(query(last(p).path).get('ParentId'),'lib2');
+  reply(p,{Items:[series]});await job;
+  await p.context.embyChooseLibrary(l,'lib1');
+  assert.equal(l.keyword,'电影');assert.equal(l.type,'Movie');assert.equal(l.items[0].Id,'m1');assert.equal(l.scroll,470);
+  const folder=p.context.embyOpenFolder(l,l.items[1]);assert.equal(query(last(p).path).get('Recursive'),'false');
+  assert.equal(query(last(p).path).get('ParentId'),'folder');reply(p,{Items:[]});await folder;
+  await p.context.embyBack(l);assert.equal(l.items[0].Id,'m1');assert.equal(l.scroll,470);
+  assert.equal(l.keyword,'电影');assert.equal(l.type,'Movie');
 });
 
-test('登录成功后保存资料并换成已连接状态', async () => {
-  const { context, messages, el } = page();
-  const layer = { kind: 'embyHome', items: [], stack: [] };
-  context.layers.push(layer);
-  setProfile(context, { configured: false });
-  context.embyHomeLayer(layer);
-  const html = el('#overlay').innerHTML;
-  assert.match(html, /embyForm/);
-  const job = context.embyBridge('embyLogin', { server: 'http://nas:8096', username: '小帅', password: '' });
-  await flush();
-  const login = messages.find(m => m.kind === 'embyLogin');
-  assert.equal(login.server, 'http://nas:8096');
-  assert.equal(login.username, '小帅');
-  context.lumaExternalReply(login.token, { ok: true, user: { id: 'u1', name: '小帅' }, server: { name: '家里' } });
-  const reply = await job;
-  assert.equal(reply.ok, true);
+test('文件夹根展示真实媒体库，空库与未登录网页都有提示',async()=>{
+  const p=page();profile(p);const l=home(p,{parent:'',libraryId:''});
+  await p.context.embySetMode(l,'folders');assert.equal(l.items.length,2);assert.equal(p.messages.length,0);
+  l.items=[];p.context.embyHomeLayer(l);assert.match(p.el('#overlay').innerHTML,/没有匹配的内容/);
+  profile(p,{configured:false});p.context.embyHomeLayer(l);assert.match(p.el('#overlay').innerHTML,/embyForm/);
+  assert.match(p.context.embyEntryLink(),/id="embyEntry"/);
+  const web=page(false);const wl=home(web);web.context.embyHomeLayer(wl);
+  assert.match(web.el('#overlay').innerHTML,/网页预览不能连接 Emby/);
+  await web.context.embyLoadItems(wl);assert.equal(web.messages.length,0);
 });
 
-test('播放地址由原生解析，令牌随播放器请求走', async () => {
-  const { context, messages, sent } = page();
-  const layer = { kind: 'embyHome', items: [{ Id: 'm1', Name: '电影一' }] };
-  context.layers.push(layer);
-  setProfile(context, { configured: true, base: 'http://nas:8096', userId: 'u1' });
-  const job = context.embyPlay(layer, 'm1');
-  await flush();
-  const message = messages.find(m => m.kind === 'embyPlay');
-  assert.equal(message.itemId, 'm1');
-  context.lumaExternalReply(message.token, { ok: true, url: 'http://nas:8096/Videos/m1/stream?Static=true&api_key=secret',
-    headers: { 'X-Emby-Token': 'secret' }, resume: 123.5 });
-  await job;
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0].kind, 'stream');
-  assert.equal(sent[0].session, 'emby:m1');
-  assert.equal(sent[0].start, 123.5);
-  assert.equal(sent[0].origin, 'emby');
-  // 令牌只会交给原生播放器（URL 或请求头），不经过模块沙箱，
-  // 也不进任何返回值给模块的字段。
-  assert.equal(typeof sent[0].url, 'string');
+test('电影独立详情不用 TMDB，海报背景评分简介演员与缺字段降级',async()=>{
+  const p=page();profile(p);const h=home(p,{items:[movie]});p.el('#overlay').scrollTop=510;
+  const job=p.context.embyOpenItem(h,'m1');const layer=p.run('layers.at(-1)');
+  assert.equal(layer.kind,'embyDetail');assert.equal(h.scroll,510);
+  assert.equal(last(p).path.startsWith('Users/u1/Items/m1?'),true);
+  reply(p,{...movie,Genres:['动作','科幻'],Overview:'自己的简介 <script>',People:[{Id:'person',Name:'演员甲',Role:'主角',PrimaryImageTag:'face'}]});await job;
+  p.context.embyDetailLayer(layer);const html=p.el('#overlay').innerHTML;
+  assert.match(html,/embyBackdrop/);assert.match(html,/自己的简介 &lt;script&gt;/);
+  assert.match(html,/演员甲/);assert.match(html,/★ 8.3/);assert.match(html,/90 分钟/);
+  assert.match(html,/动作/);assert.match(html,/embyPlay:m1/);assert.match(html,/兼容播放（HLS）/);
+  assert.match(html,/缓存片段限制/);assert.match(html,/DTS\/TrueHD/);
+  assert.equal(p.messages.some(m=>m.kind==='tmdbGet'),false);
+  p.context.popLayer();assert.equal(h.scroll,510);assert.equal(h.items[0].Id,'m1');
+  const l=detail(p,{Id:'missing',Type:'Movie',Name:'无元数据'});const failed=p.context.embyLoadDetail(l);
+  reply(p,'元数据不可用',last(p),false);await failed;p.context.embyDetailLayer(l);
+  assert.match(p.el('#overlay').innerHTML,/Emby 暂未提供简介/);
+  assert.match(p.el('#overlay').innerHTML,/Emby 未提供演职员资料/);
+  assert.match(p.el('#overlay').innerHTML,/embyPlay:missing/);
+  assert.doesNotMatch(p.el('#overlay').innerHTML,/NaN|undefined/);
 });
 
-test('播放失败给出可读提示，不留下半截会话', async () => {
-  const { context, messages, sent } = page();
-  const layer = { kind: 'embyHome', items: [{ Id: 'm1', Name: '电影一' }] };
-  context.layers.push(layer);
-  setProfile(context, { configured: true, base: 'http://nas:8096', userId: 'u1' });
-  const job = context.embyPlay(layer, 'm1');
-  await flush();
-  const message = messages.find(m => m.kind === 'embyPlay');
-  context.lumaExternalReply(message.token, { ok: false, error: 'Emby 没有给出可播放的媒体源' });
-  await job;
-  assert.equal(sent.length, 0);
+test('Series 使用 Shows Seasons 与带 UserId SeasonId 的 Episodes，数字网格选择高亮',async()=>{
+  const p=page();profile(p);const l=detail(p,series);
+  const job=p.context.embyLoadDetail(l);reply(p,series);await settle();
+  const seasons=last(p),q=query(seasons.path);
+  assert.equal(seasons.path.startsWith('Shows/s1/Seasons?'),true);assert.equal(q.get('UserId'),'u1');
+  assert.equal(q.get('StartIndex'),'0');assert.equal(q.get('Limit'),'24');
+  reply(p,{Items:[{Id:'season1',Name:'第一季',Type:'Season',IndexNumber:1,ChildCount:2}],TotalRecordCount:1},seasons);await settle();
+  const episodes=last(p);assert.equal(episodes.path.startsWith('Shows/s1/Episodes?'),true);
+  assert.equal(query(episodes.path).get('UserId'),'u1');assert.equal(query(episodes.path).get('SeasonId'),'season1');
+  reply(p,{Items:[episode(1),episode(2)],TotalRecordCount:2},episodes);await job;
+  assert.equal(l.selectedEpisode.Id,'e1');p.context.embySelectEpisode(l,'e2');assert.equal(l.selectedEpisode.Id,'e2');
+  p.context.embyDetailLayer(l);const html=p.el('#overlay').innerHTML;
+  assert.match(html,/embyEpGrid/);assert.match(html,/data-act="embyEpisode:e2" class="embyEp current"/);
+  assert.match(html,/embyEpisodeDetail:e2/);assert.match(html,/embyPlay:e2/);
+  assert.equal(p.messages.some(m=>m.kind==='tmdbGet'),false);
 });
 
-test('进度回写只认 emby: 会话，并把秒数交给原生', async () => {
-  const { context, messages } = page();
-  context.embyReportProgress('emby:m1', 321.5, false);
-  await flush();
-  const message = messages.find(m => m.kind === 'embyProgress');
-  assert.ok(message);
-  assert.equal(message.itemId, 'm1');
-  assert.equal(message.seconds, 321.5);
-  assert.equal(message.played, false);
-  // 非 Emby 会话不发请求。
-  const before = messages.length;
-  context.embyReportProgress('other:1', 10, false);
-  context.embyReportProgress('', 10, false);
-  context.embyReportProgress(null, 10, false);
-  await flush();
-  assert.equal(messages.length, before);
-  assert.equal(context.embySessionItem('emby:abc'), 'abc');
-  assert.equal(context.embySessionItem('abc'), '');
+test('切季旧响应隔离；季集多时服务端分页与本地范围网格不无限增长',async()=>{
+  const p=page();profile(p);const l=detail(p,series,{seriesId:'s1',seasonId:'season1',seasons:{items:[
+    {Id:'season1',Type:'Season'},{Id:'season2',Type:'Season'}]},selectedEpisode:episode(1)});
+  const oldJob=p.context.embyLoadEpisodes(l),old=last(p);
+  const newJob=p.context.embySelectSeason(l,'season2');const fresh=last(p);
+  reply(p,{Items:Array.from({length:60},(_,i)=>episode(i+61,'season2')),TotalRecordCount:121},fresh);await newJob;
+  reply(p,{Items:[episode(1)],TotalRecordCount:1},old);await oldJob;
+  assert.equal(l.seasonId,'season2');assert.equal(l.episodes.items[0].SeasonId,'season2');assert.equal(l.selectedEpisode.Id,'e61');
+  const more=p.context.embyLoadEpisodes(l,true);assert.equal(query(last(p).path).get('StartIndex'),'60');
+  reply(p,{Items:Array.from({length:60},(_,i)=>episode(i+121,'season2')),TotalRecordCount:121});await more;
+  assert.equal(l.episodes.items.length,120);assert.equal(l.episodes.hasMore,true);
+  p.context.embyDetailLayer(l);let html=p.el('#overlay').innerHTML;
+  assert.equal((html.match(/class="embyEp(?: current)?"/g)||[]).length,60);assert.match(html,/data-emby-range="episodes"/);
+  l.seasons.hasMore=true;l.seasons.nextStart=2;
+  const seasonMore=p.context.embyLoadSeasons(l,true);assert.equal(query(last(p).path).get('Limit'),'24');
+  assert.equal(query(last(p).path).get('StartIndex'),'2');
+  reply(p,{Items:Array.from({length:24},(_,i)=>({Id:'season'+(i+3),Name:'第 '+(i+3)+' 季',Type:'Season'})),TotalRecordCount:30});await seasonMore;
+  p.context.embyDetailLayer(l);html=p.el('#overlay').innerHTML;
+  assert.match(html,/data-emby-range="seasons"/);assert.equal((html.match(/class="embySeason(?: current)?"/g)||[]).length,24);
 });
+
+test('Season 自己进入详情且 SeriesId 正确；Episode 保留本集可播放并按原季选集',async()=>{
+  for(const item of [{Id:'season9',Name:'第九季',Type:'Season',SeriesId:'s1'},episode(9,'season9')]){
+    const p=page();profile(p);const l=detail(p,item);
+    const job=p.context.embyLoadDetail(l);reply(p,item);await settle();
+    assert.equal(last(p).path.startsWith('Shows/s1/Seasons?'),true);
+    reply(p,{Items:[{Id:'season1',Type:'Season',IndexNumber:1}]});await settle();
+    assert.equal(query(last(p).path).get('SeasonId'),'season9');
+    reply(p,{Items:[episode(9,'season9')],TotalRecordCount:1});await job;
+    assert.equal(l.item.Id,item.Id);assert.equal(l.selectedEpisode.Id,'e9');
+    assert.equal(l.seasonId,'season9');
+  }
+});
+
+test('无季直接显示 Episodes，季或集失败保留可重试信息且不覆盖已退出页面',async()=>{
+  const p=page();profile(p);const l=detail(p,series,{seriesId:'s1'});
+  const job=p.context.embyLoadSeasons(l);reply(p,{Items:[]});await settle();
+  assert.equal(last(p).path.startsWith('Shows/s1/Episodes?'),true);
+  reply(p,{Items:[]});await job;p.context.embyDetailLayer(l);
+  assert.match(p.el('#overlay').innerHTML,/暂无可显示的单集/);
+  const fail=p.context.embyLoadSeasons(l);reply(p,'读取季失败',last(p),false);await fail;
+  assert.equal(l.seasons.error,'读取季失败');
+  const pending=p.context.embyLoadEpisodes(l);const stale=last(p);p.context.popLayer();
+  reply(p,{Items:[episode(2)]},stale);await pending;assert.equal(l.episodes.items.length,0);
+});
+
+test('起播只传一次性句柄，意外 url headers 不进入 source；兼容重试重新协商',async()=>{
+  const p=page();profile(p);const l=home(p,{items:[movie]});
+  let job=p.context.embyPlay(l,'m1');const request=last(p,'embyPlay');
+  assert.equal(request.itemId,'m1');assert.equal(request.forceTranscode,false);
+  playReply(p,{url:'https://secret/?api_key=secret',headers:{'X-Emby-Token':'secret'},title:'原生标题'});await job;
+  assert.equal(p.sent.length,1);assert.equal(p.sent[0].kind,'stream');assert.equal(p.sent[0].origin,'emby');
+  assert.equal(p.sent[0].playbackId,'opaque-handle');assert.equal(p.sent[0].start,123.5);
+  assert.equal(p.sent[0].session,'emby:m1');assert.equal(p.sent[0].itemId,'m1');
+  assert.equal(p.sent[0].title,'原生标题');assert.equal(p.sent[0].method,'DirectStream');
+  assert.equal(p.sent[0].forceTranscode,false);assert.equal(Object.hasOwn(p.sent[0],'url'),false);
+  assert.equal(Object.hasOwn(p.sent[0],'headers'),false);assert.equal(JSON.stringify(p.sent).includes('secret'),false);
+  job=p.context.embyPlay(l,'m1',true);assert.notEqual(last(p,'embyPlay').token,request.token);
+  assert.equal(last(p,'embyPlay').forceTranscode,true);playReply(p,{playbackId:'new-handle',method:'LocalRemux'});await job;
+  assert.equal(p.sent[1].playbackId,'new-handle');assert.equal(p.sent[1].method,'LocalRemux');assert.equal(p.sent[1].forceTranscode,true);
+});
+
+test('空句柄旧直链协议拒绝，未播放错误可读、非法条目不请求',async()=>{
+  const p=page();profile(p);const l=home(p,{items:[movie]});
+  let job=p.context.embyPlay(l,'m1');playReply(p,{playbackId:'',url:'https://old-link'});await job;
+  assert.equal(p.sent.length,0);assert.match(p.context.toasts.at(-1),/播放句柄/);
+  job=p.context.embyPlay(l,'m1');p.context.lumaExternalReply(last(p,'embyPlay').token,{ok:false,error:'Emby 没有可播放媒体源'});await job;
+  assert.equal(p.sent.length,0);assert.equal(p.context.toasts.at(-1),'Emby 没有可播放媒体源');
+  const count=p.messages.length;await p.context.embyPlay(l,'not-current');assert.equal(p.messages.length,count);
+  assert.doesNotMatch(p.context.embyText('错误 https://server/?api_key=secret'),/secret|https/);
+});
+
+test('快速重复起播只协商一次；详情选集变化和退出后旧句柄不可起播',async()=>{
+  const p=page();profile(p);const l=detail(p,series,{episodes:{items:[episode(1),episode(2)]},selectedEpisode:episode(1)});
+  const job=p.context.embyPlay(l,'e1');await p.context.embyPlay(l,'e1');assert.equal(p.messages.filter(m=>m.kind==='embyPlay').length,1);
+  p.context.embySelectEpisode(l,'e2');playReply(p);await job;assert.equal(p.sent.length,0);
+  const next=p.context.embyPlay(l,'e2');p.context.popLayer();playReply(p);await next;assert.equal(p.sent.length,0);
+});
+
+test('登出使列表详情和起播全部失效，并清理分类缓存',async()=>{
+  const p=page();profile(p);const l=home(p,{items:[movie]});
+  const pending=p.context.embyPlay(l,'m1'),play=last(p,'embyPlay');const logout=p.context.embySignOut(l);
+  const request=last(p,'embyLogout');assert.equal(request.kind,'embyLogout');
+  p.context.lumaExternalReply(request.token,{ok:true});await logout;
+  playReply(p,{},play);await pending;
+  assert.equal(p.sent.length,0);assert.equal(l.items.length,0);assert.equal(l.libraryStates.size,0);
+  assert.equal(p.run('embyProfile.configured'),false);
+});
+
+test('登录表单空密码兼容，密码提交后不留 DOM，返回状态白名单排除 token',async()=>{
+  const p=page();profile(p,{configured:false});const l=home(p);p.context.embyHomeLayer(l);
+  p.el('#embyServer').value='https://nas.test/emby';p.el('#embyUser').value='name';p.el('#embyPass').value='';
+  const job=p.el('#embyForm').onsubmit({preventDefault(){}});const login=last(p,'embyLogin');
+  assert.equal(login.password,'');assert.equal(login.username,'name');assert.equal(p.el('#embyPass').value,'');
+  p.context.lumaExternalReply(login.token,{ok:true,profile:{configured:true,base:'https://nas.test/emby',userId:'u1',token:'must-not-cache'}});
+  await settle();reply(p,{Items:[]});await settle();reply(p,{Items:[]});await job;
+  assert.equal(p.run('embyProfile.configured'),true);assert.equal(p.run('embyProfile.token'),undefined);
+  assert.match(p.context.embyLoginForm(),/已连接到/);
+});
+
+test('进度只认 emby 会话，秒数有效并保留兼容接口',async()=>{
+  const p=page();p.context.embyReportProgress('emby:m1',321.5,false);await flush();
+  const m=last(p,'embyProgress');assert.equal(m.itemId,'m1');assert.equal(m.seconds,321.5);assert.equal(m.played,false);
+  const before=p.messages.length;p.context.embyReportProgress('other:1',10,false);p.context.embyReportProgress(null,10,false);
+  p.context.embyReportProgress('emby:m1',NaN,false);assert.equal(p.messages.length,before);
+  assert.equal(p.context.embySessionItem('emby:abc'),'abc');assert.equal(p.context.embySessionItem('abc'),'');
+});
+
+test('真实 app.js 操作分派与 embyDetail kind、popLayer 失效均已接线',async()=>{
+  const p=page(true,true);profile(p);const l=home(p,{items:[movie]});
+  p.click('embyItem:m1');const dl=p.run('layers.at(-1)');assert.equal(dl.kind,'embyDetail');
+  reply(p,movie);await settle();p.context.showLayer();assert.match(p.el('#overlay').innerHTML,/Emby 详情/);
+  p.click('embyCompat:m1');assert.equal(last(p,'embyPlay').forceTranscode,true);playReply(p);await settle();
+  assert.equal(p.sent[0].origin,'emby');assert.equal(p.sent[0].itemId,'m1');
+  const seq=dl.seq;p.context.popLayer();assert.equal(dl.seq>seq,true);assert.equal(p.run('layers.at(-1)')===l,true);
+  p.click('embyType:Series');assert.equal(query(last(p).path).get('IncludeItemTypes'),'Series');reply(p,{Items:[]});await settle();
+  const source=read('app.js');for(const action of ['embyLibrary','embyMode','embyClear','embyMore','embySeason','embyEpisode',
+    'embyEpisodeDetail','embySeasonsMore','embyEpisodesMore','embySeasonsRetry','embyEpisodesRetry','embySignOutPage'])assert.match(source,new RegExp("case '"+action+"'"));
+  assert.match(source,/if\(kind==='embyDetail'\)embyDetailLayer\(l\)/);
+  assert.match(source,/embyInvalidate\(previous\)/);
+});
+
+test('Episode 详情的播放按钮跟随新选集，切季和切回原季不残留其他季选择',async()=>{
+  const p=page();profile(p);const l=detail(p,episode(1),{seriesId:'s1',seasonId:'season1',preferredSeasonId:'season1',
+    selectedEpisode:episode(1),episodes:{items:[episode(1),episode(2)]},seasons:{items:[{Id:'season1'},{Id:'season2'}]}});
+  p.context.embySelectEpisode(l,'e2');p.context.embyDetailLayer(l);
+  assert.match(p.el('#overlay').innerHTML,/embyPlay:e2/);
+  assert.doesNotMatch(p.el('#overlay').innerHTML,/embyPlay:e1/);
+  let job=p.context.embySelectSeason(l,'season2');assert.equal(l.selectedEpisode,null);
+  reply(p,{Items:[episode(21,'season2')]});await job;assert.equal(l.selectedEpisode.Id,'e21');
+  job=p.context.embySelectSeason(l,'season1');assert.equal(l.selectedEpisode,null);
+  reply(p,{Items:[episode(1)]});await job;assert.equal(l.selectedEpisode.Id,'e1');
+});
+
+test.after(()=>console.log('EMBY_ASSERTIONS='+assertions));
