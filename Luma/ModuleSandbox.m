@@ -1,4 +1,5 @@
 #import "ModuleSandbox.h"
+#import "TMDB.h"
 #import <JavaScriptCore/JavaScriptCore.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <dlfcn.h>
@@ -16,10 +17,14 @@ typedef void (*LumaTimeLimitSetter)(JSContextGroupRef group, double limit, LumaT
 static bool LumaShouldTerminate(JSContextRef ctx, void *context) { (void)ctx; (void)context; return true; }
 
 static const NSUInteger kMaxResponseBytes = 4 * 1024 * 1024;
-static const NSUInteger kMaxRequestsPerRun = 12;
+// TMDB 聚合匹配一次要串行发多次请求，12 条不够用；仍保留上限防止模块刷请求。
+static const NSUInteger kMaxRequestsPerRun = 24;
 static const NSUInteger kMaxStorageKeys = 200;
 static const NSUInteger kMaxStorageValue = 64 * 1024;
 static const double kExecutionLimit = 8.0;
+// 资源入口常做 TMDB 反查与多接口串行，给更宽的执行预算。
+// 硬超时是 40 秒，这里留 10 秒余量给收尾与回包。
+static const double kResourceExecutionLimit = 30.0;
 
 // 拒绝环回、内网与单标签主机名，避免模块借用户网络访问本地服务。
 static BOOL LumaPublicHost(NSString *host) {
@@ -382,8 +387,27 @@ willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLReques
         return [self sharedCall:method params:params module:moduleId];
     }
     if ([method isEqualToString:@"request"]) return [self httpCall:params module:moduleId];
-    if ([method isEqualToString:@"tmdb"]) return @"{\"error\":\"映屿尚未配置 TMDB 访问\"}";
+    if ([method isEqualToString:@"tmdb"]) return [self tmdbCall:params];
     return @"{\"error\":\"不支持的宿主操作\"}";
+}
+
+// TMDB 请求走原生代理：密钥不进沙箱，模块只能按相对路径取数据。
+- (NSString *)tmdbCall:(NSDictionary *)params {
+    if (_requestCount >= kMaxRequestsPerRun) return @"{\"error\":\"本次运行请求过多\"}";
+    _requestCount++;
+    NSString *path = params[@"path"];
+    if (![path isKindOfClass:NSString.class]) return @"{\"error\":\"TMDB 路径无效\"}";
+    if (!self.tmdb || !self.tmdb.configured) return @"{\"error\":\"映屿尚未配置 TMDB 访问\"}";
+    NSDictionary *query = [params[@"params"] isKindOfClass:NSDictionary.class] ? params[@"params"] : @{};
+    NSDictionary *reply = [self.tmdb fetchPathSync:path params:query];
+    if (![reply[@"ok"] boolValue]) return [self json:@{@"error": reply[@"error"] ?: @"TMDB 请求失败"}];
+    // 与 Rex 一致：直接返回响应体，没有 .data 这一层。外层用 value 包一层，
+    // 避免响应体自带的字段与宿主回包协议冲突。
+    id body = reply[@"body"];
+    if (![NSJSONSerialization isValidJSONObject:body]) return @"{\"error\":\"TMDB 响应无法解析\"}";
+    NSData *data = [NSJSONSerialization dataWithJSONObject:@{@"value": body} options:0 error:nil];
+    if (!data || data.length > kMaxResponseBytes) return @"{\"error\":\"TMDB 响应过大\"}";
+    return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @"{\"error\":\"TMDB 响应无法解析\"}";
 }
 
 - (BOOL)loadScripts:(JSContext *)context moduleId:(NSString *)moduleId source:(NSString *)source error:(NSString **)code {
@@ -448,10 +472,11 @@ willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLReques
     NSString *moduleId = record[@"id"];
     NSString *source = record[@"source"];
     if (!moduleId.length || !source.length) return SandboxError(@"source");
+    BOOL heavy = [request[@"op"] isEqual:@"resource"];
     JSContext *context = [self newContextFor:moduleId];
     _context = context;
     // 时限必须在执行模块顶层代码之前生效，否则死循环会卡住工作线程。
-    [self limitGroup:context seconds:kExecutionLimit];
+    [self limitGroup:context seconds:heavy ? kResourceExecutionLimit : kExecutionLimit];
     NSString *code = nil;
     if (![self loadScripts:context moduleId:moduleId source:source error:&code]) return SandboxError(code ?: @"source");
     JSValue *entry = context[@"lumaRun"];
@@ -502,7 +527,9 @@ willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLReques
         @autoreleasepool { respond([self runRequest:request module:module]); }
     }];
     // 硬超时：执行时限阻止死循环，这里兜底保证界面不会一直等待。
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    // 资源入口允许更长的串行反查，其它操作保持 15 秒。
+    double deadline = [request[@"op"] isEqual:@"resource"] ? 40 : 15;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(deadline * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         respond(SandboxError(@"timeout"));
     });
 }

@@ -133,10 +133,19 @@ Widget.http = {
   }
 };
 
-// 映屿暂不代请求 TMDB，模块里不要放 API key。
+// TMDB 由映屿代为请求，密钥只在本机设置里，模块拿不到。
+// 路径写 movie/popular 这种形式，返回值就是响应体本身（没有 .data 这一层）。
 Widget.tmdb = {
-  get: function () {
-    return Promise.reject(new Error('映屿尚未配置 TMDB 访问'));
+  get: function (path, options) {
+    var params = (options && options.params) || {};
+    var reply;
+    try { reply = callSwiftSync('tmdb', { path: String(path || ''), params: params }); }
+    catch (e) { return Promise.reject(e); }
+    if (reply && reply.error) return Promise.reject(new Error(String(reply.error)));
+    if (!reply || !Object.prototype.hasOwnProperty.call(reply, 'value')) {
+      return Promise.reject(new Error('TMDB 回包无效'));
+    }
+    return Promise.resolve(reply.value);
   }
 };
 

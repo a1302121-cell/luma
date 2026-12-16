@@ -3,6 +3,7 @@
 #import "ModuleEngine.h"
 #import "ModuleStore.h"
 #import "ModuleSandbox.h"
+#import "TMDB.h"
 #import "Overlay.h"
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
@@ -59,6 +60,7 @@ static NSString *failureReason(NSError *error, BOOL local) {
 @property(nonatomic,strong) LumaModuleEngine *modules;
 @property(nonatomic,strong) LumaModuleStore *store;
 @property(nonatomic,strong) LumaModuleSandbox *sandbox;
+@property(nonatomic,strong) LumaTMDB *tmdb;
 @property(nonatomic,strong) LumaOverlay *overlay;
 @property(nonatomic,strong) AVPlayerItem *sessionItem;
 @property(nonatomic,copy) NSDictionary *sessionContext;
@@ -114,8 +116,16 @@ static NSString *failureReason(NSError *error, BOOL local) {
     if (!_sandbox) {
         NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
         _sandbox = [[LumaModuleSandbox alloc] initWithRoot:[base URLByAppendingPathComponent:@"ModuleData" isDirectory:YES]];
+        _sandbox.tmdb = self.tmdb;
     }
     return _sandbox;
+}
+- (LumaTMDB *)tmdb {
+    if (!_tmdb) {
+        NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+        _tmdb = [[LumaTMDB alloc] initWithRoot:[base URLByAppendingPathComponent:@"TMDB" isDirectory:YES]];
+    }
+    return _tmdb;
 }
 - (void)replyModule:(NSNumber *)token reply:(NSDictionary *)reply {
     [self replyTo:@"lumaModuleReply" token:token reply:reply];
@@ -298,6 +308,65 @@ static NSString *failureReason(NSError *error, BOOL local) {
         NSString *moduleId=msg[@"moduleId"];
         if(![token isKindOfClass:NSNumber.class] || ![moduleId isKindOfClass:NSString.class]) return;
         [self replyExternal:token reply:@{@"ok":@YES, @"logs":[self.sandbox logsForId:moduleId]}];
+        return;
+    }
+    if([kind isEqualToString:@"tmdbStatus"]) {
+        NSNumber *token=msg[@"token"];
+        if([token isKindOfClass:NSNumber.class])
+            [self replyExternal:token reply:@{@"ok":@YES, @"configured":@(self.tmdb.configured)}];
+        return;
+    }
+    if([kind isEqualToString:@"tmdbGet"]) {
+        NSNumber *token=msg[@"token"];
+        NSString *path=msg[@"path"];
+        if(![token isKindOfClass:NSNumber.class]) return;
+        if(![path isKindOfClass:NSString.class]) {
+            [self replyExternal:token reply:@{@"ok":@NO, @"error":@"TMDB 路径无效"}];return;
+        }
+        if(!self.tmdb.configured) {
+            [self replyExternal:token reply:@{@"ok":@NO, @"error":@"映屿尚未配置 TMDB 访问"}];return;
+        }
+        // 网页侧的 TMDB 详情页与模块共用同一代理，密钥同样不下发。
+        NSDictionary *params=[msg[@"params"] isKindOfClass:NSDictionary.class] ? msg[@"params"] : @{};
+        __weak typeof(self) weakSelf=self;
+        [self.tmdb fetchPath:path params:params completion:^(NSDictionary *reply) {
+            [weakSelf replyExternal:token reply:reply];
+        }];
+        return;
+    }
+    if([kind isEqualToString:@"tmdbSetKey"]) {
+        NSNumber *token=msg[@"token"];
+        NSString *key=msg[@"key"];
+        if(![token isKindOfClass:NSNumber.class]) return;
+        if(![key isKindOfClass:NSString.class]) {
+            [self replyExternal:token reply:@{@"ok":@NO, @"error":@"argument"}];return;
+        }
+        // 空字符串表示清除；写入前校验字符集，避免把任意文本写进请求头。
+        if([key length]==0) {
+            BOOL done=[self.tmdb clearKey];
+            [self replyExternal:token reply:@{@"ok":@(done), @"configured":@(self.tmdb.configured),
+                @"error":done?@"":@"storage"}];
+            return;
+        }
+        BOOL done=[self.tmdb setKey:key];
+        if(!done) {
+            [self replyExternal:token reply:@{@"ok":@NO, @"error":@"argument"}];return;
+        }
+        // 保存后立刻用 configuration 验一次密钥：401 才清除，网络失败只提示未校验。
+        __weak typeof(self) weakSelf=self;
+        [self.tmdb fetchPath:@"configuration" params:@{} completion:^(NSDictionary *reply) {
+            __strong typeof(weakSelf) self=weakSelf;
+            if(!self) return;
+            NSString *error=reply[@"error"];
+            if([error isKindOfClass:NSString.class] && [error isEqualToString:@"TMDB 密钥无效"]) {
+                [self.tmdb clearKey];
+                [self replyExternal:token reply:@{@"ok":@NO, @"error":@"key", @"configured":@NO}];
+                return;
+            }
+            BOOL verified=[reply[@"ok"] boolValue];
+            [self replyExternal:token reply:@{@"ok":@YES, @"configured":@(self.tmdb.configured),
+                @"verified":@(verified)}];
+        }];
         return;
     }
     if([kind isEqualToString:@"modulePick"]) {

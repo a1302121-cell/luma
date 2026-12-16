@@ -88,9 +88,15 @@ function moduleRow(record){
 function moduleCenter(layer){
  popup.innerHTML=`<div class="page">${header('模块中心')}
   <div class="about"><p>导入 Rex 单文件模块后，可在这里启用或删除。模块在独立沙箱中运行：只能访问 HTTPS 公网地址，不能读取本地文件。</p>
-  <p><small>支持列表、详情、搜索、资源线路、外挂字幕与弹幕。字幕会在播放器右上角显示开关，弹幕按滚动/顶部/底部三种模式渲染。暂不支持 TMDB 代理、模块弹窗与网页回调。</small></p></div>
+  <p><small>支持列表、详情、搜索、资源线路、外挂字幕、弹幕与 TMDB 代理。字幕会在播放器右上角显示开关，弹幕按滚动/顶部/底部三种模式渲染。暂不支持模块弹窗与网页回调。</small></p></div>
   <div class="inline">${native?act('moduleImport','导入模块文件','btn gold'):'<small class="hint">网页预览不能导入模块，请在 iPhone 应用中使用。</small>'}</div>
+  <div id="tmdbBox"></div>
   <div id="moduleList"><div class="empty">正在读取模块…</div></div></div>`;
+ if(native)tmdbRefreshStatus(layer);
+ else{
+  const box=$('#tmdbBox');
+  if(box)box.innerHTML=`<div class="about"><p>TMDB 密钥保存在 iPhone 本机，网页预览不能保存。预览里的「TMDB 发现」使用内置示例数据。</p></div>`;
+ }
  refreshModuleCenter(layer);
 }
 function refreshModuleCenter(layer){
@@ -109,6 +115,113 @@ function refreshModuleCenter(layer){
   if(layers.at(-1)!==layer)return;
   box.innerHTML=`<div class="empty">${icon('info',30)}读取模块列表失败<small>${escapeText(moduleErrors[error.message]||error.message||'未知错误')}</small></div>`;
  });
+}
+
+/* ---------- TMDB 密钥与代理 ---------- */
+let tmdbConfigured=null;
+function tmdbRefreshStatus(layer){
+ moduleBridge('tmdbStatus').then(reply=>{
+  if(!reply?.ok)return;
+  tmdbConfigured=!!reply.configured;
+  const box=$('#tmdbBox');
+  if(!box||layers.at(-1)!==layer)return;
+  renderTmdbSettings(box,layer);
+ }).catch(()=>{});
+}
+function renderTmdbSettings(box,layer){
+ const ready=tmdbConfigured===true;
+ box.innerHTML=`<details class="extSettings tmdbSettings"${ready?'':' open'}><summary>TMDB 元数据 <small>${ready?'已配置':'未配置'}</small></summary>
+  <p class="hint">模块与内置 TMDB 详情页通过映屿代请求 TMDB，密钥只保存在本机，不会交给模块。可在 themoviedb.org 的账户设置里获取 API Key（v3）或 Read Access Token（v4）。</p>
+  <form id="tmdbForm"><label>API 密钥
+   <input id="tmdbKey" type="text" maxlength="512" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="${ready?'已保存，输入新值可替换':'粘贴 v3 API Key 或 v4 Token'}"></label>
+   <div class="inline"><button type="submit" class="pill on">保存</button>${ready?'<button type="button" class="pill" id="tmdbClear">清除</button>':''}</div>
+  </form></details>`;
+ const form=$('#tmdbForm');
+ if(form)form.onsubmit=e=>{
+  e.preventDefault();
+  const field=$('#tmdbKey'),key=field?field.value.trim():'';
+  if(!key){toast('请先填写密钥');return}
+  field.blur();
+  toast('正在验证密钥…');
+  moduleBridge('tmdbSetKey',{key}).then(reply=>{
+   if(layers.at(-1)!==layer)return;
+   if(!reply.ok){
+    tmdbConfigured=!!reply.configured;
+    toast(reply.error==='key'?'TMDB 拒绝了这把密钥':reply.error==='argument'?'密钥格式不正确':'保存失败');
+    const host=$('#tmdbBox');
+    if(host)renderTmdbSettings(host,layer);
+    return;
+   }
+   tmdbConfigured=!!reply.configured;
+   toast(reply.verified===false?'已保存，但这次没能联网校验':'TMDB 密钥已保存');
+   const host=$('#tmdbBox');
+   if(host)renderTmdbSettings(host,layer);
+  });
+ };
+ const clear=$('#tmdbClear');
+ if(clear)clear.onclick=()=>{
+  moduleBridge('tmdbSetKey',{key:''}).then(reply=>{
+   if(layers.at(-1)!==layer)return;
+   if(!reply.ok){toast('清除失败');return}
+   tmdbConfigured=false;
+   toast('已清除 TMDB 密钥');
+   const host=$('#tmdbBox');
+   if(host)renderTmdbSettings(host,layer);
+  });
+ };
+}
+// TMDB 请求同样走带 token 的回复通道，密钥从不下发到网页。
+// 网页预览没有原生代理，用内置示例数据把页面跑起来，方便检查排版。
+const tmdbDemo={
+ 'movie/popular':{results:[
+  {id:603,title:'黑客帝国',poster_path:'media/spring-p.jpg',backdrop_path:'media/spring.jpg',release_date:'1999-03-30',vote_average:8.2},
+  {id:27205,title:'盗梦空间',poster_path:'media/sing-p.jpg',backdrop_path:'media/sing.jpg',release_date:'2010-07-15',vote_average:8.4},
+  {id:155,title:'蝙蝠侠：黑暗骑士',poster_path:'media/wing-p.jpg',backdrop_path:'media/wing.jpg',release_date:'2008-07-16',vote_average:8.5},
+  {id:680,title:'低俗小说',poster_path:'media/charge-p.jpg',backdrop_path:'media/charge.jpg',release_date:'1994-09-10',vote_average:8.5},
+  {id:13,title:'阿甘正传',poster_path:'media/sprite-p.jpg',backdrop_path:'media/sprite.jpg',release_date:'1994-06-23',vote_average:8.5},
+  {id:122,title:'指环王3：王者无敌',poster_path:'media/coffee-p.jpg',backdrop_path:'media/coffee.jpg',release_date:'2003-12-01',vote_average:8.4}
+ ]},
+ 'tv/popular':{results:[
+  {id:1399,name:'权力的游戏',poster_path:'media/hero-p.jpg',backdrop_path:'media/hero.jpg',first_air_date:'2011-04-17',vote_average:8.4},
+  {id:1396,name:'绝命毒师',poster_path:'media/cosmos-p.jpg',backdrop_path:'media/cosmos.jpg',first_air_date:'2008-01-20',vote_average:8.9}
+ ]},
+ 'movie/603':{id:603,title:'黑客帝国',release_date:'1999-03-30',runtime:136,vote_average:8.2,
+  poster_path:'media/spring-p.jpg',backdrop_path:'media/spring.jpg',
+  overview:'一名程序员发现现实世界只是机器制造的虚拟幻境，并加入反抗军对抗系统。这是网页预览用的示例数据，真机上会显示 TMDB 的真实条目。',
+  genres:[{id:28,name:'动作'},{id:878,name:'科幻'}],
+  credits:{cast:[{id:1,name:'演员甲',character:'Neo'},{id:2,name:'演员乙',character:'Morpheus'},{id:3,name:'演员丙',character:'Trinity'}]}},
+ 'tv/1399':{id:1399,name:'权力的游戏',first_air_date:'2011-04-17',vote_average:8.4,
+  poster_path:'media/hero-p.jpg',backdrop_path:'media/hero.jpg',
+  overview:'七个王国争夺铁王座，而真正的威胁来自长城之外。这是网页预览用的示例数据。',
+  genres:[{id:18,name:'剧情'},{id:10765,name:'科幻奇幻'}],
+  credits:{cast:[{id:1,name:'演员甲',character:'Daenerys Targaryen'},{id:2,name:'演员乙',character:'Tyrion Lannister'}]},
+  seasons:[{season_number:1,name:'第 1 季',episode_count:10},{season_number:2,name:'第 2 季',episode_count:10}]},
+ 'tv/1399/season/1':{episodes:[
+  {episode_number:1,name:'凛冬将至',air_date:'2011-04-17'},
+  {episode_number:2,name:'国王大道',air_date:'2011-04-24'},
+  {episode_number:3,name:'雪诺大人',air_date:'2011-05-01'}
+ ]}
+};
+function tmdbDemoReply(path){
+ if(tmdbDemo[path])return {ok:true,body:tmdbDemo[path],demo:true};
+ return {ok:false,error:'网页预览只有示例数据',demo:true};
+}
+function tmdbGet(path,params){
+ const token=++moduleSerial;
+ return new Promise(resolve=>{
+  if(!native){resolve(tmdbDemoReply(String(path||'')));return}
+  modulePending.set(token,resolve);
+  try{native.postMessage({kind:'tmdbGet',path:String(path||''),params:params||{},token})}
+  catch(_){modulePending.delete(token);resolve({ok:false,error:'execution'})}
+ });
+}
+function tmdbText(code){
+ const map={argument:'TMDB 路径无效',execution:'TMDB 请求失败',native:'网页预览不能读取 TMDB',
+  timeout:'TMDB 请求超时'};
+ if(!code)return 'TMDB 请求失败';
+ // 原生已经给了中文说明（如密钥无效、条目不存在）时原样显示。
+ if(/[^\x00-\x7f]/.test(code))return code;
+ return map[code]||'TMDB 请求失败';
 }
 function moduleImport(){
  if(!native){toast('请在 iPhone 应用里导入模块');return}
@@ -153,10 +266,20 @@ function moduleRemove(id){
 }
 
 /* ---------- 外部模块浏览 ---------- */
+// TMDB 图片路径补全。模块给的相对路径一律按 TMDB 处理，绝对地址原样保留。
+function tmdbImage(path,size='w342'){
+ if(typeof path!=='string'||!path)return '';
+ if(/^https?:\/\//i.test(path))return path;
+ if(path.startsWith('//'))return 'https:'+path;
+ // 预览示例数据用包内海报，正式数据只会是 TMDB 的相对路径。
+ if(path.startsWith('media/'))return path;
+ if(path.startsWith('/'))return `https://image.tmdb.org/t/p/${size}${path}`;
+ return '';
+}
 const externalBase=path=>{
  if(typeof path!=='string'||!path)return '';
  if(/^https?:\/\//i.test(path))return path;
- if(path.startsWith('/'))return 'https://image.tmdb.org/t/p/w342'+path;
+ if(path.startsWith('/'))return tmdbImage(path,'w342');
  return '';
 };
 function externalArt(item,wide=false){
@@ -175,12 +298,292 @@ function externalSub(item){
  return escapeText(bits.filter(Boolean).join(' · '));
 }
 function externalDetail(layer,item){
+ // TMDB 条目走内置详情页：海报、简介、演职员、分季分集，再按模块聚合线路。
+ if(item.type==='tmdb'&&Number.isSafeInteger(Number(item.id))&&Number(item.id)>0&&
+  (item.mediaType==='movie'||item.mediaType==='tv')){
+  openTmdb(layer,item);return;
+ }
  const target={kind:'externalDetail',moduleId:layer.moduleId,title:layer.title||'模块',
   hasResource:layer.hasResource,hasSubtitle:layer.hasSubtitle,hasDanmu:layer.hasDanmu,inspect:layer.inspect,
   local:layer.local,shared:layer.shared,original:item,item,selected:-1,error:'',loading:false,scroll:0};
  layer.scroll=popup.scrollTop;layers.push(target);showLayer();
  if(item.link&&layer.inspect?.hasDetail!==false)loadExternalDetail(target);
 }
+
+/* ---------- TMDB 内置浏览与详情 ---------- */
+// 模块能力只探测一次：inspect 会执行模块顶层代码，频繁调用没有意义。
+const moduleCaps=new Map();
+async function ensureModuleCaps(moduleId){
+ if(moduleCaps.has(moduleId))return moduleCaps.get(moduleId);
+ const reply=await runExternal(moduleId,{op:'inspect'},20000);
+ if(!reply.ok||!reply.view){moduleCaps.set(moduleId,{});return {}}
+ const caps={hasResource:!!reply.view.hasResource,hasSubtitle:!!reply.view.hasSubtitle,
+  hasDanmu:!!reply.view.hasDanmu,entries:reply.view.entries||[]};
+ moduleCaps.set(moduleId,caps);
+ return caps;
+}
+function tmdbYear(item){return String(item.release_date||item.first_air_date||'').slice(0,4)}
+function tmdbTitleOf(item){return item.title||item.name||'未命名'}
+function tmdbSubOf(item){
+ const bits=[tmdbYear(item),item.vote_average?('★ '+Number(item.vote_average).toFixed(1)):'',
+  item.media_type==='tv'||item.first_air_date?'剧集':''].filter(Boolean);
+ return escapeText(bits.join(' · '));
+}
+function tmdbCard(item,index){
+ const poster=tmdbImage(item.poster_path,'w342');
+ return act('tmdbItem:'+index,
+  (poster?`<div class="poster"><img src="${escapeText(poster)}" alt="" loading="lazy" referrerpolicy="no-referrer"></div>`:
+   `<div class="poster noArt">${icon('player',22)}</div>`)+
+  `<strong class="clip">${escapeText(tmdbTitleOf(item))}</strong><small>${tmdbSubOf(item)}</small>`,'tile extItem');
+}
+function tmdbHomeLayer(layer){
+ const list=layer.items||[];
+ const cards=list.map(tmdbCard).join('');
+ popup.innerHTML=`<div class="page extLibrary">${header('TMDB 发现')}
+  <div class="journeyTabs tmdbTabs">${[['movie','电影'],['tv','剧集']].map(([k,t])=>
+   act('tmdbType:'+k,t,layer.type===k?'active':'')).join('')}</div>
+  <form id="tmdbSearch" class="search-line"><label class="bar">${icon('search',18)}
+   <input id="tmdbInput" type="search" enterkeyhint="search" autocomplete="off" maxlength="80"
+    placeholder="搜索 TMDB 电影或剧集" aria-label="搜索 TMDB"></label><button class="btn" type="submit">搜索</button></form>
+  <div id="tmdbBody">${layer.loading?'<div class="empty" role="status">正在读取 TMDB…</div>':
+   layer.error?`<div class="empty">${icon('info',30)}${escapeText(layer.error)}${act('tmdbRetry','重试','pill')}</div>`:
+   (cards?`<div class="grid">${cards}</div>`:'<div class="empty">没有找到内容</div>')}</div>
+  <div class="journeyPages">${!layer.keyword&&layer.page>1?act('tmdbPrev',icon('back',16)+'上一页','pill'):''}
+   ${!layer.keyword&&list.length&&!layer.error&&!layer.demo?act('tmdbNext','下一页'+icon('next',16),'pill on'):''}</div>
+  <div class="foot">${layer.demo?'网页预览示例数据 · ':''}海报与简介由 TMDB 提供，密钥仅保存在本机。</div></div>`;
+ const input=$('#tmdbInput');
+ if(input){
+  input.value=layer.keyword||'';
+  $('#tmdbSearch').onsubmit=e=>{
+   e.preventDefault();input.blur();
+   const keyword=input.value.trim();
+   layer.keyword=keyword;layer.page=1;layer.items=[];loadTmdbHome(layer);
+  };
+ }
+}
+function openTmdbHome(){
+ if(layers.length)layers.at(-1).scroll=popup.scrollTop;
+ const layer={kind:'tmdbHome',type:'movie',page:1,keyword:'',items:[],loading:false,error:'',scroll:0};
+ layers.push(layer);showLayer();loadTmdbHome(layer);
+}
+async function loadTmdbHome(layer){
+ if(layer?.kind!=='tmdbHome')return;
+ layer.loading=true;layer.error='';
+ tmdbHomeLayer(layer);
+ const params={page:String(layer.page),language:'zh-CN'};
+ let path;
+ if(layer.keyword){path=`search/${layer.type}`;params.query=layer.keyword;params.include_adult='false'}
+ else path=`${layer.type}/popular`;
+ const reply=await tmdbGet(path,params);
+ if(layers.at(-1)!==layer)return;
+ layer.loading=false;
+ if(!reply.ok||!reply.body){layer.error=tmdbText(reply.error);layer.items=[];tmdbHomeLayer(layer);return}
+ const rows=Array.isArray(reply.body.results)?reply.body.results:[];
+ layer.items=rows.filter(row=>row&&Number.isSafeInteger(row.id)).map(row=>({...row,media_type:layer.type}));
+ layer.hasNext=rows.length>=20;
+ // 网页预览只有一页示例数据，明确标出来，避免误以为 TMDB 只有这几条。
+ layer.demo=!!reply.demo;
+ tmdbHomeLayer(layer);
+ popup.scrollTop=layer.scroll||0;
+}
+function tmdbHomeItem(index){
+ const layer=layers.at(-1);
+ const item=layer?.items?.[Number(index)];
+ if(!item)return;
+ openTmdb(layer,{...item,type:'tmdb',mediaType:item.media_type||layer.type,title:tmdbTitleOf(item)});
+}
+function openTmdb(fromLayer,item){
+ const mediaType=item.mediaType==='tv'?'tv':'movie';
+ const id=Number(item.id);
+ if(!Number.isSafeInteger(id)||id<=0){toast('TMDB 条目无效');return}
+ if(layers.length&&layers.at(-1)===fromLayer)fromLayer.scroll=popup.scrollTop;
+ const layer={kind:'tmdbDetail',moduleId:fromLayer?.moduleId||null,mediaType,id,
+  title:item.title||item.name||'TMDB',base:item,data:null,error:'',loading:false,
+  seasons:null,season:null,episodes:null,seasonError:'',seasonLoading:false,
+  sources:null,scroll:0};
+ layers.push(layer);showLayer();
+ loadTmdb(layer);
+}
+async function loadTmdb(layer){
+ if(layer?.kind!=='tmdbDetail')return;
+ layer.loading=true;layer.error='';renderTmdb(layer);
+ const reply=await tmdbGet(`${layer.mediaType}/${layer.id}`,
+  {append_to_response:'credits,images',language:'zh-CN'});
+ if(layers.at(-1)!==layer)return;
+ layer.loading=false;
+ if(!reply.ok||!reply.body){layer.error=tmdbText(reply.error);renderTmdb(layer);return}
+ layer.data=reply.body;
+ layer.demo=!!reply.demo;
+ if(layer.mediaType==='tv'&&Array.isArray(reply.body.seasons)){
+  layer.seasons=reply.body.seasons.filter(s=>s&&Number.isSafeInteger(s.season_number));
+  // 默认选中第一个正片季并直接拉分集，省掉一次多余点击。
+  if(layer.season==null&&layer.seasons.length){
+   const first=layer.seasons.find(s=>s.season_number>0)||layer.seasons[0];
+   if(first){renderTmdb(layer);tmdbSeason(first.season_number);return}
+  }
+ }
+ renderTmdb(layer);
+}
+function renderTmdb(layer){
+ const data=layer.data||{};
+ const title=data.title||data.name||layer.title;
+ const year=tmdbYear(data)||tmdbYear(layer.base||{});
+ const genres=(data.genres||[]).map(g=>g.name).filter(Boolean).join(' · ');
+ const runtime=data.runtime||(Array.isArray(data.episode_run_time)?data.episode_run_time[0]:0);
+ const rating=data.vote_average?Number(data.vote_average).toFixed(1):'';
+ const backdrop=tmdbImage((data.backdrop_path)||layer.base?.backdropPath,'w780');
+ const poster=tmdbImage(data.poster_path||layer.base?.posterPath,'w342');
+ const seasons=layer.seasons||[];
+ const season=layer.season;
+ const seasonInfo=season!=null?seasons.find(s=>s.season_number===season):null;
+ const episodes=layer.episodes||[];
+ const status=layer.loading?'<p class="hint" role="status">正在读取 TMDB…</p>':
+  layer.error?`<div class="moduleError">${escapeText(layer.error)} ${act('tmdbRetry','重新读取','pill')}</div>`:'';
+ const seasonRows=seasons.length?`<div class="section-title"><h2>季</h2><small>共 ${seasons.length} 季</small></div>
+  <div class="extEpisodes tmdbSeasons">${seasons.map(s=>act('tmdbSeason:'+s.season_number,
+   escapeText(s.name||('第 '+s.season_number+' 季'))+(s.episode_count?`<small>${s.episode_count} 集</small>`:''),
+   'extEpisode'+(season===s.season_number?' current':''))).join('')}</div>`:'';
+ const episodeRows=season!=null?`<div class="section-title"><h2>${escapeText(seasonInfo?.name||('第 '+season+' 季'))}</h2>
+   <small>${layer.seasonLoading?'正在读取分集':episodes.length+' 集'}</small></div>
+  ${layer.seasonError?`<div class="moduleError">${escapeText(layer.seasonError)} ${act('tmdbSeason:'+season,'重试','pill')}</div>`:''}
+  <div class="extEpisodes">${episodes.map((e,i)=>act('tmdbEp:'+i,
+   escapeText(e.name||('第 '+(e.episode_number??i+1)+' 集'))+(e.air_date?`<small>${escapeText(String(e.air_date))}</small>`:''),
+   'extEpisode')).join('')}</div>`:'';
+ const cast=Array.isArray(data.credits?.cast)?data.credits.cast.slice(0,12):[];
+ const castRows=cast.length?`<div class="section-title"><h2>演职员</h2><small>主要演员</small></div>
+  <div class="tmdbCast">${cast.map(person=>`<div class="tmdbPerson">
+   ${person.profile_path?`<img src="${escapeText(tmdbImage(person.profile_path,'w185'))}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'<span class="tmdbFace"></span>'}
+   <strong>${escapeText(person.name||'')}</strong><small>${escapeText(person.character||'')}</small></div>`).join('')}</div>`:'';
+ const playable=!layer.loading&&!layer.error&&(layer.mediaType==='movie'||episodes.length);
+ const playText=layer.mediaType==='movie'?'按 TMDB 匹配线路':episodes.length?'选择集后播放':'选择一集';
+ const playHtml=playable?act('tmdbPlay',icon('play',16)+`<span>${escapeText(playText)}</span>`,'btn gold'):'';
+ const backdropHtml=backdrop?`<div class="tmdbBackdrop"><img src="${escapeText(backdrop)}" alt="" referrerpolicy="no-referrer"></div>`:'';
+ popup.innerHTML=`<article class="page externalPage tmdbPage">${header('TMDB')}
+  ${backdropHtml}
+  <div class="extSummary">${poster?`<div class="poster"><img src="${escapeText(poster)}" alt="" referrerpolicy="no-referrer"></div>`:`<div class="poster noArt">${icon('player',22)}</div>`}
+   <div class="fill"><h1>${escapeText(title)}</h1>
+   <div class="meta">${[year,rating?'★ '+rating:'',runtime?runtime+' 分钟':'',layer.mediaType==='tv'?'剧集':'电影']
+    .filter(Boolean).map(v=>`<span>${escapeText(v)}</span>`).join('')}</div>
+   ${genres?`<div class="extCaps"><span class="extCap">${escapeText(genres)}</span></div>`:''}</div></div>
+  ${status}
+  ${playHtml?`<div class="actions">${playHtml}</div>`:''}
+  ${data.tagline?`<p class="hint">${escapeText(data.tagline)}</p>`:''}
+  ${data.overview?`<h2>简介</h2><p class="copy">${escapeText(data.overview)}</p>`:''}
+  <div id="tmdbProgress" role="status"></div>
+  ${seasonRows}${episodeRows}
+  ${layer.sources?renderTmdbSources(layer):''}
+  ${castRows}
+  <div class="foot">${layer.demo?'网页预览示例数据 · ':''}TMDB 数据由本机代请求 · 条目 ${layer.id}</div></article>`;
+ layer.episodeData=episodes;
+}
+function renderTmdbSources(layer){
+ const rows=(layer.sources||[]).map((module,i)=>act('tmdbSource:'+i,
+  `<span class="fill"><strong>${escapeText(module.title||module.id)}</strong><small>${escapeText(module.note||'尝试按 TMDB 匹配线路')}</small></span>${icon('next',16)}`,
+  'extStreamRow')).join('');
+ return `<div class="section-title"><h2>选择片源模块</h2><small>${(layer.sources||[]).length} 个可用</small></div>
+  <div class="extStreamList">${rows||'<div class="empty">还没有可用的片源模块</div>'}</div>`;
+}
+async function tmdbPickSource(layer){
+ if(layer?.kind!=='tmdbDetail'||layer.picking)return;
+ layer.picking=true;
+ const box=$('#tmdbProgress');if(box)box.textContent='正在读取已启用的模块…';
+ const list=await loadModules(true).catch(()=>[]);
+ layer.picking=false;
+ if(layers.at(-1)!==layer)return;
+ if(box)box.textContent='';
+ const enabled=(list||[]).filter(m=>m&&m.enabled!==false&&m.id!==layer.moduleId);
+ const own=(list||[]).find(m=>m&&m.id===layer.moduleId&&m.enabled!==false);
+ const pool=[];
+ if(own)pool.push(own);
+ for(const module of enabled)if(!pool.some(m=>m.id===module.id))pool.push(module);
+ if(!pool.length){toast('请先在模块中心导入并启用片源模块');return}
+ layer.sources=pool.map(m=>({id:m.id,title:m.title,note:m.description||'按 TMDB 匹配线路'}));
+ renderTmdb(layer);
+}
+async function tmdbChooseSource(index){
+ const layer=layers.at(-1);
+ if(layer?.kind!=='tmdbDetail')return;
+ const source=layer.sources?.[Number(index)];
+ if(!source)return;
+ layer.moduleId=source.id;
+ layer.sources=null;
+ renderTmdb(layer);
+ await playTmdb(layer);
+}
+async function playTmdb(layer){
+ if(layer?.kind!=='tmdbDetail')return;
+ const box=$('#tmdbProgress');
+ const season=layer.season;
+ const episodeRow=layer.mediaType==='tv'&&season!=null?layer.pendingEpisode:null;
+ if(layer.mediaType==='tv'&&!episodeRow){if(box)box.textContent='请先选择一集';return}
+ if(!layer.moduleId){
+  if(box)box.textContent='';
+  await tmdbPickSource(layer);
+  return;
+ }
+ const caps=await ensureModuleCaps(layer.moduleId);
+ if(layers.at(-1)!==layer)return;
+ if(!caps.hasResource){toast('这个模块没有播放线路入口');return}
+ const title=layer.data?.title||layer.data?.name||layer.title;
+ const episodeNumber=episodeRow?.episode_number??layer.pendingEpisode?.episode_number;
+ const item={id:layer.id,type:'tmdb',mediaType:layer.mediaType,title,tmdbId:String(layer.id),
+  season:layer.mediaType==='tv'?String(season??1):undefined,
+  episode:episodeNumber!=null?String(episodeNumber):undefined};
+ const episode=episodeRow?{id:String(episodeNumber),title:episodeRow.name,episode:episodeNumber,
+  season:season??1,externalSubtitles:[]}:null;
+ if(box)box.textContent='正在按 TMDB 匹配线路…';
+ cancelExternal();
+ // 与 Rex 一致：TMDB 条目的 id 就是 TMDB 编号，season/episode 单独传，
+ // 模块据此反向匹配站内条目。不要把剧集编号塞进 id。
+ const context={id:String(layer.id),type:layer.mediaType,tmdbId:String(layer.id),seriesName:title};
+ if(layer.mediaType==='tv'){
+  context.season=String(season??1);
+  if(episodeNumber!=null)context.episode=String(episodeNumber);
+ }
+ if(episodeRow?.name)context.episodeName=String(episodeRow.name).slice(0,1024);
+ if(episodeRow?.air_date)context.airDate=String(episodeRow.air_date);
+ const reply=await runExternal(layer.moduleId,{op:'resource',page:1,context,params:{}},45000);
+ if(layers.at(-1)!==layer||reply.error==='cancelled')return;
+ if(box)box.textContent='';
+ if(!reply.ok||!reply.items?.length){
+  if(box)box.textContent=moduleErrors[reply.error]||'没有匹配到可播放线路';
+  return;
+ }
+ const fake={moduleId:layer.moduleId,hasSubtitle:!!caps.hasSubtitle,hasDanmu:!!caps.hasDanmu};
+ if(reply.items.length===1){startExternalStream(reply.items[0],fake,item,episode);return}
+ layer.scroll=popup.scrollTop;
+ layers.push({kind:'extStreams',item,episode,streams:reply.items,selected:-1,scroll:0,
+  moduleId:layer.moduleId,hasSubtitle:!!caps.hasSubtitle,hasDanmu:!!caps.hasDanmu});showLayer();
+}
+async function tmdbSeason(index){
+ const layer=layers.at(-1);
+ if(layer?.kind!=='tmdbDetail')return;
+ const number=Number(index);
+ if(!Number.isSafeInteger(number)||number<0)return;
+ layer.season=number;layer.episodes=[];layer.pendingEpisode=null;layer.seasonError='';
+ layer.seasonLoading=true;renderTmdb(layer);
+ const reply=await tmdbGet(`tv/${layer.id}/season/${number}`,{language:'zh-CN'});
+ if(layers.at(-1)!==layer||layer.season!==number)return;
+ layer.seasonLoading=false;
+ if(!reply.ok||!reply.body){layer.seasonError=tmdbText(reply.error);renderTmdb(layer);return}
+ layer.episodes=Array.isArray(reply.body.episodes)?reply.body.episodes.filter(e=>e&&Number.isSafeInteger(e.episode_number)):[];
+ renderTmdb(layer);
+ popup.scrollTop=layer.scroll||0;
+}
+function tmdbEpisode(index){
+ const layer=layers.at(-1);
+ if(layer?.kind!=='tmdbDetail')return;
+ const row=layer.episodes?.[Number(index)];
+ if(!row)return;
+ layer.pendingEpisode=row;
+ playTmdb(layer);
+}
+function tmdbRetry(){
+ const layer=layers.at(-1);
+ if(layer?.kind==='tmdbHome'){loadTmdbHome(layer);return}
+ if(layer?.kind==='tmdbDetail'){if(!layer.data)loadTmdb(layer);else if(layer.season!=null)tmdbSeason(layer.season);}
+}
+
 async function loadExternalDetail(layer){
  if(layer?.kind!=='externalDetail')return;
  layer.loading=true;layer.error='';renderExternalDetail(layer,layer.item);
@@ -391,7 +794,7 @@ async function externalPlay(layer){
  if(!layer.hasResource){toast('这个模块没有资源入口');return}
  const box=$('#extProgress');if(box)box.textContent='正在获取播放线路…';
  const context=externalContext(item,episode);
- const reply=await runExternal(layer.moduleId,{op:'resource',page:1,context,params:{...layer.shared}});
+ const reply=await runExternal(layer.moduleId,{op:'resource',page:1,context,params:{...layer.shared}},45000);
  if(layers.at(-1)!==layer||reply.error==='cancelled')return;
  if(!reply.ok||!reply.items?.length){
   if(box)box.textContent=moduleErrors[reply.error]||'没有可用的播放线路';return;
