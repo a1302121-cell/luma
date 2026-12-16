@@ -91,7 +91,7 @@ function page(native = true) {
     function escapeText(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])}
     function icon(){return '<svg></svg>'}
     function header(t){return '<h1>'+escapeText(t)+'</h1>'}
-    function act(a,body,cls){return '<button data-act="'+a+'" class="'+(cls||'')+'">'+body+'</button>'}
+    function act(a,body,cls,label,extra){return '<button data-act="'+a+'" class="'+(cls||'')+'"'+(label?' aria-label="'+label+'"':'')+' '+(extra||'')+'>'+body+'</button>'}
     function toast(m){toasts.push(m)}
     function paint(){}
     function showLayer(){}
@@ -228,4 +228,133 @@ test('按 TMDB 匹配线路：上下文带 tmdbId/season/episode，单一线路�
   assert.equal(stream.kind, 'stream');
   assert.equal(stream.url, 'https://cdn.example.com/v.m3u8');
   assert.match(stream.session, /^p\d+$/);
+});
+
+test('点一次只选中并高亮，再点同一集才播放；选中态进入 aria-pressed 与 current 类', async () => {
+  const { context, messages, el } = page();
+  const episodes = Array.from({ length: 3 }, (_, i) => ({ episode_number: i + 1, name: '第 ' + (i + 1) + ' 集' }));
+  const layer = { kind: 'tmdbDetail', moduleId: 'a.b', mediaType: 'tv', id: 1399, title: '示例剧',
+    data: { name: '示例剧' }, loading: false, error: '', season: 1, seasons: [{ season_number: 1, name: '第 1 季', episode_count: 3 }],
+    episodes, pendingEpisode: null, sources: null, scroll: 0 };
+  context.layers.push(layer);
+  context.renderTmdb(layer);
+  assert.match(el('#overlay').innerHTML, /请先选择一集/);
+
+  // 第一次点击：只选中，不发起任何请求。
+  context.tmdbEpisode(1);
+  await flush();
+  assert.equal(messages.filter(m => m.kind === 'module').length, 0, '第一次点击不应请求线路');
+  assert.equal(layer.pendingEpisode.episode_number, 2);
+  let html = el('#overlay').innerHTML;
+  assert.match(html, /data-act="tmdbEp:1"[^>]*class="tmdbEp current"[^>]*aria-pressed="true"/);
+  assert.match(html, /第 2 集/);
+  assert.match(html, /播放 第 2 集/);
+  assert.equal((html.match(/tmdbEp current/g) || []).length, 1, '只应有一集高亮');
+
+  // 再点同一集：开始匹配线路。
+  context.tmdbEpisode(1);
+  await flush();
+  assert.equal(messages.filter(m => m.kind === 'module').length, 1, '第二次点击应请求线路');
+});
+
+test('集数超过 60 集按组显示，切换分组不发请求且保留选中集', async () => {
+  const { context, el } = page();
+  const episodes = Array.from({ length: 130 }, (_, i) => ({ episode_number: i + 1, name: '第 ' + (i + 1) + ' 集' }));
+  const layer = { kind: 'tmdbDetail', moduleId: null, mediaType: 'tv', id: 1399, title: '长剧',
+    data: { name: '长剧' }, loading: false, error: '', season: 1, seasons: [{ season_number: 1, name: '第 1 季', episode_count: 130 }],
+    episodes, pendingEpisode: episodes[64], sources: null, scroll: 0 };
+  context.layers.push(layer);
+  context.renderTmdb(layer);
+  let html = el('#overlay').innerHTML;
+  // 默认第一组：1–60，且第 65 集不在这一组里。
+  assert.match(html, /<option value="0" selected>1 – 60<\/option>/);
+  assert.match(html, /<option value="2">121 – 130<\/option>/);
+  assert.equal((html.match(/data-act="tmdbEp:/g) || []).length, 60);
+
+  layer.epGroup = 1;
+  context.renderTmdb(layer);
+  html = el('#overlay').innerHTML;
+  assert.match(html, /<option value="1" selected>61 – 120<\/option>/);
+  // 第 65 集在第二组，并保持选中。
+  assert.match(html, /data-act="tmdbEp:64"[^>]*class="tmdbEp current"[^>]*aria-pressed="true"/);
+  assert.match(html, /播放 第 65 集/);
+});
+
+test('只有一个片源模块时直接匹配起播，不再让用户选择', async () => {
+  const { context, messages } = page();
+  vm.runInContext(`
+    moduleCaps.set('only.one',{hasResource:true,hasSubtitle:false,hasDanmu:false});
+    moduleCache=[{id:'only.one',title:'唯一模块',enabled:true}];
+    // 测试环境没有原生桥，直接给出模块列表。
+    loadModules=function(){return Promise.resolve(moduleCache)};
+  `, context);
+  const layer = { kind: 'tmdbDetail', moduleId: null, mediaType: 'movie', id: 603, title: '黑客帝国',
+    data: { title: '黑客帝国' }, loading: false, error: '', episodes: null, sources: null, scroll: 0 };
+  context.layers.push(layer);
+  const job = context.playTmdb(layer);
+  await flush(); await flush();
+  assert.equal(layer.moduleId, 'only.one', '应自动选中唯一模块');
+  assert.equal(layer.sources, null, '不应显示模块选择列表');
+  const request = messages.find(m => m.kind === 'module');
+  assert.ok(request, '应直接请求线路');
+  assert.equal(request.request.context.tmdbId, '603');
+});
+
+// 真实 TMDB 响应回放：用 2026-12-16 抓下来的《权力的游戏》数据验证字段假设。
+const fixture = name => JSON.parse(readFileSync(join(__dirname, 'fixtures', name), 'utf8'));
+
+test('真实剧集详情：特别篇排到最后，默认选第 1 季，分集带名称与时长', async () => {
+  const detail = fixture('tv-detail.json');
+  const season1 = fixture('tv-season1.json');
+  const { context } = page();
+  const requests = [];
+  vm.runInContext(`
+    loadModules=function(){return Promise.resolve([])};
+  `, context);
+  // 用真实响应替换原生通道。
+  context.tmdbGet = (path, params) => {
+    requests.push(path);
+    if (path === 'tv/1399') return Promise.resolve({ ok: true, body: detail });
+    if (path === 'tv/1399/season/1') return Promise.resolve({ ok: true, body: season1 });
+    return Promise.resolve({ ok: false, error: 'TMDB 条目不存在' });
+  };
+  const layer = { kind: 'tmdbDetail', moduleId: null, mediaType: 'tv', id: 1399, title: '权力的游戏',
+    data: null, loading: true, error: '', season: null, seasons: null, episodes: null, pendingEpisode: null,
+    sources: null, scroll: 0 };
+  context.layers.push(layer);
+  await context.loadTmdb(layer);
+  await flush(); await flush();
+
+  const numbers = layer.seasons.map(s => s.season_number);
+  assert.equal(numbers.at(-1), 0, '特别篇应排在最后');
+  assert.deepEqual(numbers.slice(0, 3), [1, 2, 3]);
+  assert.equal(layer.season, 1, '默认选第 1 季而不是特别篇');
+  assert.equal(layer.episodes.length, 10);
+  assert.equal(layer.episodes[0].name, '凛冬将至');
+  assert.equal(layer.episodes[0].runtime, 62);
+  assert.deepEqual(requests, ['tv/1399', 'tv/1399/season/1']);
+
+  // 选中第 3 集后应带出名称、时长、播出日期。
+  context.tmdbEpisode(2);
+  const html = context.popup.innerHTML;
+  assert.match(html, /已选/);
+  assert.match(html, /第 3 集/);
+  assert.match(html, /62 分钟|59 分钟|60 分钟/);
+  assert.match(html, /data-act="tmdbEp:2"[^>]*class="tmdbEp current"/);
+});
+
+test('真实热门列表：20 条都能渲染，海报走 TMDB 图片域名', async () => {
+  const popular = fixture('movie-popular.json');
+  const { context, el } = page(false);
+  context.tmdbDemoReply = () => ({ ok: true, body: popular });
+  const layer = { kind: 'tmdbHome', type: 'movie', page: 1, keyword: '', items: [], loading: true, error: '', scroll: 0 };
+  context.layers.push(layer);
+  await context.loadTmdbHome(layer);
+  await flush();
+  assert.equal(layer.items.length, 20);
+  assert.equal(layer.hasNext, true);
+  const html = el('#overlay').innerHTML;
+  assert.match(html, /https:\/\/image\.tmdb\.org\/t\/p\/w342\//);
+  // 热门榜随时会变，这里只断言结构与首条真实片名都存在。
+  assert.match(html, new RegExp(popular.results[0].title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });

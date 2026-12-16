@@ -206,10 +206,30 @@ function tmdbDemoReply(path){
  if(tmdbDemo[path])return {ok:true,body:tmdbDemo[path],demo:true};
  return {ok:false,error:'网页预览只有示例数据',demo:true};
 }
+// 预览里可以用真实抓取的响应（real/tmdb.json）检查排版，不联网、不带密钥。
+let tmdbReal=null,tmdbRealFlight=null;
+function tmdbRealLoad(){
+ if(tmdbReal)return Promise.resolve(tmdbReal);
+ if(tmdbRealFlight)return tmdbRealFlight;
+ if(typeof fetch!=='function')return Promise.resolve({});
+ tmdbRealFlight=fetch('real/tmdb.json').then(r=>r.ok?r.json():{}).then(data=>{
+  tmdbReal=data||{};
+  return tmdbReal;
+ }).catch(()=>({})).finally(()=>{tmdbRealFlight=null});
+ return tmdbRealFlight;
+}
 function tmdbGet(path,params){
  const token=++moduleSerial;
  return new Promise(resolve=>{
-  if(!native){resolve(tmdbDemoReply(String(path||'')));return}
+  if(!native){
+   // 预览优先用真实抓取的响应，没有就退回内置示例。
+   tmdbRealLoad().then(real=>{
+    const key=String(path||'');
+    if(real&&real[key]){resolve({ok:true,body:real[key],demo:false,real:true});return}
+    resolve(tmdbDemoReply(key));
+   });
+   return;
+  }
   modulePending.set(token,resolve);
   try{native.postMessage({kind:'tmdbGet',path:String(path||''),params:params||{},token})}
   catch(_){modulePending.delete(token);resolve({ok:false,error:'execution'})}
@@ -349,8 +369,8 @@ function tmdbHomeLayer(layer){
    layer.error?`<div class="empty">${icon('info',30)}${escapeText(layer.error)}${act('tmdbRetry','重试','pill')}</div>`:
    (cards?`<div class="grid">${cards}</div>`:'<div class="empty">没有找到内容</div>')}</div>
   <div class="journeyPages">${!layer.keyword&&layer.page>1?act('tmdbPrev',icon('back',16)+'上一页','pill'):''}
-   ${!layer.keyword&&list.length&&!layer.error&&!layer.demo?act('tmdbNext','下一页'+icon('next',16),'pill on'):''}</div>
-  <div class="foot">${layer.demo?'网页预览示例数据 · ':''}海报与简介由 TMDB 提供，密钥仅保存在本机。</div></div>`;
+   ${!layer.keyword&&list.length&&!layer.error&&!layer.demo&&!layer.real?act('tmdbNext','下一页'+icon('next',16),'pill on'):''}</div>
+  <div class="foot">${layer.demo?'网页预览示例数据 · ':layer.real?'网页预览 · 真实 TMDB 响应快照 · ':''}海报与简介由 TMDB 提供，密钥仅保存在本机。</div></div>`;
  const input=$('#tmdbInput');
  if(input){
   input.value=layer.keyword||'';
@@ -381,8 +401,8 @@ async function loadTmdbHome(layer){
  const rows=Array.isArray(reply.body.results)?reply.body.results:[];
  layer.items=rows.filter(row=>row&&Number.isSafeInteger(row.id)).map(row=>({...row,media_type:layer.type}));
  layer.hasNext=rows.length>=20;
- // 网页预览只有一页示例数据，明确标出来，避免误以为 TMDB 只有这几条。
- layer.demo=!!reply.demo;
+ // 网页预览只有一页数据，明确标出来，避免误以为 TMDB 只有这几条。
+ layer.demo=!!reply.demo;layer.real=!!reply.real;
  tmdbHomeLayer(layer);
  popup.scrollTop=layer.scroll||0;
 }
@@ -414,8 +434,11 @@ async function loadTmdb(layer){
  if(!reply.ok||!reply.body){layer.error=tmdbText(reply.error);renderTmdb(layer);return}
  layer.data=reply.body;
  layer.demo=!!reply.demo;
+ layer.real=!!reply.real;
  if(layer.mediaType==='tv'&&Array.isArray(reply.body.seasons)){
-  layer.seasons=reply.body.seasons.filter(s=>s&&Number.isSafeInteger(s.season_number));
+  // TMDB 会把「特别篇」放在第 0 季，排在最后更符合阅读顺序。
+  layer.seasons=reply.body.seasons.filter(s=>s&&Number.isSafeInteger(s.season_number))
+   .sort((a,b)=>(a.season_number===0?1:0)-(b.season_number===0?1:0)||a.season_number-b.season_number);
   // 默认选中第一个正片季并直接拉分集，省掉一次多余点击。
   if(layer.season==null&&layer.seasons.length){
    const first=layer.seasons.find(s=>s.season_number>0)||layer.seasons[0];
@@ -429,7 +452,8 @@ function renderTmdb(layer){
  const title=data.title||data.name||layer.title;
  const year=tmdbYear(data)||tmdbYear(layer.base||{});
  const genres=(data.genres||[]).map(g=>g.name).filter(Boolean).join(' · ');
- const runtime=data.runtime||(Array.isArray(data.episode_run_time)?data.episode_run_time[0]:0);
+ const runtime=data.runtime||(Array.isArray(data.episode_run_time)?data.episode_run_time[0]:0)||
+  layer.pendingEpisode?.runtime||data.last_episode_to_air?.runtime||0;
  const rating=data.vote_average?Number(data.vote_average).toFixed(1):'';
  const backdrop=tmdbImage((data.backdrop_path)||layer.base?.backdropPath,'w780');
  const poster=tmdbImage(data.poster_path||layer.base?.posterPath,'w342');
@@ -437,26 +461,51 @@ function renderTmdb(layer){
  const season=layer.season;
  const seasonInfo=season!=null?seasons.find(s=>s.season_number===season):null;
  const episodes=layer.episodes||[];
+ const pending=layer.pendingEpisode;
+ // 分集超过 60 集就分页，避免一长条难以定位。
+ const TMDB_PER_PAGE=60;
+ const total=episodes.length;
+ const pageCount=Math.max(1,Math.ceil(total/TMDB_PER_PAGE));
+ const page=Math.min(Math.max(0,Math.floor(layer.epGroup||0)),pageCount-1);
+ const start=page*TMDB_PER_PAGE;
+ const shown=episodes.slice(start,start+TMDB_PER_PAGE);
+ const pager=total>TMDB_PER_PAGE?`<div class="extRanges"><span>分集范围</span>
+   <select id="tmdbRange" aria-label="选择分集范围">${Array.from({length:pageCount},(_,g)=>
+    `<option value="${g}"${page===g?' selected':''}>${g*TMDB_PER_PAGE+1} – ${Math.min((g+1)*TMDB_PER_PAGE,total)}</option>`).join('')}</select></div>`:'';
  const status=layer.loading?'<p class="hint" role="status">正在读取 TMDB…</p>':
   layer.error?`<div class="moduleError">${escapeText(layer.error)} ${act('tmdbRetry','重新读取','pill')}</div>`:'';
  const seasonRows=seasons.length?`<div class="section-title"><h2>季</h2><small>共 ${seasons.length} 季</small></div>
   <div class="extEpisodes tmdbSeasons">${seasons.map(s=>act('tmdbSeason:'+s.season_number,
    escapeText(s.name||('第 '+s.season_number+' 季'))+(s.episode_count?`<small>${s.episode_count} 集</small>`:''),
    'extEpisode'+(season===s.season_number?' current':''))).join('')}</div>`:'';
+ const selectedIndex=pending?episodes.findIndex(e=>e.episode_number===pending.episode_number):-1;
+ const picked=pending?`<div class="tmdbPicked"><span class="epTag">已选</span>
+   <strong>第 ${escapeText(String(pending.episode_number??''))} 集</strong>
+   <span class="fill clip">${escapeText(pending.name||'')}</span>
+   ${pending.runtime?`<small>${pending.runtime} 分钟</small>`:''}
+   ${pending.air_date?`<small>${escapeText(String(pending.air_date))}</small>`:''}</div>`:'';
  const episodeRows=season!=null?`<div class="section-title"><h2>${escapeText(seasonInfo?.name||('第 '+season+' 季'))}</h2>
-   <small>${layer.seasonLoading?'正在读取分集':episodes.length+' 集'}</small></div>
+   <small>${layer.seasonLoading?'正在读取分集':total+' 集'}</small></div>
   ${layer.seasonError?`<div class="moduleError">${escapeText(layer.seasonError)} ${act('tmdbSeason:'+season,'重试','pill')}</div>`:''}
-  <div class="extEpisodes">${episodes.map((e,i)=>act('tmdbEp:'+i,
-   escapeText(e.name||('第 '+(e.episode_number??i+1)+' 集'))+(e.air_date?`<small>${escapeText(String(e.air_date))}</small>`:''),
-   'extEpisode')).join('')}</div>`:'';
+  ${picked}${pager}
+  <div class="tmdbEpGrid">${shown.map((e,j)=>{
+   const i=j+start;
+   const number=e.episode_number??(i+1);
+   const on=selectedIndex===i;
+   const title=e.name||('第 '+number+' 集');
+   const runtime=e.runtime?` · ${e.runtime} 分钟`:'';
+   return act('tmdbEp:'+i,escapeText(String(number)),
+    'tmdbEp'+(on?' current':''),`第 ${number} 集 ${title}${runtime}`,`aria-pressed="${on}" title="${escapeText(title)}"`);
+  }).join('')}</div>`:'';
  const cast=Array.isArray(data.credits?.cast)?data.credits.cast.slice(0,12):[];
  const castRows=cast.length?`<div class="section-title"><h2>演职员</h2><small>主要演员</small></div>
   <div class="tmdbCast">${cast.map(person=>`<div class="tmdbPerson">
    ${person.profile_path?`<img src="${escapeText(tmdbImage(person.profile_path,'w185'))}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'<span class="tmdbFace"></span>'}
    <strong>${escapeText(person.name||'')}</strong><small>${escapeText(person.character||'')}</small></div>`).join('')}</div>`:'';
  const playable=!layer.loading&&!layer.error&&(layer.mediaType==='movie'||episodes.length);
- const playText=layer.mediaType==='movie'?'按 TMDB 匹配线路':episodes.length?'选择集后播放':'选择一集';
- const playHtml=playable?act('tmdbPlay',icon('play',16)+`<span>${escapeText(playText)}</span>`,'btn gold'):'';
+ const playText=layer.mediaType==='movie'?'按 TMDB 匹配线路':
+  pending?('播放 '+(pending.name||('第 '+(pending.episode_number??'')+' 集'))):'请先选择一集';
+ const playHtml=playable?act('tmdbPlay',icon('play',16)+`<span>${escapeText(playText)}</span>`,'btn gold','播放'):'';
  const backdropHtml=backdrop?`<div class="tmdbBackdrop"><img src="${escapeText(backdrop)}" alt="" referrerpolicy="no-referrer"></div>`:'';
  popup.innerHTML=`<article class="page externalPage tmdbPage">${header('TMDB')}
   ${backdropHtml}
@@ -473,8 +522,18 @@ function renderTmdb(layer){
   ${seasonRows}${episodeRows}
   ${layer.sources?renderTmdbSources(layer):''}
   ${castRows}
-  <div class="foot">${layer.demo?'网页预览示例数据 · ':''}TMDB 数据由本机代请求 · 条目 ${layer.id}</div></article>`;
+  <div class="foot">${layer.demo?'网页预览示例数据 · ':layer.real?'网页预览 · 真实 TMDB 响应快照 · ':''}TMDB 数据由本机代请求 · 条目 ${layer.id}</div></article>`;
  layer.episodeData=episodes;
+ const range=$('#tmdbRange');
+ if(pager&&range)range.onchange=()=>{
+  const index=Number(range.value);
+  if(!Number.isSafeInteger(index)||index<0||index>=pageCount)return;
+  // 只切换分组，保留已选中的集，不重新请求数据。
+  const y=popup.scrollTop;
+  layer.epGroup=index;
+  renderTmdb(layer);
+  popup.scrollTop=y;
+ };
 }
 function renderTmdbSources(layer){
  const rows=(layer.sources||[]).map((module,i)=>act('tmdbSource:'+i,
@@ -497,7 +556,13 @@ async function tmdbPickSource(layer){
  if(own)pool.push(own);
  for(const module of enabled)if(!pool.some(m=>m.id===module.id))pool.push(module);
  if(!pool.length){toast('请先在模块中心导入并启用片源模块');return}
- layer.sources=pool.map(m=>({id:m.id,title:m.title,note:m.description||'按 TMDB 匹配线路'}));
+ // 记住上次用过的片源模块，下次直接按它匹配，少点一步。
+ const remembered=localStorage.getItem('luma.tmdb.source');
+ layer.sources=pool.map(m=>({id:m.id,title:m.title,note:m.description||'按 TMDB 匹配线路',
+  last:m.id===remembered}));
+ // 只有一个可用模块就直接用它，不再让用户选。
+ if(pool.length===1){layer.moduleId=pool[0].id;layer.sources=null;renderTmdb(layer);await playTmdb(layer);return}
+ layer.sources.sort((a,b)=>(b.last?1:0)-(a.last?1:0));
  renderTmdb(layer);
 }
 async function tmdbChooseSource(index){
@@ -506,6 +571,8 @@ async function tmdbChooseSource(index){
  const source=layer.sources?.[Number(index)];
  if(!source)return;
  layer.moduleId=source.id;
+ // 记住选择，下次同类条目直接用它匹配。
+ try{localStorage.setItem('luma.tmdb.source',source.id)}catch(_){}
  layer.sources=null;
  renderTmdb(layer);
  await playTmdb(layer);
@@ -560,7 +627,7 @@ async function tmdbSeason(index){
  if(layer?.kind!=='tmdbDetail')return;
  const number=Number(index);
  if(!Number.isSafeInteger(number)||number<0)return;
- layer.season=number;layer.episodes=[];layer.pendingEpisode=null;layer.seasonError='';
+ layer.season=number;layer.episodes=[];layer.pendingEpisode=null;layer.seasonError='';layer.epGroup=0;
  layer.seasonLoading=true;renderTmdb(layer);
  const reply=await tmdbGet(`tv/${layer.id}/season/${number}`,{language:'zh-CN'});
  if(layers.at(-1)!==layer||layer.season!==number)return;
@@ -575,8 +642,13 @@ function tmdbEpisode(index){
  if(layer?.kind!=='tmdbDetail')return;
  const row=layer.episodes?.[Number(index)];
  if(!row)return;
+ const same=layer.pendingEpisode?.episode_number===row.episode_number;
  layer.pendingEpisode=row;
- playTmdb(layer);
+ // 第一次点只选中并高亮，再点同一集才播放；避免误触直接跳走看不到选中状态。
+ if(same){playTmdb(layer);return}
+ const y=popup.scrollTop;
+ renderTmdb(layer);
+ popup.scrollTop=y;
 }
 function tmdbRetry(){
  const layer=layers.at(-1);

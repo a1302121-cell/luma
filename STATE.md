@@ -19,10 +19,19 @@
 - 前端：`Luma/Web/` 的 index.html、app.js、catalog.js、playback.js、discovery.js（内置片单）、modules.js（模块中心 + 外部浏览）。`Luma/Web/engine/` 的 shim.js（Widget 实现）、runtime.js（入口与解码调度）、items.js（外部条目解码）、parameters.js（参数适配）、cheerio.bundle.js。
 - 图标/plist：`Luma/Icon.png`、`Luma/AppIcon*.png`、`Luma/Info.plist`（由 `icons.py` 生成）
 - **手机预览版**：`/var/minis/workspace/Luma/`（同步自 Luma/Web，用户可直接点开体验）
-- 本轮产物 `/root/Luma_build/Luma-0.7.0-unsigned.ipa`，24.8MB，ARM64，最低 iOS 16.0，SHA-256 `5cd0e73b…7db2f`（构建 8，含密钥校验）。共享副本：`/var/minis/shared/Luma/releases/Luma-0.7.0-build8-unsigned.ipa`（同名的 `Luma-0.7.0-final-unsigned.ipa` 是稍早一版，SHA `3202c83f…`，功能相同但缺少保存后校验）。
+- 本轮产物 `/root/Luma_build/Luma-0.7.1-unsigned.ipa`，24.8MB，ARM64，最低 iOS 16.0，SHA-256 `26871b32…d73b9b`（构建 9）。共享副本：`/var/minis/shared/Luma/releases/Luma-0.7.1-unsigned.ipa`。
 
 ## 当前版本
-- **v0.7.0**（构建号 8，未签名 IPA 已产出并校验）
+- **v0.7.1**（构建号 9，未签名 IPA 已产出并校验）
+- 2026-12-16 修正（用户真机反馈「选择单集不好用、没有选中效果、集数多了不规整」）：
+  - 选集改成**数字方格网格**（`minmax(52px,1fr)`，每格 46pt 高），集数单独一个大号数字，视觉整齐；选中的格子用琥珀渐变填充 + 深色数字，一眼可辨。
+  - 交互改成**先选中、再播放**：第一次点某集只高亮并显示「已选 第 N 集 · 剧名 · 时长 · 播出日期」的确认条，播放按钮同步变成「播放 <剧集名>」；再点同一集才真正匹配线路，避免误触直接跳走。`aria-pressed` 同步，VoiceOver 能读出选中态。
+  - 分集超过 **60 集自动分页**，用「分集范围」下拉切换 1–60 / 61–120 …；切页只重渲染，不重新请求，已选中的集保持不变。
+  - 季列表把 TMDB 的「特别篇」（第 0 季）排到最后，默认仍选第一个正片季。
+  - 集数按钮带 `title` 与 `aria-label`（第 N 集 + 剧集名 + 时长），长按/朗读都能看到完整信息；已选条显示该集时长。
+  - 片源模块选择记住上次选择（`luma.tmdb.source`），并排在列表最前；只有一个可用模块时直接匹配起播，不再多一次点击。
+  - 剧集时长回退顺序：`runtime` → `episode_run_time[0]` → 当前集 `runtime` → `last_episode_to_air.runtime`。
+  - 网页预览新增真实响应快照：`real/tmdb.json`（用真实密钥抓的《权力的游戏》详情 + 第 1 季 10 集 + 20 条热门电影，已裁掉无关字段，23KB），预览优先用它、失败才退回内置示例，页脚标注「真实 TMDB 响应快照」。
 - 2026-12-16 本轮（TASK-09 TMDB）：新增原生 `Luma/TMDB.{h,m}` 代理。密钥支持 v3 API Key 与 v4 Read Access Token（按 `eyJ` 前缀自动识别），只允许字母数字与 `._-`，存 `Application Support/TMDB/key.json`（文件保护），模块与网页都拿不到密钥；保存后立刻用 `configuration` 校验，401 直接清除并报「密钥无效」，网络失败只标记未校验。路径只放行 `movie/popular`、`tv/1399/season/1` 这类相对路径，禁协议、主机、`..`、首尾斜杠。`Widget.tmdb.get` 按 Rex 语义直接返回响应体（沙箱内用 `{value:...}` 外层包裹），失败抛异常。
   - 前端：模块中心加「TMDB 元数据」折叠设置（保存/清除、状态角标）；首页加「TMDB 发现」入口；`tmdbHome` 支持电影/剧集热门、关键词搜索、翻页；`tmdbDetail` 内置详情页含背景图、海报、年份/评分/时长、类型、简介、演职员横滑、分季分集（自动加载首个正片季）；剧集点集数或电影点「按 TMDB 匹配线路」后，从已启用模块里选片源，按 `{id,tmdbId,type,seriesName,season,episode,episodeName,airDate}` 调用 `loadResource`，单线路直接起播，多线路进线路选择页，起播后照常补字幕与弹幕。
   - 沙箱：资源入口执行时限 8→30 秒、硬超时 15→40 秒、单次请求上限 12→24，适配 TMDB 反查的多次串行请求。
@@ -47,7 +56,17 @@
   - UI：首页与「我的」进入模块中心，支持导入（系统文件选择）、启用/停用、删除、调试日志、入口列表与搜索、详情页、线路选择与起播。原生播放器支持自定义请求头。
   - 内置片单与外部模块使用**独立回复通道**（`lumaModuleReply` / `lumaExternalReply`），互不拦截。
 
-## 2026-12-16 本轮验证（v0.7.0）
+## 2026-12-16 本轮验证（v0.7.1）
+- 用用户提供的真实 TMDB 密钥（v3 API Key）实测接口：`movie/popular` 20 条、`tv/1399` 9 季（第 0 季「特别篇」300 集、正片 73 集）、`tv/1399/season/1` 10 集（含 name/air_date/runtime）、`search/movie` 与 `search/tv` 有结果、不存在条目返回 404。密钥有效，未写入仓库或备忘。
+- 抓了 4 份真实响应到 `tests/fixtures/`（movie-popular、tv-detail、tv-season1、search-movie）做回放测试，新增 2 项：
+  - 真实剧集详情：特别篇排最后、默认第 1 季、回放后集名/时长/播出日期齐全、选中第 3 集高亮。
+  - 真实热门列表：20 条全渲染、海报走 `image.tmdb.org`。
+- 新增 3 项交互测试：单击只选中不请求、再点才起播；130 集分页 + 切换分组保留选中；单模块自动起播。
+- 全量 79 项 JS 测试通过（tmdb 12、center 5、modules 7、bridge 5、danmu 3、demo 4、external 7、extras 4、items 10、journey 1、protocol 9、storage 2、wushunyun 10），C 测试 2 项通过。
+- WebKit 预览实测（真实响应快照）：热门 20 张卡；剧集 9 季、特别篇在最后；自动加载第 1 季 10 集；点第 1/3/5 集高亮跟随、确认条显示「已选 第 N 集 剧名 时长 日期」；73 集时出现「1–60 / 61–73」分页且切换后保持选中。
+- IPA 校验：24.8MB、Info.plist 0.7.1 / 构建 9。
+
+## 2026-12-16 上一轮验证（v0.7.0）
 - 脚本测试 74 项全过（逐个文件运行，避免执行器中断）：bridge 5、center 5、danmu 3、demo 4、external 7、extras 4、items 10、journey 1、modules 7、protocol 9、storage 2、tmdb 7、wushunyun 10。
 - 新增 `tests/tmdb.test.cjs` 7 项：`Widget.tmdb.get` 直接返回响应体/错误转异常/回包缺 value 报错；模块在 `loadResource` 里按 `tmdbId` 反查；TMDB 图片路径补全（相对、绝对、协议相对、非法）；发现页请求热门与搜索路径、非法 id 丢弃、空结果提示；未配置密钥的可读错误；剧集详情→分季→分集三段；按 TMDB 匹配线路的上下文与单线路起播。
 - C 测试：`subtitle.c`、`playback.c` 均通过。
