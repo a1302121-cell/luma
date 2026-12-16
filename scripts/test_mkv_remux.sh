@@ -32,6 +32,10 @@ fi
 if [ ! -f "$WORK/h264_blockgroup.mkv" ]; then
   python3 scripts/mkv_simple_to_blockgroup.py "$WORK/h264_aac.mkv" "$WORK/h264_blockgroup.mkv"
 fi
+if [ ! -f "$WORK/audio_only.mkv" ]; then
+  ffmpeg -hide_banner -loglevel error -y -f lavfi -i sine=frequency=440:sample_rate=48000:duration=3 \
+    -c:a aac "$WORK/audio_only.mkv"
+fi
 
 fail=0
 check() { # name, expected frames
@@ -51,6 +55,11 @@ check() { # name, expected frames
 check h264_aac 300
 check h264_blockgroup 300
 check hevc_ac3 250
+
+echo "== audio-only guard"
+rm -rf "$WORK/out_audio_only"; mkdir -p "$WORK/out_audio_only"
+line=$("$WORK/mkv_remux" "$WORK/audio_only.mkv" "$WORK/out_audio_only" || true)
+case "$line" in *"没有识别到可播放的视频轨"*) case "$line" in *"files=0"*) echo "PASS audio-only rejected ($line)";; *) echo "FAIL audio-only produced files ($line)"; fail=1;; esac;; *) echo "FAIL audio-only accepted ($line)"; fail=1;; esac
 
 echo "== resume"
 rm -rf "$WORK/out_r"; mkdir -p "$WORK/out_r"

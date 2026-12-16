@@ -234,4 +234,13 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .embyFace img{position:absolute;inset:0}
 .embyPerson strong,.embyPerson small{display:block;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .embyPerson strong{font-size:13px;margin:7px 0 3px}.embyPerson small{font-size:11px}
+.embyMediaInfo{margin:14px 0 18px;padding:13px;border:1px solid #ffffff12;border-radius:14px;background:#11151dcc}
+.embyMediaInfo .section-title{padding:0 0 8px}
+.embyMediaInfo .section-title h2{font-size:17px}
+.embyMediaSource{padding:10px 0;border-top:1px solid #ffffff10;display:grid;gap:8px}
+.embyMediaSource> b{font-size:13px;color:#ffd098}
+.embyMediaSource>small,.embyMediaTrack small{color:var(--muted);font-size:11px;line-height:1.5}
+.embyMediaTrack{display:grid;gap:3px;min-width:0}
+.embyMediaTrack>b{font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.embyMediaTrack i{font-style:normal;font-size:10px;color:#ffd098;border:1px solid #ffce9140;border-radius:5px;padding:1px 5px;margin-left:5px}
 @media(max-width:350px){.embyModes .pill{padding-inline:11px}.embySummary{gap:13px}.embySummary h1{font-size:22px}}

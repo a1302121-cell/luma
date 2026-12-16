@@ -3,13 +3,19 @@
 const moduleErrors={source:'模块文件无法读取',metadata:'模块信息不完整',version:'模块需要更高的脚本引擎版本',entry:'找不到模块入口',argument:'请检查筛选条件和搜索词',execution:'模块运行失败',result:'模块返回的数据不完整',timeout:'模块运行超时',disabled:'模块已停用',storage:'模块无法保存',missing:'模块不存在',network:'模块网络请求失败'};
 let moduleSerial=0,moduleFlight=null,moduleCache=null;
 
-function moduleBridge(kind,extra={}){
+function moduleBridge(kind,extra={},timeout=0){
  const token=++moduleSerial;
  return new Promise(resolve=>{
   if(!native){resolve({ok:false,error:'native'});return}
-  modulePending.set(token,resolve);
+  let timer=0;
+  const done=reply=>{if(timer)clearTimeout(timer);resolve(reply&&typeof reply==='object'?reply:{ok:false,error:'execution'})};
+  modulePending.set(token,done);
+  if(Number.isFinite(timeout)&&timeout>0)timer=setTimeout(()=>{
+   if(modulePending.get(token)!==done)return;
+   modulePending.delete(token);timer=0;resolve({ok:false,error:'timeout'});
+  },timeout);
   try{native.postMessage(Object.assign({kind},extra,{token}))}
-  catch(_){modulePending.delete(token);resolve({ok:false,error:'execution'})}
+  catch(_){modulePending.delete(token);if(timer)clearTimeout(timer);resolve({ok:false,error:'execution'})}
  });
 }
 const modulePending=new Map();

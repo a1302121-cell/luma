@@ -1330,7 +1330,7 @@ static int select_tracks(Ctx *c, int audioTrackNumber)
     } else {
         c->aIdx = def >= 0 ? def : first;
     }
-    if (c->vIdx < 0 && c->aIdx < 0) return MKV_E_UNSUPPORT;
+    if (c->vIdx < 0) return MKV_E_UNSUPPORT; /* never generate audio-only output for a video item */
     return 0;
 }
 
@@ -2338,6 +2338,7 @@ static int read_header(Ctx *c, int audioTrackNumber,
             rc = select_tracks(c, audioTrackNumber);
             if (rc != 0) {
                 set_error(c, errorBuffer, errorBufferSize,
+                          c->vIdx < 0 ? "没有识别到可播放的视频轨，已阻止生成只有声音的播放流" :
                           "这个视频的音视频编码暂不支持本机播放");
                 return rc;
             }
@@ -2377,7 +2378,7 @@ static int remux_run(Ctx *c, double startSeconds, int audioTrackNumber,
     rc = read_header(c, audioTrackNumber, errorBuffer, errorBufferSize,
                      &foundCluster);
     if (rc != 0) {
-        if (rc != MKV_CANCELLED) {
+        if (rc != MKV_CANCELLED && (!errorBuffer || errorBufferSize <= 0 || !errorBuffer[0])) {
             set_error(c, errorBuffer, errorBufferSize,
                       rc == MKV_E_MEMORY ? "内存不足，无法继续兼容播放"
                       : rc == MKV_E_UNSUPPORT ? "这个视频的音视频编码暂不支持本机播放"

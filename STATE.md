@@ -1,14 +1,25 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 当前交付 v0.9.2（构建 18）· 2026-12-17
+## 当前交付 v0.9.3（构建 19）· 2026-12-17
 
-- 下载：`minis://shared/Luma/releases/Luma-0.9.2-build18-unsigned.ipa`
-- 产物 `/root/Luma_build/Luma-0.9.2-unsigned.ipa`，26,111,560 字节（约 24.9 MiB），ARM64，最低 iOS 16.0，未签名；沿用自行侧载。
-- SHA-256：`3b78960e4dd07fca10f5d634a726b4a86e2fd58b6ed1cdb96d9315c1915be1ea`；手机共享副本与本机构建一致。
-- v0.9.2 修复用户真机反馈「Emby 剧集只有声音没有画面」：根因是 Matroska `BlockGroup` 的 Block 关键帧位通常不设；此前 `handle_block` 先检查 Block flags 并丢弃关键帧，未使用 BlockGroup 中 `ReferenceBlock` 的缺失语义。现 `handle_blockgroup` 完整遍历组，缺 ReferenceBlock 即 `groupKey=1`，且 `handle_block` 在检查起始关键帧/切段前先合并成 `blockKey`。
-- BlockGroup 回归工具 `scripts/mkv_simple_to_blockgroup.py` 将样片 SimpleBlock 转为标准 BlockGroup，`scripts/test_mkv_remux.sh` 增加回归：H.264/AAC 300 帧、H.264 BlockGroup 300 帧、HEVC/AC3 250 帧，解码均通过；Emby 前端测试 20 项通过。完整前端既有基线 137 项上一版本全通过；本轮未重跑所有套件。
-- IPA 校验：ZIP CRC、plist 0.9.2/18、ARM64 架构、Emby 测试 20/20；散列与共享副本一致。
-- **仍未验证**：iPhone 真机重新安装 v0.9.2 后该集能否正常出画面；请用户安装后复测同一集。若仍黑屏，需拿到该集 Emby 媒体信息中的视频编码/位深/分辨率及音频格式继续定位。
+- 下载：`minis://shared/Luma/releases/Luma-0.9.3-build19-unsigned.ipa`
+- 产物 `/root/Luma_build/Luma-0.9.3-unsigned.ipa`，26,113,683 字节（约 24.9 MiB），ARM64，最低 iOS 16.0，未签名；沿用自行侧载。
+- SHA-256：`3be4d9808f358056f21bfa782e927240461d34cc3b1edf940b2c0dda4cdddbfa`；手机共享副本与本机构建一致。
+- v0.9.3 内容（用户反馈「部分视频点播放后只提示正在准备 Emby 播放、没有播放窗口」+ 要求查看每集媒体信息）：
+  1. **Emby 单集媒体信息**：`emby.js` 新增 `embyLoadMediaInfo`，按条目 ID 请求 `Fields=MediaSources,MediaStreams`；详情页显示容器/视频编码与 Profile/分辨率/位深/像素格式/帧率/HDR、音频轨与字幕轨；切集、切季、打开新详情都会清空并按新 ID 重新请求，用 `mediaInfoSeq` 丢弃过期响应；失败给中文提示并可「重试」。不显示路径、播放地址或令牌。
+  2. **请求超时**：`modules.js` 的 `moduleBridge` 支持可选超时；Emby 普通请求 25 秒、`embyPlay` 45 秒，超时回 `timeout` 文案，界面不再无限停在加载态。
+  3. **禁止音频单轨 HLS**：`MkvRemux.c` 的 `select_tracks` 在没有可识别视频轨时返回 `MKV_E_UNSUPPORT` 并提示「没有识别到可播放的视频轨，已阻止生成只有声音的播放流」，不再生成只有声音的流；`remux_run` 保留该具体文案不被通用提示覆盖。
+  4. 起播 toast 区分「本机重封装」与「系统播放器」两条路径。
+- 回归：`tests/emby.test.cjs` 22 项全过（新增切集请求、旧响应隔离、隐私字段不外露、错误重试）；modules 7、center 5 通过；`scripts/test_mkv_remux.sh` ALL PASS（H.264/AAC 300 帧、H.264 BlockGroup 300 帧、HEVC/AC3 250 帧、音频单轨被拒、续播 6s→50 帧、取消 rc=1）。
+- IPA 校验：ZIP CRC 正常、plist 0.9.3/19、散列与共享副本一致。
+- **仍未验证**：真机安装 v0.9.3 后（a）第 8 集是否出画面、（b）点播放是否还会卡在「正在准备」、（c）媒体信息面板在真实服务器上的显示是否正确。若第 8 集仍黑屏，直接用新增的媒体信息面板对比第 8 集与第 34 集的视频编码/位深/分辨率即可定位。
+
+## v0.9.2（构建 18）· 2026-12-17
+
+- 下载：`minis://shared/Luma/releases/Luma-0.9.2-build18-unsigned.ipa`（26,111,560 字节，SHA-256 `3b78960e…be1ea`）
+- 修复「Emby 剧集只有声音没有画面」：Matroska `BlockGroup` 的 Block 关键帧位通常不设；`handle_block` 原先先检查 Block flags 就丢弃关键帧。现 `handle_blockgroup` 完整遍历组，缺 `ReferenceBlock` 即 `groupKey=1`，`handle_block` 先合并成 `blockKey` 再用于起始关键帧/切段/样本标记。
+- 回归工具 `scripts/mkv_simple_to_blockgroup.py`；`scripts/test_mkv_remux.sh` 覆盖 H.264/AAC 300 帧、H.264 BlockGroup 300 帧、HEVC/AC3 250 帧。
+- **真机复测未通过**：用户反馈同一剧集第 8 集仍只有声音，第 34 集有画面 → 说明 BlockGroup 不是唯一原因，需按集比较媒体轨。
 
 ## v0.9.1（构建 17）基础功能与验证记录
 
@@ -157,9 +168,9 @@
 - IPA 结构检查：Web/engine 下 5 个脚本与 cheerio 均已打包，ARM64、magic 0xfeedfacf。
 
 ## 下一步（按 TASK 优先级）
-用户已选 **A（自行侧载）**。当前交付 [下载映屿 v0.9.2（构建 18）](minis://shared/Luma/releases/Luma-0.9.2-build18-unsigned.ipa)。
+用户已选 **A（自行侧载）**。当前交付 [下载映屿 v0.9.3（构建 19）](minis://shared/Luma/releases/Luma-0.9.3-build19-unsigned.ipa)。
 
-1. **TASK-02 真机验收（最高优先）**：安装 0.9.2 后复测这部 Emby 剧集是否出画面、声音与画面是否同步；再验分类/详情页/选集、续播与进度回写；回归 TMDB、Jellyfin、Rex 模块、字幕弹幕与横屏。若仍黑屏，收集该集媒体信息中的视频编码、位深、分辨率、音频格式继续定位。
+1. **TASK-02 真机验收（最高优先）**：装 0.9.3 后复测《爱的二八定律》第 8 集是否出画面；点播放是否还会停在「正在准备 Emby 播放」；打开第 8 集与第 34 集的详情页，用新增的媒体信息面板对比两集的视频编码/Profile/位深/分辨率/音频格式，把差异发回来。
 2. 若真机对本机重封装的 MKV 播放失败，优先看 `Remux.m` 的 `lastError` 文案与 `LumaMkvToHls` 返回码，再考虑 `HLS` 分片写出的时间戳/`tfdt` 或 `styp` 兼容问题（AVPlayer 对 EVENT 列表与 init 段的要求）。
 3. **TASK-06 / TASK-12 / TASK-14 剩余**：等用户指令。
 ## 已知限制

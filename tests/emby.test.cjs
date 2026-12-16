@@ -264,6 +264,32 @@ test('无季直接显示 Episodes，季或集失败保留可重试信息且不�
   reply(p,{Items:[episode(2)]},stale);await pending;assert.equal(l.episodes.items.length,0);
 });
 
+test('选集时读取对应 Emby MediaSources/MediaStreams，切换后只展示新集且旧响应不覆盖',async()=>{
+  const p=page();profile(p);const l=detail(p,series,{seriesId:'s1',seasonId:'season1',seasons:{items:[{Id:'season1',Name:'第一季'}]},episodes:{items:[episode(1),episode(2)]},selectedEpisode:episode(1)});
+  p.context.embySelectEpisode(l,'e1');const first=last(p),q=query(first.path);
+  assert.equal(first.kind,'embyGet');assert.equal(first.path.startsWith('Users/u1/Items/e1?'),true);
+  assert.equal(q.get('Fields'),'MediaSources,MediaStreams');
+  p.context.embySelectEpisode(l,'e2');const second=last(p);
+  assert.equal(second.path.startsWith('Users/u1/Items/e2?'),true);
+  reply(p,{MediaSources:[{Container:'mkv',Size:2300000000,Bitrate:5200000,Path:'/private/path/never-show.mkv',MediaStreams:[
+    {Type:'Video',Codec:'hevc',Profile:'Main 10',Width:1440,Height:1080,BitDepth:10,PixelFormat:'yuv420p10le',RealFrameRate:25,ColorTransfer:'smpte2084'},
+    {Type:'Audio',Codec:'ac3',Channels:6,ChannelLayout:'5.1',SampleRate:48000,IsDefault:true,Language:'chi'},
+    {Type:'Subtitle',Codec:'pgssub',Language:'chi'}]}]},first);await settle();
+  assert.equal(l.mediaInfo.itemId,'e2');assert.equal(l.mediaInfo.loading,true);
+  reply(p,{MediaSources:[{Container:'mp4',MediaStreams:[{Type:'Video',Codec:'h264',Profile:'High',Width:1920,Height:1080,BitDepth:8,PixelFormat:'yuv420p',AverageFrameRate:23.976},{Type:'Audio',Codec:'aac',Channels:2,SampleRate:48000,IsDefault:true}]}]},second);await settle();
+  p.context.embyDetailLayer(l);const html=p.el('#overlay').innerHTML;
+  assert.match(html,/第 2 集媒体信息/);assert.match(html,/MP4/);assert.match(html,/h264/);assert.match(html,/1920 × 1080/);assert.match(html,/23\.976 fps/);assert.match(html,/aac/);
+  assert.doesNotMatch(html,/Main 10|smpte2084|pgssub|never-show|private\/path/);
+});
+
+test('单集媒体信息读取失败可显示错误并支持重试',async()=>{
+  const p=page();profile(p);const l=detail(p,episode(8),{seriesId:'s1',seasonId:'season1',selectedEpisode:episode(8)});
+  const job=p.context.embyLoadMediaInfo(l,l.selectedEpisode);reply(p,'Emby 请求超时，服务器暂时没有回应',last(p),false);await job;
+  p.context.embyDetailLayer(l);let html=p.el('#overlay').innerHTML;
+  assert.match(html,/读取本集媒体信息失败|Emby 请求超时/);assert.match(html,/embyMediaRetry/);
+  p.context.embyRetryMediaInfo(l);const retry=last(p);assert.equal(retry.path.startsWith('Users/u1/Items/e8?'),true);
+});
+
 test('起播只传一次性句柄，意外 url headers 不进入 source；兼容重试重新协商',async()=>{
   const p=page();profile(p);const l=home(p,{items:[movie]});
   let job=p.context.embyPlay(l,'m1');const request=last(p,'embyPlay');
@@ -335,7 +361,7 @@ test('真实 app.js 操作分派与 embyDetail kind、popLayer 失效均已接�
   const seq=dl.seq;p.context.popLayer();assert.equal(dl.seq>seq,true);assert.equal(p.run('layers.at(-1)')===l,true);
   p.click('embyType:Series');assert.equal(query(last(p).path).get('IncludeItemTypes'),'Series');reply(p,{Items:[]});await settle();
   const source=read('app.js');for(const action of ['embyLibrary','embyMode','embyClear','embyMore','embySeason','embyEpisode',
-    'embyEpisodeDetail','embySeasonsMore','embyEpisodesMore','embySeasonsRetry','embyEpisodesRetry','embySignOutPage'])assert.match(source,new RegExp("case '"+action+"'"));
+    'embyEpisodeDetail','embyMediaRetry','embySeasonsMore','embyEpisodesMore','embySeasonsRetry','embyEpisodesRetry','embySignOutPage'])assert.match(source,new RegExp("case '"+action+"'"));
   assert.match(source,/if\(kind==='embyDetail'\)embyDetailLayer\(l\)/);
   assert.match(source,/embyInvalidate\(previous\)/);
 });
