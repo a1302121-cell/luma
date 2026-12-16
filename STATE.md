@@ -93,6 +93,17 @@
 - WebKit 预览回归：首页 4 个导航、精选与片单两个横滑、片库 8 张卡、详情 3 集、搜索命中 1 部、选集起播 `media/sing.mp4`、关闭正常；模块中心在网页预览下给出「不能运行外部模块」提示，文案已更新为含字幕与弹幕。
 - IPA 校验：magic `0xfeedfacf`、355288 字节、含 `LumaOverlay`/`lumaSubtitleParse` 符号，Web 侧 modules.js 含 `collectExtras`/`loadDanmuChain`/`hasDanmu`，Info.plist 0.6.0。
 
+## 2026-12-16 v0.7.3（构建 11，Git a2ca9cf）
+- IPA：`minis://shared/Luma/releases/Luma-0.7.3-unsigned.ipa`，SHA-256 `80702c65…45521`，24.8MB。
+- 用户反馈四条：左滑生硬、多线路想按清晰度分栏、播放默认横屏、季太多要能切换。
+- 前端：
+  - 左滑返回重写：`#overlay` 跟手位移（≤60px 1:1，超出按 0.28 减速）+ 透明度联动，越阈值滑出 100% 后 `popLayer(true)` 跳过二次进场，未越阈值 0.24s 回弹；移除 `#overlay` 原有 `arrive` 动画（fill:both 会盖内联透明度）。新增 `layerIn`/`layerBack` 弹层进/退场（0.26s），`animationend` + 300ms 定时双兜底摘类，`prefers-reduced-motion` 关闭。
+  - 线路分栏：清晰度正则（4k/2160p/uhd→4K、1440p→2K、1080p/720p/576p/480p/360p，蓝光|超清|高清→1080P，其余→其他），`QUALITY_RANK` 排序，栏内再按模块分组，`tmdbLine:gi:li` 保留原始索引。
+  - 季分页：`TMDB_SEASON_PAGE=16`，`layer.seasonGroup`，`#tmdbSeasonRange` 下拉，切页只重渲染；`tmdbSeason` 选中季若跨页自动翻页。
+- 原生默认横屏：`LumaScreen : AVPlayerViewController`（supported = AllButUpsideDown，preferred = LandscapeRight），应用级 `application:supportedInterfaceOrientationsForWindow:` 返回 `LumaOrientMask`（静态，默认 Portrait）；`start:` 起播前 `lumaSetOrient(Landscape)`（iOS16 走 `UIWindowSceneGeometryPreferencesIOS`），`finish:` 里锁回 Portrait。
+- 测试：tmdb 12→15（新增清晰度分栏、季分页、跨页选中），全量 82 项 JS + 2 项 C 全过。WebKit 预览实测 qTag 顺序 4K/1080P/720P、1080P 栏内两模块 2 源、季 39 季分 3 页、手势跟手 71.2px/短滑回弹/竖滑与中部横滑不触发。
+- 未验证：真机默认横屏旋转与退出回竖屏（无设备），真机左滑手感。
+
 ## 2026-12-15 上轮验证（v0.5.0）
 - 脚本测试 44 项全过：modules 7、items 10、protocol 9、bridge 5、journey 1、external 7、center 5。
 - 新测试覆盖：入口类型过滤（stream/subtitle 不进可浏览入口）、link 允许模块自有标识但拒绝危险协议、请求头超量整项拒绝、JSON 自动解析与响应头、i18n 简繁不回退、取消请求立即结算 Promise、过期回复丢弃、日志转义。
