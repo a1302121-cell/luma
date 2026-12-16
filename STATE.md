@@ -93,8 +93,16 @@
 - WebKit 预览回归：首页 4 个导航、精选与片单两个横滑、片库 8 张卡、详情 3 集、搜索命中 1 部、选集起播 `media/sing.mp4`、关闭正常；模块中心在网页预览下给出「不能运行外部模块」提示，文案已更新为含字幕与弹幕。
 - IPA 校验：magic `0xfeedfacf`、355288 字节、含 `LumaOverlay`/`lumaSubtitleParse` 符号，Web 侧 modules.js 含 `collectExtras`/`loadDanmuChain`/`hasDanmu`，Info.plist 0.6.0。
 
+## 2026-12-16 v0.7.4（构建 12，播放方向锁定横屏）
+- 用户真机反馈：横屏播放时在画面上长按、松手后会变成竖屏。用户说明片源都是横屏剧集，要求播放期间始终保持横屏。
+- 根因：v0.7.3 的 `LumaScreen.supportedInterfaceOrientations` 返回 `AllButUpsideDown`，长按触发系统重新询问方向时按设备物理方向（竖握）重排，于是转回竖屏。
+- 修法：`LumaScreen.supportedInterfaceOrientations` 只返回 `UIInterfaceOrientationMaskLandscape`；新增 `viewWillTransitionToSize` 兜底（尺寸变成高>宽且仍在播放且未在关闭时立刻 `lumaSetOrient(Landscape)`）；新增 `viewWillDisappear` 在 `isBeingDismissed` 时先 `lumaSetOrient(Portrait)`，让转回竖屏与退出动画同步。`lumaSetOrient` 抽出 `lumaActiveScene()`，优先取非后台 scene。
+- IPA：`minis://shared/Luma/releases/Luma-0.7.4-unsigned.ipa`，SHA-256 `10d529b2…2f2373`，24.8MB。
+- 测试：全量 82 项 JS + 2 项 C 通过（原生改动不影响前端用例），main.m 交叉编译无警告。
+- 未验证：真机长按是否仍触发旋转、退出播放是否顺畅回竖屏。
+
 ## 2026-12-16 v0.7.3（构建 11，Git a2ca9cf）
-- IPA：`minis://shared/Luma/releases/Luma-0.7.3-unsigned.ipa`，SHA-256 `80702c65…45521`，24.8MB。
+- IPA：`minis://shared/Luma/releases/Luma-0.7.4-unsigned.ipa`，SHA-256 `80702c65…45521`，24.8MB。
 - 用户反馈四条：左滑生硬、多线路想按清晰度分栏、播放默认横屏、季太多要能切换。
 - 前端：
   - 左滑返回重写：`#overlay` 跟手位移（≤60px 1:1，超出按 0.28 减速）+ 透明度联动，越阈值滑出 100% 后 `popLayer(true)` 跳过二次进场，未越阈值 0.24s 回弹；移除 `#overlay` 原有 `arrive` 动画（fill:both 会盖内联透明度）。新增 `layerIn`/`layerBack` 弹层进/退场（0.26s），`animationend` + 300ms 定时双兜底摘类，`prefers-reduced-motion` 关闭。

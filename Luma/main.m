@@ -47,12 +47,20 @@ static NSString *failureReason(NSError *error, BOOL local) {
 // 播放器全屏横屏，退出后回到竖屏浏览。
 // 用应用级 supportedInterfaceOrientationsForWindow 统一控制，最稳。
 static UIInterfaceOrientationMask LumaOrientMask = UIInterfaceOrientationMaskPortrait;
+
+static UIWindowScene *lumaActiveScene(void) {
+    UIWindowScene *fallback = nil;
+    for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
+        if (![s isKindOfClass:UIWindowScene.class]) continue;
+        if (!fallback) fallback = (UIWindowScene *)s;
+        if (s.activationState != UISceneActivationStateBackground) return (UIWindowScene *)s;
+    }
+    return fallback;
+}
+
 static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     LumaOrientMask = mask;
-    UIWindowScene *scene = nil;
-    for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
-        if ([s isKindOfClass:UIWindowScene.class]) { scene = (UIWindowScene *)s; break; }
-    }
+    UIWindowScene *scene = lumaActiveScene();
     if (!scene) return;
     if (@available(iOS 16.0, *)) {
         UIWindowSceneGeometryPreferencesIOS *pref =
@@ -64,10 +72,24 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 
 @interface LumaScreen : AVPlayerViewController @end
 @implementation LumaScreen
-// 播放页允许横竖，但进场强制横屏；用户想竖着看也能转回来。
-- (UIInterfaceOrientationMask)supportedInterfaceOrientations {return UIInterfaceOrientationMaskAllButUpsideDown;}
+// 播放期间只允许横屏。长按画面、控件收起/展开时系统会重新询问方向，
+// 若这里放开竖屏，系统就会按设备物理方向（竖着拿）转回竖屏——这正是长按松手变竖屏的原因。
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {return UIInterfaceOrientationMaskLandscape;}
 - (UIInterfaceOrientation)preferredInterfaceOrientationForPresentation {return UIInterfaceOrientationLandscapeRight;}
 - (BOOL)prefersHomeIndicatorAutoHidden {return YES;}
+// 关闭播放器时先把方向锁回竖屏，让旋转和退出动画同时发生，不会先看到横屏的浏览页。
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    if (self.isBeingDismissed) lumaSetOrient(UIInterfaceOrientationMaskPortrait);
+}
+- (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
+    [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
+    // 兜底：万一仍被转成竖屏（高大于宽），立刻请求回横屏。
+    // 正在关闭时不干预，否则会和退出动画抢方向。
+    if (size.height > size.width && !self.isBeingDismissed && self.player) {
+        lumaSetOrient(UIInterfaceOrientationMaskLandscape);
+    }
+}
 @end
 
 @interface LumaRoot : UIViewController <WKNavigationDelegate, WKScriptMessageHandler, UIDocumentPickerDelegate>
@@ -757,7 +779,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 - (void)finish:(BOOL)error {
     if(!self.screen)return;
     self.stopping=YES;
-    [self.watchdog invalidate];self.watchdog=nil;    AVPlayer *p=self.screen.player;
+    [self.watchdog invalidate];self.watchdog=nil;
+    AVPlayer *p=self.screen.player;
     if(error&&!self.reason)self.reason=failureReason(p.currentItem.error ?: p.error, ((AVURLAsset *)p.currentItem.asset).URL.isFileURL);
     [p pause];[p.currentItem cancelPendingSeeks];[self report:YES error:error];
     if(self.tick)[p removeTimeObserver:self.tick];self.tick=nil;

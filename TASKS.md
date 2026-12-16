@@ -18,6 +18,7 @@
 ## 里程碑 M3 · 数据源（目标：第 35~60 轮）
 - [x] TASK-09 TMDB 元数据。v0.7.0 完成：原生 `Luma/TMDB.{h,m}` 代理（v3 API Key / v4 Read Token 自动识别，密钥存本机，只放行相对路径），模块 `Widget.tmdb.get` 直接返回响应体；首页「TMDB 发现」支持电影/剧集热门与搜索、分页；TMDB 详情页含海报、背景图、评分、类型、简介、演职员、分季分集（默认自动加载首个正片季）；详情页可按 TMDB 编号挑片源模块并聚合起播，剧集按季/集传给 `loadResource`。资源入口执行时限放宽到 30 秒、请求上限 24、硬超时 40 秒，适配跨模块 TMDB 反查。密钥保存时立即用 `configuration` 验证，401 直接拒收。
 - [x] TASK-20 选集即自动匹配多线路（v0.7.2）。选中集数后自动向所有已启用模块顺序请求 `loadResource`，按模块分组列在剧集下方（模块名 + 条数 + 字幕/弹幕角标），点任意一条直接起播；加载中显示 spinner 与进度，失败可「重新匹配」；记住上次出线路的模块优先询问。同时修首页模块卡片标题被挤成竖排、新增左滑返回（仅左缘 44px 起手、横向 >76px 触发）。
+- [x] TASK-26 播放方向锁定横屏（v0.7.4）。用户真机反馈「横屏播放时长按画面、松手变竖屏」：原因 `LumaScreen` 的 mask 为 `AllButUpsideDown`，长按后系统按设备物理方向重新布局。改为播放页 `supportedInterfaceOrientations` 只返回 `Landscape`，`viewWillTransitionToSize` 里发现变竖立刻 `lumaSetOrient(Landscape)` 兜底，`viewWillDisappear` 时先锁回竖屏再退出动画。
 - [x] TASK-25 交互打磨（v0.7.3）。① 左滑返回加跟手位移（前 60px 1:1、超出后减速）+ 滑出动画 + 未过阈值回弹，弹层进/退场也补了左右浮入过渡并兼容 `prefers-reduced-motion`；② 线路按清晰度归栏（4K/2K/1080P/720P/480P/360P/其他，栏内再按模块分组，保留原始线路索引）；③ 季数超过 16 自动分页（「季范围」下拉，切页不发请求，选中跨页自动跟随）；④ 原生播放器改为默认横屏（`LumaScreen` 强制横屏进场、可自由旋转；应用级 `supportedInterfaceOrientationsForWindow` 统一定向，退出播放回到竖屏）。
 - [ ] TASK-10 Emby 接入（登录/媒体库/播放进度回写）
 - [ ] TASK-11 Jellyfin 接入
