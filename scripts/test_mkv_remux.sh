@@ -29,6 +29,9 @@ if [ ! -f "$WORK/hevc_ac3.mkv" ]; then
     -c:v libx265 -x265-params log-level=none -g 50 -pix_fmt yuv420p \
     -c:a ac3 "$WORK/hevc_ac3.mkv"
 fi
+if [ ! -f "$WORK/h264_blockgroup.mkv" ]; then
+  python3 scripts/mkv_simple_to_blockgroup.py "$WORK/h264_aac.mkv" "$WORK/h264_blockgroup.mkv"
+fi
 
 fail=0
 check() { # name, expected frames
@@ -46,6 +49,7 @@ check() { # name, expected frames
   fi
 }
 check h264_aac 300
+check h264_blockgroup 300
 check hevc_ac3 250
 
 echo "== resume"

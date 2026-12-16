@@ -1,12 +1,19 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 当前交付 v0.9.1（构建 17）· 2026-12-17
+## 当前交付 v0.9.2（构建 18）· 2026-12-17
 
-- 下载：`minis://shared/Luma/releases/Luma-0.9.1-build17-unsigned.ipa`
-- 产物 `/root/Luma_build/Luma-0.9.1-unsigned.ipa`，26,111,569 字节（约 24.9 MiB），ARM64，最低 iOS 16.0，未签名；沿用自行侧载。
-- SHA-256：`ba1bd21fcc524ff007afdfe3c142bd51abad4d610d9ef397a93ce7fe9b98a122`；手机共享副本与本机构建一致。
+- 下载：`minis://shared/Luma/releases/Luma-0.9.2-build18-unsigned.ipa`
+- 产物 `/root/Luma_build/Luma-0.9.2-unsigned.ipa`，26,111,560 字节（约 24.9 MiB），ARM64，最低 iOS 16.0，未签名；沿用自行侧载。
+- SHA-256：`3b78960e4dd07fca10f5d634a726b4a86e2fd58b6ed1cdb96d9315c1915be1ea`；手机共享副本与本机构建一致。
+- v0.9.2 修复用户真机反馈「Emby 剧集只有声音没有画面」：根因是 Matroska `BlockGroup` 的 Block 关键帧位通常不设；此前 `handle_block` 先检查 Block flags 并丢弃关键帧，未使用 BlockGroup 中 `ReferenceBlock` 的缺失语义。现 `handle_blockgroup` 完整遍历组，缺 ReferenceBlock 即 `groupKey=1`，且 `handle_block` 在检查起始关键帧/切段前先合并成 `blockKey`。
+- BlockGroup 回归工具 `scripts/mkv_simple_to_blockgroup.py` 将样片 SimpleBlock 转为标准 BlockGroup，`scripts/test_mkv_remux.sh` 增加回归：H.264/AAC 300 帧、H.264 BlockGroup 300 帧、HEVC/AC3 250 帧，解码均通过；Emby 前端测试 20 项通过。完整前端既有基线 137 项上一版本全通过；本轮未重跑所有套件。
+- IPA 校验：ZIP CRC、plist 0.9.2/18、ARM64 架构、Emby 测试 20/20；散列与共享副本一致。
+- **仍未验证**：iPhone 真机重新安装 v0.9.2 后该集能否正常出画面；请用户安装后复测同一集。若仍黑屏，需拿到该集 Emby 媒体信息中的视频编码/位深/分辨率及音频格式继续定位。
+
+## v0.9.1（构建 17）基础功能与验证记录
+
 - 本版内容（Emby 无法播放 + 分类/详情改造）：
-  - **根因确认**（真实 Emby 账号实测）：账号被服务端关闭「视频转码 / 音频转码 / 重封装」权限，片源为 MKV，服务端只给 MKV 直链，AVPlayer 不认；动态 copy 端点全部 400。
+（真实 Emby 账号实测）：账号被服务端关闭「视频转码 / 音频转码 / 重封装」权限，片源为 MKV，服务端只给 MKV 直链，AVPlayer 不认；动态 copy 端点全部 400。
   - **本机 MKV→fMP4 HLS 重封装**（纯 C99，零依赖，不重编码）：
     - `Luma/MkvRemux.h` + `Luma/MkvRemux.c`（约 2500 行）：EBML/Matroska 解析、轨道选择（AVC/HEVC + AAC/AC3/EAC3/MP3）、avcC/hvcC/esds/dac3/dec3、init.mp4（ftyp+moov）、fMP4 分片（moof+mdat，含 styp）、EVENT→VOD 播放列表、关键帧对齐约 4 秒分段、续播（跳过整段 Cluster + 末级回退到含关键帧的 Cluster + 跳过栈回溯）、取消、进度回调。
     - `Luma/Remux.h` + `Luma/Remux.m`：本地回环 HLS 服务（私有缓存目录 + 随机路径）、NSURLSession Range 顺序读、预读限流、失败原因回传。
@@ -150,9 +157,9 @@
 - IPA 结构检查：Web/engine 下 5 个脚本与 cheerio 均已打包，ARM64、magic 0xfeedfacf。
 
 ## 下一步（按 TASK 优先级）
-用户已选 **A（自行侧载）**。当前交付 [下载映屿 v0.9.1（构建 17）](minis://shared/Luma/releases/Luma-0.9.1-build17-unsigned.ipa)。
+用户已选 **A（自行侧载）**。当前交付 [下载映屿 v0.9.2（构建 18）](minis://shared/Luma/releases/Luma-0.9.2-build18-unsigned.ipa)。
 
-1. **TASK-02 真机验收（最高优先）**：装 0.9.1 后在真实 Emby 服务器上验证 —— 分类/详情页/选集、MKV 条目起播（本机重封装）、续播与进度回写、退出回首页；回归 TMDB、Jellyfin、Rex 模块、字幕弹幕与横屏。
+1. **TASK-02 真机验收（最高优先）**：安装 0.9.2 后复测这部 Emby 剧集是否出画面、声音与画面是否同步；再验分类/详情页/选集、续播与进度回写；回归 TMDB、Jellyfin、Rex 模块、字幕弹幕与横屏。若仍黑屏，收集该集媒体信息中的视频编码、位深、分辨率、音频格式继续定位。
 2. 若真机对本机重封装的 MKV 播放失败，优先看 `Remux.m` 的 `lastError` 文案与 `LumaMkvToHls` 返回码，再考虑 `HLS` 分片写出的时间戳/`tfdt` 或 `styp` 兼容问题（AVPlayer 对 EVENT 列表与 init 段的要求）。
 3. **TASK-06 / TASK-12 / TASK-14 剩余**：等用户指令。
 ## 已知限制

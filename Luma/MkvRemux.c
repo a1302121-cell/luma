@@ -1685,7 +1685,7 @@ static int handle_block(Ctx *c, const unsigned char *body, long long n,
 {
     int hdr = 0, idx = -1, i;
     long long track, remain;
-    int rel, lacing;
+    int rel, lacing, blockKey;
     unsigned flags;
     const unsigned char *p;
     long long ptsNs;
@@ -1696,6 +1696,7 @@ static int handle_block(Ctx *c, const unsigned char *body, long long n,
     if (track < 0 || n < (long long)hdr + 3) return 0;
     rel = (int)(short)((((unsigned)body[hdr]) << 8) | body[hdr + 1]);
     flags = body[hdr + 2];
+    blockKey = groupKey >= 0 ? groupKey : ((flags & 0x80) ? 1 : 0);
     p = body + hdr + 3;
     remain = n - hdr - 3;
 
@@ -1712,7 +1713,7 @@ static int handle_block(Ctx *c, const unsigned char *body, long long n,
 
     if (!c->haveZero) {
         if (t->type == 1) {
-            if (!(flags & 0x80)) return 0;       /* wait for a keyframe */
+            if (!blockKey) return 0;             /* wait for a keyframe */
             c->zeroNs = ptsNs;
         } else {
             if (c->vIdx >= 0) return 0;          /* audio waits for video */
@@ -1732,7 +1733,7 @@ static int handle_block(Ctx *c, const unsigned char *body, long long n,
     /* Video: start a new segment on a keyframe once the pending one has
        reached the target duration.  Cutting here keeps every segment
        starting on a keyframe (required for HLS independent segments). */
-    if (q == &c->vq && q->n > 0 && (flags & 0x80) && groupKey <= 0) {
+    if (q == &c->vq && q->n > 0 && blockKey) {
         long long span = ptsNs - q->s[0].pts;
         if (span >= c->targetNs || q->bytes >= (96LL << 20)) {
             int frc = flush_segment(c);
@@ -1742,9 +1743,7 @@ static int handle_block(Ctx *c, const unsigned char *body, long long n,
 
     lacing = (int)((flags >> 1) & 3);
     if (lacing == 0) {
-        int key = (flags & 0x80) ? 1 : 0;
-        if (groupKey >= 0) key = groupKey;
-        return q_push(q, ptsNs, p, remain, key);
+        return q_push(q, ptsNs, p, remain, blockKey);
     }
 
     /* laced block: split into frames */
@@ -2174,25 +2173,32 @@ static int handle_blockgroup(Ctx *c, const unsigned char *body, long long n,
                              long long clusterTs)
 {
     Mem m;
+    const unsigned char *block = NULL;
+    long long blockSize = 0;
+    int hasReference = 0;
     m.p = body; m.len = n; m.pos = 0;
     for (;;) {
         unsigned id;
         long long size;
         int unk, rc;
         rc = mem_id(&m, &id);
-        if (rc != 0) break;
+        if (rc == 1) break;
+        if (rc < 0) return MKV_E_FORMAT;
         if (mem_size(&m, &size, &unk) != 0) return MKV_E_FORMAT;
         if (unk || size < 0 || m.pos + size > m.len) return MKV_E_FORMAT;
         if (id == ID_BLOCK) {
-            rc = handle_block(c, body + m.pos, size, clusterTs, -1);
-            if (rc != 0) return rc;
-            /* A BlockGroup carries exactly one Block; anything after it
-               (BlockDuration, ReferenceBlock, ...) is metadata. */
-            return 0;
+            if (block) return MKV_E_FORMAT; /* one Block per BlockGroup */
+            block = body + m.pos;
+            blockSize = size;
+        } else if (id == ID_REFERENCEBLOCK) {
+            /* In Matroska, a BlockGroup without ReferenceBlock is a keyframe;
+               Block's own keyframe bit is reserved and often unset. */
+            hasReference = 1;
         }
         m.pos += size;
     }
-    return 0;
+    if (!block) return 0;
+    return handle_block(c, block, blockSize, clusterTs, hasReference ? 0 : 1);
 }
 
 /* Walk one cluster.  clusterSize < 0 means "unknown size" (scan to the
