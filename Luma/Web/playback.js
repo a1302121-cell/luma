@@ -34,7 +34,15 @@ function closeIssue(retry){
  const source=recovery;recovery=null;
  if(issueBox.open)issueBox.close();
  if(!source)return;
- if(retry){openSource(source.kind==='file'?{kind:'file'}:source);return}
+ if(retry){
+  if(source.origin==='jellyfin'){
+   const layer=layers.at(-1);
+   if(layer?.kind==='jellyfinHome'&&typeof jellyfinPlay==='function')jellyfinPlay(layer,source.itemId,true);
+   else toast('请返回 Jellyfin 媒体库重新选择视频');
+   return;
+  }
+  openSource(source.kind==='file'?{kind:'file'}:source);return;
+ }
  if(source.kind==='url'){
   if(!$('#address'))go('player');
   const field=$('#address');field.value=source.url;field.focus();field.select();
@@ -50,6 +58,7 @@ function openSource(source){
   nativeSource=source;
   // 播放消息按需携带会话令牌、外挂字幕与弹幕，未声明的来源保持原样。
   const msg=source.kind==='clip'?{kind:'clip',id:source.id,start:progress(source.id)}:
+   source.origin==='jellyfin'?{kind:'stream',origin:'jellyfin',playbackId:source.playbackId}:
    source.kind==='stream'?{kind:'stream',url:source.url,headers:source.headers||{},start:source.start||0,
     session:source.session,subtitles:source.subtitles,danmu:source.danmu,
     // origin 让原生侧知道这是网络线路（Emby 等可以续播到任意位置）。

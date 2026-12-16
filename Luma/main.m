@@ -5,6 +5,7 @@
 #import "ModuleSandbox.h"
 #import "TMDB.h"
 #import "Emby.h"
+#import "Jellyfin.h"
 #import "Overlay.h"
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
@@ -152,6 +153,11 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,strong) LumaModuleSandbox *sandbox;
 @property(nonatomic,strong) LumaTMDB *tmdb;
 @property(nonatomic,strong) LumaEmby *emby;
+@property(nonatomic,strong) LumaJellyfin *jellyfin;
+@property(nonatomic,assign) NSTimeInterval jellyfinReportedAt;
+@property(nonatomic,assign) BOOL jellyfinStarted;
+@property(nonatomic,assign) BOOL jellyfinPaused;
+@property(nonatomic,assign) double jellyfinPosition;
 @property(nonatomic,assign) BOOL longResume;
 @property(nonatomic,assign) NSTimeInterval embyReportedAt;
 @property(nonatomic,strong) LumaOverlay *overlay;
@@ -231,6 +237,13 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         _emby = [[LumaEmby alloc] initWithRoot:[base URLByAppendingPathComponent:@"Emby" isDirectory:YES]];
     }
     return _emby;
+}
+- (LumaJellyfin *)jellyfin {
+    if (!_jellyfin) {
+        NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+        _jellyfin = [[LumaJellyfin alloc] initWithRoot:[base URLByAppendingPathComponent:@"Jellyfin" isDirectory:YES]];
+    }
+    return _jellyfin;
 }
 - (void)replyModule:(NSNumber *)token reply:(NSDictionary *)reply {
     [self replyTo:@"lumaModuleReply" token:token reply:reply];
@@ -474,6 +487,39 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         }];
         return;
     }
+    // Jellyfin 与 Emby 使用独立通道；准备播放只回复句柄，绝不把 token/URL 下发网页。
+    if([@[@"jellyfinStatus", @"jellyfinLogin", @"jellyfinLogout", @"jellyfinGet", @"jellyfinPlay"] containsObject:kind]) {
+        NSNumber *token=msg[@"token"];
+        if(![token isKindOfClass:NSNumber.class]) return;
+        if([kind isEqual:@"jellyfinStatus"]) {
+            [self replyExternal:token reply:@{@"ok":@YES, @"profile":[self.jellyfin profile]}];return;
+        }
+        if(self.screen && ![kind isEqual:@"jellyfinGet"]) {
+            [self replyExternal:token reply:@{@"ok":@NO, @"error":@"请先关闭当前播放器"}];return;
+        }
+        if([kind isEqual:@"jellyfinLogout"]) {
+            BOOL ok=[self.jellyfin logout];
+            [self replyExternal:token reply:@{@"ok":@(ok), @"error":ok?@"":@"无法清除 Jellyfin 登录信息"}];return;
+        }
+        __weak typeof(self) weakSelf=self;
+        void (^done)(NSDictionary *)=^(NSDictionary *reply){[weakSelf replyExternal:token reply:reply];};
+        if([kind isEqual:@"jellyfinLogin"]) {
+            NSString *server=msg[@"server"], *user=msg[@"username"], *secret=msg[@"password"];
+            if(![server isKindOfClass:NSString.class] || ![user isKindOfClass:NSString.class] ||
+               (secret && ![secret isKindOfClass:NSString.class])) {
+                done(@{@"ok":@NO, @"error":@"请检查服务器地址与登录参数"});return;
+            }
+            [self.jellyfin loginServer:server username:user password:secret?:@"" completion:done];return;
+        }
+        if([kind isEqual:@"jellyfinGet"]) {
+            NSString *path=msg[@"path"];
+            if(![path isKindOfClass:NSString.class]) {done(@{@"ok":@NO, @"error":@"Jellyfin 路径无效"});return;}
+            [self.jellyfin fetchPath:path completion:done];return;
+        }
+        NSString *item=msg[@"itemId"];
+        if(![item isKindOfClass:NSString.class]) {done(@{@"ok":@NO, @"error":@"Jellyfin 条目无效"});return;}
+        [self.jellyfin preparePlaybackFor:item forceTranscode:[msg[@"forceTranscode"] isEqual:@YES] completion:done];return;
+    }
     if([kind isEqualToString:@"embyStatus"]) {
         NSNumber *token=msg[@"token"];
         if([token isKindOfClass:NSNumber.class])
@@ -610,6 +656,15 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
             [self rejectSource:@"address"];return;
         }
         headers=[self playerHeaders:msg[@"headers"]];
+    } else if([kind isEqualToString:@"stream"] && [msg[@"origin"] isEqual:@"jellyfin"]) {
+        // 网页只有一次性句柄；取流 URL 与访问令牌在这里才交给 AVPlayer。
+        NSDictionary *prepared=[self.jellyfin activatePlaybackHandle:msg[@"playbackId"]];
+        if(!prepared) {[self rejectSource:@"access"];return;}
+        url=prepared[@"url"];
+        headers=prepared[@"headers"];
+        seek=[prepared[@"resume"] doubleValue];
+        session=[@"jellyfin:" stringByAppendingString:prepared[@"itemId"]];
+        longResume=YES;
     } else if([kind isEqualToString:@"stream"] && [msg[@"url"] isKindOfClass:NSString.class]) {
         url=[NSURL URLWithString:msg[@"url"]];
         if(!url.scheme.length || !url.host.length || url.user || url.password ||
@@ -852,6 +907,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     if(self.screen)return;
     self.sessionToken=session;
     self.embyReportedAt=0;
+    self.jellyfinReportedAt=0;self.jellyfinStarted=NO;
+    self.jellyfinPaused=NO;self.jellyfinPosition=isfinite(seconds)&&seconds>0?seconds:0;
     self.reason=nil;self.seekingStart=NO;
     AVURLAsset *asset=nil;
     if ([headers isKindOfClass:NSDictionary.class] && headers.count) {
@@ -883,7 +940,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         double now=CMTimeGetSeconds(t);
         double rate=root.screen.player.rate;
         [root.overlay updateTime:isfinite(now) ? now : 0 rate:isfinite(rate) ? rate : 0];
-        if(root.clip.length || [root embyItemForSession]) [root report:NO error:NO];
+        if(root.clip.length || [root embyItemForSession] || [root.sessionToken hasPrefix:@"jellyfin:"]) [root report:NO error:NO];
     }];
     self.failed=[NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification object:item queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
         [weakSelf failItem:note.object error:note.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey]];
@@ -924,8 +981,28 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 }
 - (void)report:(BOOL)close error:(BOOL)error {
     AVPlayer *p=self.screen.player;
-    double t=CMTimeGetSeconds(p.currentTime),d=CMTimeGetSeconds(p.currentItem.duration);
-    if(!isfinite(t)||!isfinite(d)||d<0){t=0;d=0;}
+    double raw=CMTimeGetSeconds(p.currentTime);
+    double t=raw,d=CMTimeGetSeconds(p.currentItem.duration);
+    if(!isfinite(t)||t<0)t=0;
+    if(!isfinite(d)||d<0)d=0;
+    // Jellyfin 使用独立会话；只有真正开始播放后才上报 Playing。
+    if([self.sessionToken hasPrefix:@"jellyfin:"]) {
+        BOOL advancing=p.timeControlStatus==AVPlayerTimeControlStatusPlaying && !self.seekingStart;
+        double previousPosition=self.jellyfinPosition;
+        if(advancing && isfinite(raw) && raw>=0)self.jellyfinPosition=raw;
+        else if(self.jellyfinStarted && !self.seekingStart && isfinite(raw) && raw>=0)self.jellyfinPosition=raw;
+        BOOL paused=p.rate==0;
+        double now=NSProcessInfo.processInfo.systemUptime;
+        BOOL changed=self.jellyfinStarted && (paused!=self.jellyfinPaused || fabs(self.jellyfinPosition-previousPosition)>3);
+        if(close || advancing || self.jellyfinStarted) {
+            if(close || !self.jellyfinStarted || now-self.jellyfinReportedAt>=10 || changed) {
+                [self.jellyfin reportPlaybackAt:self.jellyfinPosition paused:paused stopped:close failed:error];
+                self.jellyfinReportedAt=now;
+                self.jellyfinPaused=paused;
+                if(!close)self.jellyfinStarted=YES;
+            }
+        }
+    }
     // Emby 会话的进度单独回写服务器；播放器自己的续播进度只对内置片单有意义。
     NSString *embyItem=[self embyItemForSession];
     if(embyItem.length && isfinite(t) && t>=0) {

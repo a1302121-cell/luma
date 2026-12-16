@@ -22,8 +22,7 @@
 - [x] TASK-27 横屏跟随手机横握方向（v0.7.5）。用户澄清「横屏的方向应该是手机的方向」：v0.7.4 固定 LandscapeRight，换个方向横握画面会反。改为读 `UIDevice.orientation` 映射（设备左↔界面右），`viewDidLoad` 开启方向通知，播放页监听 `UIDeviceOrientationDidChangeNotification` 跟随左右切换，竖握/平放忽略；`lastLandscape` 让兜底纠正原路转回。
 - [x] TASK-26 播放方向锁定横屏（v0.7.4）。用户真机反馈「横屏播放时长按画面、松手变竖屏」：原因 `LumaScreen` 的 mask 为 `AllButUpsideDown`，长按后系统按设备物理方向重新布局。改为播放页 `supportedInterfaceOrientations` 只返回 `Landscape`，`viewWillTransitionToSize` 里发现变竖立刻 `lumaSetOrient(Landscape)` 兜底，`viewWillDisappear` 时先锁回竖屏再退出动画。
 - [x] TASK-25 交互打磨（v0.7.3）。① 左滑返回加跟手位移（前 60px 1:1、超出后减速）+ 滑出动画 + 未过阈值回弹，弹层进/退场也补了左右浮入过渡并兼容 `prefers-reduced-motion`；② 线路按清晰度归栏（4K/2K/1080P/720P/480P/360P/其他，栏内再按模块分组，保留原始线路索引）；③ 季数超过 16 自动分页（「季范围」下拉，切页不发请求，选中跨页自动跟随）；④ 原生播放器改为默认横屏（`LumaScreen` 强制横屏进场、可自由旋转；应用级 `supportedInterfaceOrientationsForWindow` 统一定向，退出播放回到竖屏）。
-- [ ] TASK-10 Emby 接入（登录/媒体库/播放进度回写）
-- [ ] TASK-11 Jellyfin 接入
+- [x] TASK-11 Jellyfin 接入（v0.9.0，构建 16）。独立原生 `Jellyfin.{h,m}` 与前端 `jellyfin.js`，账号、令牌、播放会话与 Emby 隔离；媒体库/文件夹/季/集逐层浏览及分页；PlaybackInfo 协商，网页只拿一次性句柄，原生持有流地址和认证信息；播放生命周期回写及失败后重新协商。15 套件 125 项 JS 日志全过，Jellyfin 33 项交付时复跑通过，官方 API 合约 6 项通过。IPA 已于 2026-12-16 补建并校验：`minis://shared/Luma/releases/Luma-0.9.0-build16-unsigned.ipa`。没有真实 Jellyfin 账号，真实服务器及 iPhone 验收仍归 TASK-02。
 - [ ] TASK-12 WebDAV / SMB 浏览与播放
 - [ ] TASK-13 多源合并与去重
 

@@ -94,3 +94,23 @@ test('模块仅接受最新请求的一次回调，取消任务和非法条目�
   c.lumaModuleReply(messages.at(-1).token,{...reply,items:[{id:'unknown'}]});
   assert.equal(replies.at(-1).ok,false);
 });
+
+test('Jellyfin 发给原生的播放消息只有句柄，网页不能注入媒体 URL 或认证头',()=>{
+  const {context:c,messages,stored}=preview();
+  c.openSource({kind:'stream',origin:'jellyfin',playbackId:'opaque-once',itemId:'movie1',
+    url:'https://should-not-be-forwarded.invalid/?ApiKey=private',headers:{Authorization:'private'},
+    session:'jellyfin:spoof',start:999});
+  assert.deepEqual(messages,[{kind:'stream',origin:'jellyfin',playbackId:'opaque-once'}]);
+  assert.equal(stored.size,0);
+});
+
+test('Jellyfin 播放失败重试重新准备强制转码，不再次兑换已经使用过的句柄',()=>{
+  const {context:c,messages,el,run}=preview();
+  run('layers=[{kind:"jellyfinHome"}];function jellyfinPlay(layer,id,force){window.retryJellyfin={id,force}}');
+  c.openSource({kind:'stream',origin:'jellyfin',playbackId:'consumed',itemId:'m1'});
+  c.lumaUpdate({close:true,error:true,reason:'decode'});
+  assert.equal(el('#playIssue').open,true);el('#issueRetry').click();
+  assert.equal(run('nativeSource'),null);
+  assert.deepEqual(JSON.parse(JSON.stringify(c.retryJellyfin)),{id:'m1',force:true});
+  assert.equal(messages.length,1);
+});

@@ -1,16 +1,16 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 当前版本 v0.7.2（构建 10）· 2026-12-16
+## 当前交付 v0.9.0（构建 16）· 2026-12-16
 
-- 产物 `/root/Luma_build/Luma-0.7.2-unsigned.ipa`，24.8MB，ARM64，最低 iOS 16.0，SHA-256 `a7f96db3…468f8`。
-- 共享副本：`/var/minis/shared/Luma/releases/Luma-0.7.2-unsigned.ipa`。
-- Git 提交见 `git log`（v0.7.2）。
-- 本轮三项：
-  1. **选集即自动匹配多线路**：选中集数后自动向所有已启用模块按顺序请求 `loadResource`，按模块分组列在剧集下方（模块名 + 条数 + 字幕/弹幕能力），点任意一条直接起播；加载中显示 spinner 与进度，无线路给「重新匹配」。原生沙箱同一时刻只跑一个模块，因此是顺序执行、每拿到一个就刷新。
-  2. **模块中心卡片排版修复**：首页「模块中心」「TMDB 发现」卡片右侧文案过长会把左侧标题挤成竖排；改为 `.showLink .fill{flex:0 1 auto;min-width:max-content}` + 右侧 `.moreMix` 单行截断。
-  3. **左滑返回**：`#overlay` 上监听触摸，只在屏幕左缘 44px 内起手、横向位移 >76px 才 `popLayer()`；竖直滑动、屏幕中部横滑、`.scroll`/分集网格/下拉框内都不触发。
-- 测试：tmdb 12 项（含 2 项真实响应回放）、全量 79 项 JS + 2 项 C 全过。
-- 预览已验证：卡片标题恢复横排（71×43）、TMDB 详情按模块分组显示 2 组 3 条线路、左滑返回只在边缘生效。
+- **已补齐 IPA 交付**：上一轮完成 Jellyfin 源码与测试后停在 LLVM 位码阶段，没有生成安装包。本轮续做 ARM64 代码生成、链接、打包与手机共享副本校验，没有额外变更功能代码。
+- 下载：`minis://shared/Luma/releases/Luma-0.9.0-build16-unsigned.ipa`
+- 产物 `/root/Luma_build/Luma-0.9.0-unsigned.ipa`，26,059,866 字节（约 24.9 MiB），ARM64，最低 iOS 16.0，未签名；沿用用户已选的自行侧载方式。
+- SHA-256：`ebd112d2787a9a945a975a2bf16c96c27438f70b6f2b7a0619d9ad8538f076ca`；手机共享副本与本机构建一致；ZIP CRC、Info.plist 0.9.0 / 16、ARM64 魔数、Jellyfin 原生类与网页资源均已检查。
+- 0.9.0 内容：独立 Jellyfin 账号与设置、媒体库/文件夹/剧集/季分页浏览、播放协商、原生播放与进度回写；保留 Emby、TMDB、Rex 模块与横屏逻辑。网页只接收一次性播放句柄，不接收 Jellyfin 令牌或流地址；补局域网说明与原生 HTTP 访问配置。
+- 测试：上轮 `.objects/all-tests-v9.json` 记录 15 套件 / 125 项 JS 全过，API 合约 6 项通过；本轮重新运行 Jellyfin 33 项全部通过。构建日志 `.objects/build-v9-delivery.log`。
+- **未验证**：没有真实 Jellyfin 账号，未做真实服务器端到端及 iPhone 起播、转码、续播和退出回写验收。不可把合约/脚本测试等同于真机成功。
+
+> 下文版本段落是历史记录；版本、产物和下一步以本节及文末「下一步」为准。
 
 > 用法：每轮开始先读本文件 + TASKS.md，按「下一步」继续；结束前更新「当前版本 / 已完成 / 下一步」并把改动 commit。
 
@@ -140,17 +140,17 @@
 - IPA 结构检查：Web/engine 下 5 个脚本与 cheerio 均已打包，ARM64、magic 0xfeedfacf。
 
 ## 下一步（按 TASK 优先级）
-用户已选 **A（自行侧载）**。跨会话使用 [下载映屿 v0.7.0](minis://shared/Luma/releases/Luma-0.7.0-build8-unsigned.ipa)。
+用户已选 **A（自行侧载）**。当前交付 [下载映屿 v0.9.0（构建 16）](minis://shared/Luma/releases/Luma-0.9.0-build16-unsigned.ipa)。
 
-1. **TASK-02 真机验收（最高优先）**：装 v0.7.0 后重点核查——模块中心导入/启用/删除、外部模块列表与搜索、详情返回、线路起播（含自定义请求头）、沙箱超时提示、日志页、字幕与弹幕叠加、TMDB 密钥保存与详情页；以及上轮遗留的关闭后再播放、播放超时、文件选择取消、片单分页。
+1. **TASK-02 真机验收（最高优先）**：安装 0.9.0 后验收 Jellyfin 登录、逐级浏览/加载更多、起播与失败重试、退出回写、断点续播；回归 Emby 登录/起播、TMDB、Rex 模块、字幕弹幕和左右横屏。没有真实 Jellyfin 账号时明确保留端到端未验证状态。
 2. **TASK-06**：等用户提供更多真实 Rex 模块做兼容验证；`Widget.alert`/`openWebView` 仍需真机反馈决定是否补原生界面。
-3. **TASK-10 Emby / TASK-11 Jellyfin**：TMDB 完成后下一个大块；两者可共用登录、媒体库与进度回写骨架。
+3. **TASK-12 WebDAV / SMB**：下一数据源任务，用户要求继续时再推进，不在补发安装包时擅自扩展功能。
 4. **TASK-14 剩余**：双字幕同屏、字幕样式设置。
 
 ## 已知限制
 - 原生包需要自行签名安装。**沙箱与原生播放头未经真机验证**（无 iOS 设备/模拟器）。
 - 执行时限依赖私有符号 `JSContextGroupSetExecutionTimeLimit`，取不到时只有超时提示，不能抢占死循环。
-- `Widget.alert`、`Widget.openWebView`、Emby/Jellyfin/WebDAV 未实现。
+- `Widget.alert`、`Widget.openWebView`、WebDAV/SMB 未实现。Emby 与 Jellyfin 已有接入；Jellyfin 真实服务器端到端及真机播放尚未验证。
 - TMDB 需要用户自备密钥；未配置时「TMDB 发现」与详情页会明确提示，模块调用 `Widget.tmdb` 会抛「映屿尚未配置 TMDB 访问」。TMDB 免费额度约 50 次/秒，本代理没有做响应缓存。
 - 字幕与弹幕的**真机显示效果未验证**（无 iOS 设备）：`AVPlayerViewController.contentOverlayView` 叠加、右上角按钮位置与触摸穿透都需真机确认。
 - 弹幕上限 3000 条/次、字幕最多 4 轨、单条 1MB；超大弹幕库会被截断。

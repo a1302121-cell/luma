@@ -92,7 +92,8 @@ function moduleCenter(layer){
   <div class="inline">${native?act('moduleImport','导入模块文件','btn gold'):'<small class="hint">网页预览不能导入模块，请在 iPhone 应用中使用。</small>'}</div>
   <div id="tmdbBox"></div>
   <div id="embyBox"></div>
-  <div id="moduleList"><div class="empty">正在读取模块…</div></div></div>`;
+   <div id="jellyfinBox"></div>
+   <div id="moduleList"><div class="empty">正在读取模块…</div></div></div>`;
  if(native)tmdbRefreshStatus(layer);
  else{
   const box=$('#tmdbBox');
@@ -106,6 +107,13 @@ function moduleCenter(layer){
    if(!box)return;
    box.innerHTML=embyLoginForm();
    embyBindSettings(box,layer);
+  }).catch(()=>{});
+ }
+ if(typeof jellyfinStatus==='function'){
+  jellyfinStatus(true).then(()=>{
+   if(layers.at(-1)!==layer)return;
+   const box=$('#jellyfinBox');
+   if(box){box.innerHTML=jellyfinLoginForm();jellyfinBindSettings(box,layer)}
   }).catch(()=>{});
  }
  refreshModuleCenter(layer);
