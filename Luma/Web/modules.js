@@ -172,6 +172,8 @@ function renderTmdbSettings(box,layer){
 }
 // TMDB 请求同样走带 token 的回复通道，密钥从不下发到网页。
 // 网页预览没有原生代理，用内置示例数据把页面跑起来，方便检查排版。
+const TMDB_EPISODE_PAGE=60;   // 分集一页的格数
+const TMDB_SEASON_PAGE=16;    // 分季一页的格数
 const tmdbDemo={
  'movie/popular':{results:[
   {id:603,title:'黑客帝国',poster_path:'media/spring-p.jpg',backdrop_path:'media/spring.jpg',release_date:'1999-03-30',vote_average:8.2},
@@ -475,8 +477,17 @@ function renderTmdb(layer){
     `<option value="${g}"${page===g?' selected':''}>${g*TMDB_PER_PAGE+1} – ${Math.min((g+1)*TMDB_PER_PAGE,total)}</option>`).join('')}</select></div>`:'';
  const status=layer.loading?'<p class="hint" role="status">正在读取 TMDB…</p>':
   layer.error?`<div class="moduleError">${escapeText(layer.error)} ${act('tmdbRetry','重新读取','pill')}</div>`:'';
+ // 季数太多（如 39 季）时同样分页，避免一大片方格。
+ const SEASON_PER_PAGE=TMDB_SEASON_PAGE;
+ const seasonPages=Math.max(1,Math.ceil(seasons.length/SEASON_PER_PAGE));
+ const seasonPage=Math.min(Math.max(0,Math.floor(layer.seasonGroup||0)),seasonPages-1);
+ const shownSeasons=seasons.slice(seasonPage*SEASON_PER_PAGE,(seasonPage+1)*SEASON_PER_PAGE);
+ const seasonPager=seasons.length>SEASON_PER_PAGE?`<div class="extRanges"><span>季范围</span>
+   <select id="tmdbSeasonRange" aria-label="选择季范围">${Array.from({length:seasonPages},(_,g)=>
+    `<option value="${g}"${seasonPage===g?' selected':''}>第 ${g*SEASON_PER_PAGE+1} – ${Math.min((g+1)*SEASON_PER_PAGE,seasons.length)} 项</option>`).join('')}</select></div>`:'';
  const seasonRows=seasons.length?`<div class="section-title"><h2>季</h2><small>共 ${seasons.length} 季</small></div>
-  <div class="extEpisodes tmdbSeasons">${seasons.map(s=>act('tmdbSeason:'+s.season_number,
+  ${seasonPager}
+  <div class="extEpisodes tmdbSeasons">${shownSeasons.map(s=>act('tmdbSeason:'+s.season_number,
    escapeText(s.name||('第 '+s.season_number+' 季'))+(s.episode_count?`<small>${s.episode_count} 集</small>`:''),
    'extEpisode'+(season===s.season_number?' current':''))).join('')}</div>`:'';
  const selectedIndex=pending?episodes.findIndex(e=>e.episode_number===pending.episode_number):-1;
@@ -512,14 +523,49 @@ function renderTmdb(layer){
    (layer.streamsLoading?'正在匹配线路…':'重新匹配线路')):'请先选择一集';
  const playHtml=playable?act('tmdbPlay',icon('play',16)+`<span>${escapeText(playText)}</span>`,(layer.streamsLoading?'btn gold busy':'btn gold'),'播放'):'';
  // 线路按模块分组列出（与 Rex 一致）：点任意一条就起播。
- const groupBlock=groups.map((group,gi)=>{
-  const rows=(group.streams||[]).map((stream,li)=>act(`tmdbLine:${gi}:${li}`,
-   `<span class="extStreamIcon">${icon('play',16)}</span><span class="fill"><strong>${escapeText(stream.name||('线路 '+(li+1)))}</strong>`+
-   `${stream.description?`<small>${escapeText(stream.description)}</small>`:''}</span>${icon('next',16)}`,'extStreamRow')).join('');
-  const caps=[group.caps?.hasSubtitle?'字幕':'',group.caps?.hasDanmu?'弹幕':''].filter(Boolean).join(' · ');
-  return `<div class="tmdbGroup"><div class="tmdbGroupHead"><strong>${escapeText(group.title)}</strong>
-    <small>${group.streams.length} 条${caps?' · '+caps:''}</small></div>
-   <div class="extStreamList tmdbLines">${rows}</div></div>`;
+ // 线路先按清晰度归栏（1080P / 720P / 其它），栏内再按模块分组：
+ // 一栏下面列出这个清晰度的所有播放源，和 Rex 的线路选择一致。
+ const QUALITY_RANK={'4K':0,'2K':1,'1080P':2,'720P':3,'480P':4,'360P':5};
+ const qualityOf=stream=>{
+  const text=`${stream.name||''} ${stream.description||''}`;
+  const hit=/(2160p|4k|uhd|1440p|2k|1080p|720p|576p|480p|360p)/i.exec(text);
+  if(hit){
+   const q=hit[1].toUpperCase();
+   if(q==='4K'||q==='UHD'||q==='2160P')return '4K';
+   if(q==='2K'||q==='1440P')return '2K';
+   return q;
+  }
+  if(/蓝光|超清|高清/.test(text))return '1080P';
+  return '其他';
+ };
+ // 把「模块 → 线路」拍平成「清晰度 → 模块 → 线路」，同时保留原始索引用于起播。
+ const buckets=new Map();
+ groups.forEach((group,gi)=>{
+  (group.streams||[]).forEach((stream,li)=>{
+   const q=qualityOf(stream);
+   if(!buckets.has(q))buckets.set(q,[]);
+   let entry=buckets.get(q).find(row=>row.id===group.id);
+   if(!entry){entry={id:group.id,title:group.title,caps:group.caps,lines:[]};buckets.get(q).push(entry)}
+   entry.lines.push({stream,gi,li});
+  });
+ });
+ const qualityOrder=[...buckets.keys()].sort((a,b)=>
+  (QUALITY_RANK[a]??9)-(QUALITY_RANK[b]??9)||a.localeCompare(b));
+ const groupBlock=qualityOrder.map(quality=>{
+  const modules=buckets.get(quality);
+  const count=modules.reduce((n,m)=>n+m.lines.length,0);
+  const moduleBlocks=modules.map(entry=>{
+   const rows=entry.lines.map(({stream,gi,li})=>act(`tmdbLine:${gi}:${li}`,
+    `<span class="extStreamIcon">${icon('play',15)}</span><span class="fill"><strong>${escapeText(stream.name||('线路 '+(li+1)))}</strong>`+
+    `${stream.description?`<small>${escapeText(stream.description)}</small>`:''}</span>${icon('next',15)}`,'extStreamRow')).join('');
+   const caps=[entry.caps?.hasSubtitle?'字幕':'',entry.caps?.hasDanmu?'弹幕':''].filter(Boolean).join(' · ');
+   return `<div class="tmdbModule"><div class="tmdbModuleHead"><strong>${escapeText(entry.title)}</strong>
+     <small>${entry.lines.length} 条${caps?' · '+caps:''}</small></div>
+    <div class="extStreamList tmdbLines">${rows}</div></div>`;
+  }).join('');
+  return `<section class="tmdbQuality"><div class="tmdbQualityHead">
+    <span class="qTag">${escapeText(quality)}</span><small>${count} 个播放源</small></div>
+   ${moduleBlocks}</section>`;
  }).join('');
  const lineBlock=layer.mediaType==='movie'||pending?`<div class="section-title"><h2>播放线路</h2>
    <small>${layer.streamsLoading?'匹配中':totalLines?totalLines+' 条 · '+groups.length+' 个模块':'暂无'}</small></div>
@@ -554,6 +600,15 @@ function renderTmdb(layer){
   // 只切换分组，保留已选中的集，不重新请求数据。
   const y=popup.scrollTop;
   layer.epGroup=index;
+  renderTmdb(layer);
+  popup.scrollTop=y;
+ };
+ const seasonRange=$('#tmdbSeasonRange');
+ if(seasonRange)seasonRange.onchange=()=>{
+  const index=Number(seasonRange.value);
+  if(!Number.isSafeInteger(index)||index<0||index>=seasonPages)return;
+  const y=popup.scrollTop;
+  layer.seasonGroup=index;
   renderTmdb(layer);
   popup.scrollTop=y;
  };
@@ -666,6 +721,9 @@ async function tmdbSeason(index){
  const number=Number(index);
  if(!Number.isSafeInteger(number)||number<0)return;
  layer.season=number;layer.episodes=[];layer.pendingEpisode=null;layer.seasonError='';layer.epGroup=0;
+ // 选中季若不在当前页，自动翻到它所在的页，避免看不到高亮。
+ const idx=(layer.seasons||[]).findIndex(s=>s.season_number===number);
+ if(idx>=0)layer.seasonGroup=Math.floor(idx/TMDB_SEASON_PAGE);
  // 换季时作废上一次的线路请求与结果。
  layer.streamSeq=(layer.streamSeq||0)+1;
  layer.groups=[];layer.streamError='';layer.streamsLoading=false;

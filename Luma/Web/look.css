@@ -156,3 +156,27 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .tmdbLines.foot-actions{padding:2px 0 4px}
 .spinner{width:15px;height:15px;border-radius:50%;border:2px solid #ffb47144;border-top-color:#ffb471;animation:spin .8s linear infinite;flex:none}
 @keyframes spin{to{transform:rotate(360deg)}}
+/* 线路按清晰度归栏：一栏一个清晰度，栏内再按模块列出播放源 */
+.tmdbQuality{margin:0 0 16px;border-radius:16px;background:#16191f;overflow:hidden}
+.tmdbQualityHead{display:flex;align-items:center;gap:9px;padding:13px 15px 11px;
+ background:linear-gradient(100deg,#1e222b,#181b22);border-bottom:1px solid #ffffff0d}
+.tmdbQualityHead .qTag{font:700 13px/1 -apple-system,sans-serif;letter-spacing:.06em;
+ color:#24160e;background:linear-gradient(115deg,#ffce91,#ffb471);padding:5px 9px;border-radius:7px}
+.tmdbQualityHead small{font-size:12px;color:var(--muted);margin-left:auto}
+.tmdbModule{padding:11px 15px 3px}
+.tmdbModule+.tmdbModule{border-top:1px solid #ffffff0a}
+.tmdbModuleHead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding-bottom:7px}
+.tmdbModuleHead strong{font-size:13px;font-weight:600;color:#c9cbd2;letter-spacing:.2px}
+.tmdbModuleHead small{font-size:11.5px;color:var(--muted);flex:none}
+.tmdbQuality .extStreamRow{margin-bottom:7px}
+/* 季分页与分集范围共用一个样式 */
+.extRanges select{background:#1a1d23;color:#ffd39e;border-radius:10px;padding:7px 11px;
+ font-size:13.5px;font-weight:600;border:none}
+/* 弹层进出场：进入从右侧浮入，返回从左侧浮回，与左滑手势同一套手感 */
+/* 原有 arrive 动画的 fill:both 会常驻 opacity，盖住跟手时的内联透明度，这里关掉 */
+#overlay{animation:none}
+#overlay.layerIn{animation:lumaLayerIn .26s cubic-bezier(.32,.72,0,1) both}
+#overlay.layerBack{animation:lumaLayerBack .26s cubic-bezier(.32,.72,0,1) both}
+@keyframes lumaLayerIn{from{transform:translate3d(9%,0,0);opacity:.5}to{transform:translate3d(0,0,0);opacity:1}}
+@keyframes lumaLayerBack{from{transform:translate3d(-5%,0,0);opacity:.6}to{transform:translate3d(0,0,0);opacity:1}}
+@media(prefers-reduced-motion:reduce){#overlay.layerIn,#overlay.layerBack{animation:none}}

@@ -370,6 +370,84 @@ test('真实剧集详情：特别篇排到最后，默认选第 1 季，分集�
   assert.match(html, /data-act="tmdbEp:2"[^>]*class="tmdbEp current"/);
 });
 
+test('线路按清晰度归栏：1080P 一栏下列出多个模块的播放源', async () => {
+  const { context, el } = page();
+  const layer = { kind: 'tmdbDetail', moduleId: null, mediaType: 'movie', id: 603, title: '黑客帝国',
+    data: { title: '黑客帝国' }, loading: false, error: '', episodes: null, pendingEpisode: null,
+    streamsLoading: false, scroll: 0,
+    groups: [
+      { id: 'a', title: '甲模块', caps: { hasSubtitle: true, hasDanmu: false }, streams: [
+        { name: '1080P 高清', url: 'https://cdn.example.com/a1.m3u8' },
+        { name: '720P 标清', url: 'https://cdn.example.com/a2.m3u8' }
+      ] },
+      { id: 'b', title: '乙模块', caps: { hasSubtitle: false, hasDanmu: true }, streams: [
+        { name: '1080P 蓝光', url: 'https://cdn.example.com/b1.m3u8' },
+        { name: '4K HDR', url: 'https://cdn.example.com/b2.m3u8' }
+      ] }
+    ] };
+  context.layers.push(layer);
+  context.renderTmdb(layer);
+  const html = el('#overlay').innerHTML;
+  // 4K 排最前，其次 1080P，最后 720P。
+  const order = [...html.matchAll(/class="qTag">([^<]+)</g)].map(m => m[1]);
+  assert.deepEqual(order, ['4K', '1080P', '720P']);
+  // 1080P 一栏里有两个模块的源，合计 2 个播放源。
+  const block = html.slice(html.indexOf('>1080P<'), html.indexOf('>720P<'));
+  assert.match(block, /2 个播放源/);
+  assert.match(block, /甲模块/);
+  assert.match(block, /乙模块/);
+  assert.match(block, /1080P 高清/);
+  assert.match(block, /1080P 蓝光/);
+  // 原始索引仍然正确：4K 是乙模块第 2 条（1:1），720P 是甲模块第 2 条（0:1）。
+  assert.match(html, /data-act="tmdbLine:1:1"/);
+  assert.match(html, /data-act="tmdbLine:0:1"/);
+  // 无清晰度标识的线路归到「其他」。
+  layer.groups = [{ id: 'c', title: '丙模块', streams: [{ name: '默认线路', url: 'https://cdn.example.com/c.m3u8' }] }];
+  context.renderTmdb(layer);
+  assert.match(el('#overlay').innerHTML, /class="qTag">其他</);
+});
+
+test('季数超过 16 时按组显示，切换季范围不发请求并保留当前季高亮', async () => {
+  const { context, el } = page();
+  const seasons = Array.from({ length: 39 }, (_, i) => ({ season_number: i + 1, name: '第 ' + (i + 1) + ' 季', episode_count: 10 }));
+  const layer = { kind: 'tmdbDetail', moduleId: null, mediaType: 'tv', id: 999, title: '长寿剧',
+    data: { name: '长寿剧' }, loading: false, error: '', season: 1, seasons,
+    episodes: [{ episode_number: 1, name: '第一集' }], pendingEpisode: null, streamsLoading: false, scroll: 0 };
+  context.layers.push(layer);
+  context.renderTmdb(layer);
+  let html = el('#overlay').innerHTML;
+  assert.match(html, /<option value="0" selected>第 1 – 16 项<\/option>/);
+  assert.match(html, /<option value="2">第 33 – 39 项<\/option>/);
+  assert.equal((html.match(/data-act="tmdbSeason:/g) || []).length, 16);
+  assert.match(html, /class="extEpisode current"/);
+
+  // 切到第 2 页：只剩 17–32 季，第 1 季不再高亮但仍在数据里。
+  const select = context.document.querySelector('#tmdbSeasonRange');
+  assert.ok(select, '应存在季范围下拉');
+  layer.seasonGroup = 1;
+  context.renderTmdb(layer);
+  html = el('#overlay').innerHTML;
+  assert.match(html, /<option value="1" selected>第 17 – 32 项<\/option>/);
+  assert.match(html, /data-act="tmdbSeason:17"/);
+  assert.doesNotMatch(html, /data-act="tmdbSeason:1"/);
+  assert.equal(seasons.length, 39, '切页不应改动数据');
+});
+
+test('选中不在当前页的季时自动翻到对应页并高亮', () => {
+  const { context, el } = page();
+  const seasons = Array.from({ length: 39 }, (_, i) => ({ season_number: i + 1, name: '第 ' + (i + 1) + ' 季', episode_count: 10 }));
+  const layer = { kind: 'tmdbDetail', moduleId: null, mediaType: 'tv', id: 999, title: '长寿剧',
+    data: { name: '长寿剧' }, loading: false, error: '', season: 1, seasons,
+    episodes: [], pendingEpisode: null, streamsLoading: false, scroll: 0, seasonGroup: 0 };
+  context.layers.push(layer);
+  // tmdbSeason 会重置季分页，并按选中季所在的页设置 seasonGroup。
+  vm.runInContext('tmdbGet=function(){return Promise.resolve({ok:false,error:"测试不请求"})}', context);
+  context.tmdbSeason(20);
+  assert.equal(layer.seasonGroup, 1, '第 20 季在第 2 页');
+  context.renderTmdb(layer);
+  assert.match(el('#overlay').innerHTML, /data-act="tmdbSeason:20"[^>]*class="extEpisode current"/);
+});
+
 test('真实热门列表：20 条都能渲染，海报走 TMDB 图片域名', async () => {
   const popular = fixture('movie-popular.json');
   const { context, el } = page(false);

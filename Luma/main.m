@@ -44,6 +44,32 @@ static NSString *failureReason(NSError *error, BOOL local) {
     return local ? @"file" : @"source";
 }
 
+// 播放器全屏横屏，退出后回到竖屏浏览。
+// 用应用级 supportedInterfaceOrientationsForWindow 统一控制，最稳。
+static UIInterfaceOrientationMask LumaOrientMask = UIInterfaceOrientationMaskPortrait;
+static void lumaSetOrient(UIInterfaceOrientationMask mask) {
+    LumaOrientMask = mask;
+    UIWindowScene *scene = nil;
+    for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
+        if ([s isKindOfClass:UIWindowScene.class]) { scene = (UIWindowScene *)s; break; }
+    }
+    if (!scene) return;
+    if (@available(iOS 16.0, *)) {
+        UIWindowSceneGeometryPreferencesIOS *pref =
+            [[UIWindowSceneGeometryPreferencesIOS alloc]initWithInterfaceOrientations:mask];
+        [scene requestGeometryUpdateWithPreferences:pref errorHandler:^(NSError *error){}];
+    }
+    for (UIWindow *w in scene.windows) [w.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
+}
+
+@interface LumaScreen : AVPlayerViewController @end
+@implementation LumaScreen
+// 播放页允许横竖，但进场强制横屏；用户想竖着看也能转回来。
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {return UIInterfaceOrientationMaskAllButUpsideDown;}
+- (UIInterfaceOrientation)preferredInterfaceOrientationForPresentation {return UIInterfaceOrientationLandscapeRight;}
+- (BOOL)prefersHomeIndicatorAutoHidden {return YES;}
+@end
+
 @interface LumaRoot : UIViewController <WKNavigationDelegate, WKScriptMessageHandler, UIDocumentPickerDelegate>
 @property(nonatomic,strong) WKWebView *web;
 @property(nonatomic,strong) NSURL *indexFile;
@@ -83,6 +109,8 @@ static NSString *failureReason(NSError *error, BOOL local) {
 
 @implementation LumaRoot
 - (UIStatusBarStyle)preferredStatusBarStyle {return UIStatusBarStyleLightContent;}
+// 浏览界面固定竖屏，播放时由 lumaSetOrient 临时放开横屏。
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {return UIInterfaceOrientationMaskPortrait;}
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor=backdrop();
@@ -664,8 +692,10 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     }
     AVPlayerItem *item=asset ? [AVPlayerItem playerItemWithAsset:asset] : [AVPlayerItem playerItemWithURL:url];
     AVPlayer *player=[AVPlayer playerWithPlayerItem:item];
-    self.screen=[AVPlayerViewController new];self.clip=clip;self.stopping=NO;
+    self.screen=[LumaScreen new];self.clip=clip;self.stopping=NO;
     self.screen.modalPresentationStyle=UIModalPresentationFullScreen;
+    // 起播前先允许横屏，present 时系统直接以横屏进场，不会先竖着闪一下。
+    lumaSetOrient(UIInterfaceOrientationMaskLandscape);
     self.screen.allowsPictureInPicturePlayback=NO;
     self.screen.player=player;
     // 字幕与弹幕叠加在系统播放器的内容层上，只让开关按钮接收触摸。
@@ -727,8 +757,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 - (void)finish:(BOOL)error {
     if(!self.screen)return;
     self.stopping=YES;
-    [self.watchdog invalidate];self.watchdog=nil;
-    AVPlayer *p=self.screen.player;
+    [self.watchdog invalidate];self.watchdog=nil;    AVPlayer *p=self.screen.player;
     if(error&&!self.reason)self.reason=failureReason(p.currentItem.error ?: p.error, ((AVURLAsset *)p.currentItem.asset).URL.isFileURL);
     [p pause];[p.currentItem cancelPendingSeeks];[self report:YES error:error];
     if(self.tick)[p removeTimeObserver:self.tick];self.tick=nil;
@@ -740,6 +769,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     self.screen.player=nil;self.screen=nil;self.clip=nil;
     [self.scoped stopAccessingSecurityScopedResource];self.scoped=nil;
     [[AVAudioSession sharedInstance] setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
+    // 播放结束立刻锁回竖屏，浏览界面不会卡在横屏。
+    lumaSetOrient(UIInterfaceOrientationMaskPortrait);
 }
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
@@ -767,6 +798,10 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 @implementation LumaApp
 - (UISceneConfiguration *)application:(UIApplication *)app configurationForConnectingSceneSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     UISceneConfiguration *c=[[UISceneConfiguration alloc]initWithName:@"Default" sessionRole:session.role];c.delegateClass=LumaScene.class; return c;
+}
+// 系统只会在这个 mask 内允许旋转；浏览界面锁竖屏，起播时临时放开横屏。
+- (UIInterfaceOrientationMask)application:(UIApplication *)app supportedInterfaceOrientationsForWindow:(UIWindow *)window {
+    return LumaOrientMask;
 }
 @end
 int main(int argc,char *argv[]){@autoreleasepool {return UIApplicationMain(argc,argv,nil,NSStringFromClass(LumaApp.class));}}
