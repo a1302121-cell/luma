@@ -420,7 +420,8 @@ function openTmdb(fromLayer,item){
  const layer={kind:'tmdbDetail',moduleId:fromLayer?.moduleId||null,mediaType,id,
   title:item.title||item.name||'TMDB',base:item,data:null,error:'',loading:false,
   seasons:null,season:null,episodes:null,seasonError:'',seasonLoading:false,
-  sources:null,scroll:0};
+  sources:null,scroll:0,streams:null,streamError:'',streamsLoading:false,streamSeq:0,
+  pendingEpisode:null,epGroup:0,hasSubtitle:false,hasDanmu:false};
  layers.push(layer);showLayer();
  loadTmdb(layer);
 }
@@ -503,9 +504,31 @@ function renderTmdb(layer){
    ${person.profile_path?`<img src="${escapeText(tmdbImage(person.profile_path,'w185'))}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'<span class="tmdbFace"></span>'}
    <strong>${escapeText(person.name||'')}</strong><small>${escapeText(person.character||'')}</small></div>`).join('')}</div>`:'';
  const playable=!layer.loading&&!layer.error&&(layer.mediaType==='movie'||episodes.length);
- const playText=layer.mediaType==='movie'?'按 TMDB 匹配线路':
-  pending?('播放 '+(pending.name||('第 '+(pending.episode_number??'')+' 集'))):'请先选择一集';
- const playHtml=playable?act('tmdbPlay',icon('play',16)+`<span>${escapeText(playText)}</span>`,'btn gold','播放'):'';
+ const groups=layer.groups||[];
+ const totalLines=groups.reduce((n,g)=>n+(g.streams?.length||0),0);
+ // 选中集数后会自动匹配线路，按钮文案反映当前状态，而不是让用户自己再点一次。
+ const playText=layer.mediaType==='movie'?(totalLines?'播放':(layer.streamsLoading?'正在匹配线路…':'按 TMDB 匹配线路')):
+  pending?(totalLines?'播放 '+(pending.name||('第 '+(pending.episode_number??'')+' 集')):
+   (layer.streamsLoading?'正在匹配线路…':'重新匹配线路')):'请先选择一集';
+ const playHtml=playable?act('tmdbPlay',icon('play',16)+`<span>${escapeText(playText)}</span>`,(layer.streamsLoading?'btn gold busy':'btn gold'),'播放'):'';
+ // 线路按模块分组列出（与 Rex 一致）：点任意一条就起播。
+ const groupBlock=groups.map((group,gi)=>{
+  const rows=(group.streams||[]).map((stream,li)=>act(`tmdbLine:${gi}:${li}`,
+   `<span class="extStreamIcon">${icon('play',16)}</span><span class="fill"><strong>${escapeText(stream.name||('线路 '+(li+1)))}</strong>`+
+   `${stream.description?`<small>${escapeText(stream.description)}</small>`:''}</span>${icon('next',16)}`,'extStreamRow')).join('');
+  const caps=[group.caps?.hasSubtitle?'字幕':'',group.caps?.hasDanmu?'弹幕':''].filter(Boolean).join(' · ');
+  return `<div class="tmdbGroup"><div class="tmdbGroupHead"><strong>${escapeText(group.title)}</strong>
+    <small>${group.streams.length} 条${caps?' · '+caps:''}</small></div>
+   <div class="extStreamList tmdbLines">${rows}</div></div>`;
+ }).join('');
+ const lineBlock=layer.mediaType==='movie'||pending?`<div class="section-title"><h2>播放线路</h2>
+   <small>${layer.streamsLoading?'匹配中':totalLines?totalLines+' 条 · '+groups.length+' 个模块':'暂无'}</small></div>
+  ${groupBlock}
+  ${layer.streamsLoading?`<div class="tmdbLines loading" role="status"><span class="spinner"></span>正在向 ${(layer.noResource||[]).length+groups.length+1} 个模块匹配线路…</div>`:''}
+  ${!layer.streamsLoading&&!totalLines?`<div class="tmdbLines empty">${escapeText(layer.streamError||'还没有匹配到线路')}
+     ${act('tmdbRetry','重新匹配','pill')}</div>`:''}
+  ${!layer.streamsLoading&&totalLines&&layer.noResource?.length?`<p class="hint">${escapeText(layer.noResource.join('、'))} 没有匹配到线路</p>`:''}
+  ${totalLines?`<div class="tmdbLines foot-actions">${act('tmdbRetry','重新匹配','pill')}</div>`:''}`:'';
  const backdropHtml=backdrop?`<div class="tmdbBackdrop"><img src="${escapeText(backdrop)}" alt="" referrerpolicy="no-referrer"></div>`:'';
  popup.innerHTML=`<article class="page externalPage tmdbPage">${header('TMDB')}
   ${backdropHtml}
@@ -520,7 +543,7 @@ function renderTmdb(layer){
   ${data.overview?`<h2>简介</h2><p class="copy">${escapeText(data.overview)}</p>`:''}
   <div id="tmdbProgress" role="status"></div>
   ${seasonRows}${episodeRows}
-  ${layer.sources?renderTmdbSources(layer):''}
+  ${lineBlock}
   ${castRows}
   <div class="foot">${layer.demo?'网页预览示例数据 · ':layer.real?'网页预览 · 真实 TMDB 响应快照 · ':''}TMDB 数据由本机代请求 · 条目 ${layer.id}</div></article>`;
  layer.episodeData=episodes;
@@ -535,92 +558,107 @@ function renderTmdb(layer){
   popup.scrollTop=y;
  };
 }
-function renderTmdbSources(layer){
- const rows=(layer.sources||[]).map((module,i)=>act('tmdbSource:'+i,
-  `<span class="fill"><strong>${escapeText(module.title||module.id)}</strong><small>${escapeText(module.note||'尝试按 TMDB 匹配线路')}</small></span>${icon('next',16)}`,
-  'extStreamRow')).join('');
- return `<div class="section-title"><h2>选择片源模块</h2><small>${(layer.sources||[]).length} 个可用</small></div>
-  <div class="extStreamList">${rows||'<div class="empty">还没有可用的片源模块</div>'}</div>`;
-}
-async function tmdbPickSource(layer){
- if(layer?.kind!=='tmdbDetail'||layer.picking)return;
- layer.picking=true;
- const box=$('#tmdbProgress');if(box)box.textContent='正在读取已启用的模块…';
+// 片源模块候选：当前模块优先，其次上次用过的，其余按列表顺序。
+// 片源模块候选：上次用过的排最前，其余按模块列表顺序。
+async function tmdbPool(){
  const list=await loadModules(true).catch(()=>[]);
- layer.picking=false;
- if(layers.at(-1)!==layer)return;
- if(box)box.textContent='';
- const enabled=(list||[]).filter(m=>m&&m.enabled!==false&&m.id!==layer.moduleId);
- const own=(list||[]).find(m=>m&&m.id===layer.moduleId&&m.enabled!==false);
- const pool=[];
- if(own)pool.push(own);
- for(const module of enabled)if(!pool.some(m=>m.id===module.id))pool.push(module);
- if(!pool.length){toast('请先在模块中心导入并启用片源模块');return}
- // 记住上次用过的片源模块，下次直接按它匹配，少点一步。
+ const enabled=(list||[]).filter(m=>m&&m.enabled!==false);
  const remembered=localStorage.getItem('luma.tmdb.source');
- layer.sources=pool.map(m=>({id:m.id,title:m.title,note:m.description||'按 TMDB 匹配线路',
-  last:m.id===remembered}));
- // 只有一个可用模块就直接用它，不再让用户选。
- if(pool.length===1){layer.moduleId=pool[0].id;layer.sources=null;renderTmdb(layer);await playTmdb(layer);return}
- layer.sources.sort((a,b)=>(b.last?1:0)-(a.last?1:0));
- renderTmdb(layer);
+ return enabled.slice().sort((a,b)=>(b.id===remembered?1:0)-(a.id===remembered?1:0));
 }
-async function tmdbChooseSource(index){
- const layer=layers.at(-1);
- if(layer?.kind!=='tmdbDetail')return;
- const source=layer.sources?.[Number(index)];
- if(!source)return;
- layer.moduleId=source.id;
- // 记住选择，下次同类条目直接用它匹配。
- try{localStorage.setItem('luma.tmdb.source',source.id)}catch(_){}
- layer.sources=null;
- renderTmdb(layer);
- await playTmdb(layer);
+function tmdbModuleTitle(id){
+ const list=moduleCache||[];
+ const row=list.find(m=>m&&m.id===id);
+ return (row&&row.title)||id;
 }
-async function playTmdb(layer){
+// 选中集数后自动匹配线路：像 Rex 一样把所有已启用模块都问一遍，
+// 按模块分组列在剧集下方，点任意一条就起播。
+// 原生沙箱同一时刻只跑一个模块（新请求会取消旧的），所以这里是顺序执行，
+// 每拿到一个模块的结果就刷新一次，线路会陆续出现。
+async function tmdbResolve(layer){
  if(layer?.kind!=='tmdbDetail')return;
- const box=$('#tmdbProgress');
- const season=layer.season;
- const episodeRow=layer.mediaType==='tv'&&season!=null?layer.pendingEpisode:null;
- if(layer.mediaType==='tv'&&!episodeRow){if(box)box.textContent='请先选择一集';return}
- if(!layer.moduleId){
-  if(box)box.textContent='';
-  await tmdbPickSource(layer);
-  return;
+ if(layer.mediaType==='tv'&&(layer.season==null||!layer.pendingEpisode))return;
+ const seq=(layer.streamSeq||0)+1;
+ layer.streamSeq=seq;
+ layer.groups=[];layer.streamError='';layer.streamsLoading=true;
+ layer.noResource=[];
+ renderTmdb(layer);
+ const pending=layer.pendingEpisode;
+ const pool=await tmdbPool();
+ if(layer.streamSeq!==seq||layers.at(-1)!==layer)return;
+ if(!pool.length){
+  layer.streamsLoading=false;
+  layer.streamError='还没有可用的片源模块，先去模块中心导入并启用';
+  renderTmdb(layer);return;
  }
- const caps=await ensureModuleCaps(layer.moduleId);
- if(layers.at(-1)!==layer)return;
- if(!caps.hasResource){toast('这个模块没有播放线路入口');return}
  const title=layer.data?.title||layer.data?.name||layer.title;
- const episodeNumber=episodeRow?.episode_number??layer.pendingEpisode?.episode_number;
- const item={id:layer.id,type:'tmdb',mediaType:layer.mediaType,title,tmdbId:String(layer.id),
-  season:layer.mediaType==='tv'?String(season??1):undefined,
-  episode:episodeNumber!=null?String(episodeNumber):undefined};
- const episode=episodeRow?{id:String(episodeNumber),title:episodeRow.name,episode:episodeNumber,
-  season:season??1,externalSubtitles:[]}:null;
- if(box)box.textContent='正在按 TMDB 匹配线路…';
- cancelExternal();
- // 与 Rex 一致：TMDB 条目的 id 就是 TMDB 编号，season/episode 单独传，
- // 模块据此反向匹配站内条目。不要把剧集编号塞进 id。
+ const episodeNumber=pending?.episode_number;
+ // 与 Rex 一致：TMDB 条目的 id 就是 TMDB 编号，season/episode 单独传。
  const context={id:String(layer.id),type:layer.mediaType,tmdbId:String(layer.id),seriesName:title};
  if(layer.mediaType==='tv'){
-  context.season=String(season??1);
+  context.season=String(layer.season??1);
   if(episodeNumber!=null)context.episode=String(episodeNumber);
  }
- if(episodeRow?.name)context.episodeName=String(episodeRow.name).slice(0,1024);
- if(episodeRow?.air_date)context.airDate=String(episodeRow.air_date);
- const reply=await runExternal(layer.moduleId,{op:'resource',page:1,context,params:{}},45000);
- if(layers.at(-1)!==layer||reply.error==='cancelled')return;
- if(box)box.textContent='';
- if(!reply.ok||!reply.items?.length){
-  if(box)box.textContent=moduleErrors[reply.error]||'没有匹配到可播放线路';
-  return;
+ if(pending?.name)context.episodeName=String(pending.name).slice(0,1024);
+ if(pending?.air_date)context.airDate=String(pending.air_date);
+ const errors=[];
+ for(const module of pool){
+  if(layer.streamSeq!==seq||layers.at(-1)!==layer)return;
+  const caps=await ensureModuleCaps(module.id);
+  if(layer.streamSeq!==seq||layers.at(-1)!==layer)return;
+  if(!caps.hasResource){layer.noResource.push(module.title||module.id);continue}
+  const reply=await runExternal(module.id,{op:'resource',page:1,context,params:{}},60000);
+  if(layer.streamSeq!==seq||layers.at(-1)!==layer||reply.error==='cancelled')return;
+  if(reply.ok&&reply.items?.length){
+   layer.groups.push({id:module.id,title:module.title||module.id,caps,
+    streams:reply.items,at:layer.groups.length});
+   const y=popup.scrollTop;
+   renderTmdb(layer);
+   // 保持阅读位置：线路是从上往下追加的，别让页面乱跳。
+   popup.scrollTop=Math.max(0,y);
+  }else if(reply.ok){
+   layer.noResource.push(module.title||module.id);
+  }else{
+   errors.push(`${module.title||module.id}：${moduleErrors[reply.error]||'匹配失败'}`);
+  }
  }
- const fake={moduleId:layer.moduleId,hasSubtitle:!!caps.hasSubtitle,hasDanmu:!!caps.hasDanmu};
- if(reply.items.length===1){startExternalStream(reply.items[0],fake,item,episode);return}
- layer.scroll=popup.scrollTop;
- layers.push({kind:'extStreams',item,episode,streams:reply.items,selected:-1,scroll:0,
-  moduleId:layer.moduleId,hasSubtitle:!!caps.hasSubtitle,hasDanmu:!!caps.hasDanmu});showLayer();
+ if(layer.streamSeq!==seq||layers.at(-1)!==layer)return;
+ layer.streamsLoading=false;
+ // 记住最后一个给出线路的模块，下次优先问它。
+ const first=layer.groups[0];
+ if(first){try{localStorage.setItem('luma.tmdb.source',first.id)}catch(_){}}
+ if(!layer.groups.length){
+  layer.streamError=errors.length?errors.join('；'):'所有模块都没有匹配到线路';
+ }
+ const y=popup.scrollTop;
+ renderTmdb(layer);
+ popup.scrollTop=Math.max(0,y);
+}
+// 顶部按钮：线路已列出就直接播第一条，否则先匹配再播。
+async function playTmdb(layer){
+ if(layer?.kind!=='tmdbDetail')return;
+ if(layer.mediaType==='tv'&&!layer.pendingEpisode){toast('请先选择一集');return}
+ if(layer.groups?.length&&layer.groups[0].streams.length){tmdbPlayLine(0,0);return}
+ await tmdbResolve(layer);
+ if(layer.groups?.length&&layers.at(-1)===layer)tmdbPlayLine(0,0);
+}
+// 线路按「分组索引:线路索引」定位，便于多模块分组展示。
+function tmdbPlayLine(groupIndex,lineIndex){
+ const layer=layers.at(-1);
+ if(layer?.kind!=='tmdbDetail')return;
+ const group=layer.groups?.[Number(groupIndex)];
+ const stream=group?.streams?.[Number(lineIndex)];
+ if(!stream)return;
+ const title=layer.data?.title||layer.data?.name||layer.title;
+ const pending=layer.mediaType==='tv'?layer.pendingEpisode:null;
+ const episodeNumber=pending?.episode_number;
+ const item={id:layer.id,type:'tmdb',mediaType:layer.mediaType,title,tmdbId:String(layer.id),
+  season:layer.mediaType==='tv'?String(layer.season??1):undefined,
+  episode:episodeNumber!=null?String(episodeNumber):undefined};
+ const episode=pending?{id:String(episodeNumber),title:pending.name,episode:episodeNumber,
+  season:layer.season??1,externalSubtitles:[]}:null;
+ const fake={moduleId:group.id,hasSubtitle:!!group.caps?.hasSubtitle,hasDanmu:!!group.caps?.hasDanmu};
+ startExternalStream(stream,fake,item,episode);
 }
 async function tmdbSeason(index){
  const layer=layers.at(-1);
@@ -628,6 +666,9 @@ async function tmdbSeason(index){
  const number=Number(index);
  if(!Number.isSafeInteger(number)||number<0)return;
  layer.season=number;layer.episodes=[];layer.pendingEpisode=null;layer.seasonError='';layer.epGroup=0;
+ // 换季时作废上一次的线路请求与结果。
+ layer.streamSeq=(layer.streamSeq||0)+1;
+ layer.groups=[];layer.streamError='';layer.streamsLoading=false;
  layer.seasonLoading=true;renderTmdb(layer);
  const reply=await tmdbGet(`tv/${layer.id}/season/${number}`,{language:'zh-CN'});
  if(layers.at(-1)!==layer||layer.season!==number)return;
@@ -643,17 +684,23 @@ function tmdbEpisode(index){
  const row=layer.episodes?.[Number(index)];
  if(!row)return;
  const same=layer.pendingEpisode?.episode_number===row.episode_number;
+ // 同一集再点一次：线路已经列好就不重复请求。
+ if(same&&(layer.groups?.length||layer.streamsLoading))return;
  layer.pendingEpisode=row;
- // 第一次点只选中并高亮，再点同一集才播放；避免误触直接跳走看不到选中状态。
- if(same){playTmdb(layer);return}
+ layer.groups=[];layer.streamError='';
  const y=popup.scrollTop;
  renderTmdb(layer);
  popup.scrollTop=y;
+ // 选中集数即自动匹配线路，不必再点顶部的播放按钮。
+ tmdbResolve(layer).catch(()=>{});
 }
 function tmdbRetry(){
  const layer=layers.at(-1);
  if(layer?.kind==='tmdbHome'){loadTmdbHome(layer);return}
- if(layer?.kind==='tmdbDetail'){if(!layer.data)loadTmdb(layer);else if(layer.season!=null)tmdbSeason(layer.season);}
+ if(layer?.kind!=='tmdbDetail')return;
+ if(!layer.data){loadTmdb(layer);return}
+ if(layer.season!=null&&!layer.episodes?.length){tmdbSeason(layer.season);return}
+ if(layer.pendingEpisode)tmdbResolve(layer).catch(()=>{});
 }
 
 async function loadExternalDetail(layer){

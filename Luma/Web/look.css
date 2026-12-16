@@ -131,3 +131,28 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
  background:var(--amber);padding:2px 7px;border-radius:6px}
 .tmdbPicked strong{flex:none;color:#ffd098;font-weight:650}
 .tmdbPicked small{flex:none;color:var(--muted);font-size:11.5px}
+/* 播放线路：选中集数后自动出现在剧集下方 */
+.tmdbLines{margin:2px 0 14px}
+.tmdbLines.loading,.tmdbLines.empty{display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+ padding:14px 16px;border-radius:14px;background:var(--card);color:var(--muted);font-size:13px;line-height:1.5}
+.tmdbLines.empty{padding:16px}
+.tmdbLines .pill{margin-left:auto}
+.spinner{width:13px;height:13px;border-radius:50%;flex:0 0 auto;
+ border:2px solid rgba(255,255,255,.22);border-top-color:var(--amber,#ffce91);
+ animation:lumaSpin .8s linear infinite}
+@keyframes lumaSpin{to{transform:rotate(360deg)}}
+.btn.busy{opacity:.85}
+/* 模块中心/元数据卡片：右侧文案过长时截断，不能把左侧标题挤成竖排 */
+.showLink .fill{flex:0 1 auto;min-width:max-content}
+.showLink .moreMix{flex:0 1 auto;min-width:0;max-width:56%;overflow:hidden}
+.showLink .moreMix .clip{min-width:0;max-width:100%}
+/* TMDB 线路分组与加载态 */
+.tmdbGroup{margin-bottom:14px}
+.tmdbGroupHead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:0 2px 8px}
+.tmdbGroupHead strong{font-size:14px;color:#ffd39e;letter-spacing:.3px}
+.tmdbGroupHead small{font-size:12px;color:var(--muted)}
+.tmdbLines .extStreamRow{margin-bottom:8px}
+.tmdbLines.loading,.tmdbLines.empty{display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:var(--muted);font-size:13px;padding:10px 2px}
+.tmdbLines.foot-actions{padding:2px 0 4px}
+.spinner{width:15px;height:15px;border-radius:50%;border:2px solid #ffb47144;border-top-color:#ffb471;animation:spin .8s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}

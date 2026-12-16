@@ -105,6 +105,8 @@ function page(native = true) {
   return { context, messages, el, sent: context.sent };
 }
 const flush = () => new Promise(resolve => setImmediate(resolve));
+// 多模块线路是顺序请求的，需要多轮微任务才能全部落地。
+const settle = async (n = 8) => { for (let i = 0; i < n; i++) await flush(); };
 
 test('TMDB 图片路径补全，绝对地址原样保留', () => {
   const { context } = page();
@@ -204,14 +206,18 @@ test('剧集详情加载季列表，选季再按季取分集', async () => {
 
 test('按 TMDB 匹配线路：上下文带 tmdbId/season/episode，单一线路直接起播', async () => {
   const { context, messages } = page();
-  vm.runInContext("moduleCaps.set('a.b',{hasResource:true,hasSubtitle:false,hasDanmu:false});", context);
+  vm.runInContext(`
+    moduleCaps.set('a.b',{hasResource:true,hasSubtitle:false,hasDanmu:false});
+    loadModules=function(){return Promise.resolve([{id:'a.b',title:'示例模块',enabled:true}])};
+  `, context);
   const layer = { kind: 'tmdbDetail', moduleId: 'a.b', mediaType: 'tv', id: 1399, title: '示例剧',
     data: { name: '示例剧' }, loading: false, error: '', season: 1,
     episodes: [{ episode_number: 2, name: '第二集' }], pendingEpisode: { episode_number: 2, name: '第二集' },
     sources: null, scroll: 0 };
   context.layers.push(layer);
-  const job = context.playTmdb(layer);
-  await flush();
+  // 选中集数后会自动匹配，匹配完把线路列出来；起播发生在点线路时。
+  const job = context.tmdbResolve(layer);
+  await settle();
   const request = messages.find(m => m.kind === 'module');
   assert.equal(request.request.op, 'resource');
   assert.deepEqual(request.request.context, {
@@ -222,7 +228,10 @@ test('按 TMDB 匹配线路：上下文带 tmdbId/season/episode，单一线路�
     { name: '线路 1', url: 'https://cdn.example.com/v.m3u8' }
   ] });
   await job;
-  // 起播走 stream 消息，会话号用于补齐字幕与弹幕。
+  assert.equal(layer.groups.length, 1, '线路应按模块分组列在详情页');
+  assert.equal(layer.groups[0].streams.length, 1);
+  // 点线路起播，走 stream 消息，会话号用于补齐字幕与弹幕。
+  context.tmdbPlayLine(0, 0);
   const stream = context.sent.at(-1);
   assert.ok(stream, '应当起播');
   assert.equal(stream.kind, 'stream');
@@ -230,8 +239,12 @@ test('按 TMDB 匹配线路：上下文带 tmdbId/season/episode，单一线路�
   assert.match(stream.session, /^p\d+$/);
 });
 
-test('点一次只选中并高亮，再点同一集才播放；选中态进入 aria-pressed 与 current 类', async () => {
+test('点一次即选中并高亮，同时自动匹配线路；线路列出后点一条起播', async () => {
   const { context, messages, el } = page();
+  vm.runInContext(`
+    moduleCaps.set('a.b',{hasResource:true,hasSubtitle:false,hasDanmu:false});
+    loadModules=function(){return Promise.resolve([{id:'a.b',title:'示例模块',enabled:true}])};
+  `, context);
   const episodes = Array.from({ length: 3 }, (_, i) => ({ episode_number: i + 1, name: '第 ' + (i + 1) + ' 集' }));
   const layer = { kind: 'tmdbDetail', moduleId: 'a.b', mediaType: 'tv', id: 1399, title: '示例剧',
     data: { name: '示例剧' }, loading: false, error: '', season: 1, seasons: [{ season_number: 1, name: '第 1 季', episode_count: 3 }],
@@ -240,21 +253,31 @@ test('点一次只选中并高亮，再点同一集才播放；选中态进入 a
   context.renderTmdb(layer);
   assert.match(el('#overlay').innerHTML, /请先选择一集/);
 
-  // 第一次点击：只选中，不发起任何请求。
+  // 第一次点击：选中并高亮，同时自动匹配线路（不再要求点顶部按钮）。
   context.tmdbEpisode(1);
-  await flush();
-  assert.equal(messages.filter(m => m.kind === 'module').length, 0, '第一次点击不应请求线路');
+  await settle();
   assert.equal(layer.pendingEpisode.episode_number, 2);
   let html = el('#overlay').innerHTML;
   assert.match(html, /data-act="tmdbEp:1"[^>]*class="tmdbEp current"[^>]*aria-pressed="true"/);
   assert.match(html, /第 2 集/);
-  assert.match(html, /播放 第 2 集/);
   assert.equal((html.match(/tmdbEp current/g) || []).length, 1, '只应有一集高亮');
+  assert.ok(messages.filter(m => m.kind === 'module').length >= 1, '选中集数应自动匹配线路');
 
-  // 再点同一集：开始匹配线路。
-  context.tmdbEpisode(1);
-  await flush();
-  assert.equal(messages.filter(m => m.kind === 'module').length, 1, '第二次点击应请求线路');
+  // 收到线路：直接列在剧集下方，点一条就起播。
+  const request = messages.find(m => m.kind === 'module');
+  context.lumaExternalReply(request.token, { ok: true, items: [
+    { name: '线路甲', url: 'https://cdn.example.com/a.m3u8' },
+    { name: '线路乙', url: 'https://cdn.example.com/b.m3u8' }
+  ] });
+  await settle(12);
+  html = el('#overlay').innerHTML;
+  assert.match(html, /播放线路/);
+  assert.match(html, /data-act="tmdbLine:0:0"/);
+  assert.match(html, /线路甲/);
+  context.tmdbPlayLine(0, 1);
+  const stream = context.sent.at(-1);
+  assert.equal(stream.kind, 'stream');
+  assert.equal(stream.url, 'https://cdn.example.com/b.m3u8');
 });
 
 test('集数超过 60 集按组显示，切换分组不发请求且保留选中集', async () => {
@@ -277,11 +300,11 @@ test('集数超过 60 集按组显示，切换分组不发请求且保留选中�
   assert.match(html, /<option value="1" selected>61 – 120<\/option>/);
   // 第 65 集在第二组，并保持选中。
   assert.match(html, /data-act="tmdbEp:64"[^>]*class="tmdbEp current"[^>]*aria-pressed="true"/);
-  assert.match(html, /播放 第 65 集/);
+  assert.match(html, /已选/);
 });
 
-test('只有一个片源模块时直接匹配起播，不再让用户选择', async () => {
-  const { context, messages } = page();
+test('多个模块全部列出线路，点第一条起播', async () => {
+  const { context, messages, el } = page();
   vm.runInContext(`
     moduleCaps.set('only.one',{hasResource:true,hasSubtitle:false,hasDanmu:false});
     moduleCache=[{id:'only.one',title:'唯一模块',enabled:true}];
@@ -291,13 +314,17 @@ test('只有一个片源模块时直接匹配起播，不再让用户选择', as
   const layer = { kind: 'tmdbDetail', moduleId: null, mediaType: 'movie', id: 603, title: '黑客帝国',
     data: { title: '黑客帝国' }, loading: false, error: '', episodes: null, sources: null, scroll: 0 };
   context.layers.push(layer);
-  const job = context.playTmdb(layer);
-  await flush(); await flush();
-  assert.equal(layer.moduleId, 'only.one', '应自动选中唯一模块');
-  assert.equal(layer.sources, null, '不应显示模块选择列表');
+  const job = context.tmdbResolve(layer);
+  await settle();
   const request = messages.find(m => m.kind === 'module');
   assert.ok(request, '应直接请求线路');
   assert.equal(request.request.context.tmdbId, '603');
+  context.lumaExternalReply(request.token, { ok: true, items: [
+    { name: '唯一线路', url: 'https://cdn.example.com/only.m3u8' }
+  ] });
+  await job; await settle();
+  assert.equal(layer.groups.length, 1, '线路按模块分组列出');
+  assert.match(el('#overlay').innerHTML, /唯一线路/);
 });
 
 // 真实 TMDB 响应回放：用 2026-12-16 抓下来的《权力的游戏》数据验证字段假设。
