@@ -19,13 +19,15 @@ const playbackIssues={
  remux:['本机兼容播放失败','这段视频未能完成 MKV 重封装。请检查网络或尝试其他版本；DTS、TrueHD、HDR／杜比视界和图形字幕暂不保证兼容。'],
  bridge:['播放器暂时不可用','请关闭当前页面后重新打开。']
 };
-function showIssue(source,code){
+function showIssue(source,code,detail){
  if(!source){toast('视频无法播放，请重新选择');return}
  recovery=source;
  let [title,body]=playbackIssues[code]||playbackIssues.source;
  if(source.origin==='emby'&&['format','decode','source','access'].includes(code)) {
   body='Emby 可能返回了系统不支持的编码或封装。点「兼容重试」会重新协商 HLS，或对兼容编码的 MKV 在本机无损重封装；不需要服务器转码权限。';
  }
+ // 原生侧已经知道具体原因（网络、编码标记等）时直接显示，比笼统提示有用。
+ if(typeof detail==='string'&&detail.trim())body=detail.trim();
  $('#issueTitle').textContent=title;
  $('#issueText').textContent=source.kind==='stream' ? body+' 也可以返回后切换线路或重新获取。' : source.kind!=='url' && ['startTimeout','stall','source'].includes(code)
    ? (source.kind==='clip'?playbackIssues.clip[1]:playbackIssues.file[1]) : body;
@@ -83,7 +85,7 @@ function openSource(source){
  if(source.kind==='url'&&navigator.onLine===false){showIssue(source,'offline');return}
  playWeb(source);
 }
-window.lumaUpdate=({id,t,d,done,close,error,reason})=>{
+window.lumaUpdate=({id,t,d,done,close,error,reason,detail})=>{
  const source=nativeSource;
  if(id)track(id,t,d,done);
  if(!close&&!error)return;
@@ -96,7 +98,7 @@ window.lumaUpdate=({id,t,d,done,close,error,reason})=>{
    toast('正在自动切换 Emby 兼容播放…');embyPlay(layer,source.itemId,true);return;
   }
  }
- if(error)showIssue(source,source?.kind==='clip'&&reason==='file'?'clip':reason);
+ if(error)showIssue(source,source?.kind==='clip'&&reason==='file'?'clip':reason,detail);
 };
 function releaseWeb(){
  const s=playing;if(!s)return;

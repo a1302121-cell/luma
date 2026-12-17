@@ -300,12 +300,13 @@ static void remuxSend(int fd, const void *bytes, size_t length) {
     self.produced=seconds;
     [self publishIfReady:NO];
     [self.condition lock];[self.condition broadcast];[self.condition unlock];
-    // 起播前先多备一点，起播后跟随观看位置限流。
-    double lead=self.prepared?60:0;
+    // 起播前必须先放行一段，否则第一段写完就卡在这里，
+    // 而发布又要求至少两段 → 永远等不到第二段，界面停在「正在准备」。
+    double lead=self.prepared?60:30;
     while(![self cancelled]&&seconds-self.position>lead) {
         [NSThread sleepForTimeInterval:0.25];
         [self publishIfReady:NO];
-        lead=self.prepared?60:0;
+        lead=self.prepared?60:30;
     }
 }
 - (void)started:(double)offset {

@@ -18,6 +18,7 @@ for unit in ModuleEngine ModuleStore ModuleSandbox TMDB Emby Jellyfin Overlay ma
   # 仅检查当前编译单元使用的本地头，避免无关引擎重复编译。
   case "$unit" in
     main) set -- Luma/*.h ;;
+    Emby) set -- Luma/Emby.h Luma/EmbyPlayback.h Luma/EmbyPlayback.inc ;;
     *) set -- "Luma/$unit.h" ;;
   esac
   for dependency in "Luma/$unit.m" "$@"; do
@@ -34,8 +35,8 @@ for unit in ModuleEngine ModuleStore ModuleSandbox TMDB Emby Jellyfin Overlay ma
     printf '%s' "$compile_flags" > "$stamp"
   fi
 done
-# 纯 C 内核：字幕与 MKV 重封装，与电脑端单测共用同一份源码。
-for unit in Subtitle MkvRemux; do
+# 纯 C 内核：字幕、MKV 重封装与 MP4 采样条目扫描，与电脑端单测共用同一份源码。
+for unit in Subtitle MkvRemux Mp4Patch; do
   if [ ! -f ".objects/$unit.o" ] || [ "Luma/$unit.c" -nt ".objects/$unit.o" ] || [ "Luma/$unit.h" -nt ".objects/$unit.o" ]; then
     echo "  $unit.c"
     clang $c_flags -c "Luma/$unit.c" -o ".objects/$unit.o"
@@ -46,11 +47,18 @@ if [ ! -f .objects/Remux.o ] || [ Luma/Remux.m -nt .objects/Remux.o ] || [ Luma/
   echo "  Remux.m"
   clang $compile_flags -c Luma/Remux.m -o .objects/Remux.o
 fi
+# MP4 hev1 → hvc1 本地代理。
+if [ ! -f .objects/Mp4Proxy.o ] || [ Luma/Mp4Proxy.m -nt .objects/Mp4Proxy.o ] || [ Luma/Mp4Patch.h -nt .objects/Mp4Proxy.o ]; then
+  echo "  Mp4Proxy.m"
+  clang $compile_flags -emit-llvm -c Luma/Mp4Proxy.m -o "$STAGE/Mp4Proxy.bc"
+  clang -target arm64-apple-ios16.0 -isysroot "$SDK" -O0 \
+    -fintegrated-cc1 -fno-crash-diagnostics -c "$STAGE/Mp4Proxy.bc" -o .objects/Mp4Proxy.o
+fi
 echo "-- 2/4 链接"
 ld64.lld -arch arm64 -platform_version ios 16.0 16.5 -syslibroot "$SDK" -o "$STAGE/Luma" \
   .objects/main.o .objects/ModuleEngine.o .objects/ModuleStore.o .objects/ModuleSandbox.o \
   .objects/TMDB.o .objects/Emby.o .objects/Jellyfin.o .objects/Overlay.o .objects/Subtitle.o \
-  .objects/MkvRemux.o .objects/Remux.o \
+  .objects/MkvRemux.o .objects/Remux.o .objects/Mp4Patch.o .objects/Mp4Proxy.o \
   -framework UIKit -framework WebKit -framework AVKit -framework AVFoundation \
   -framework UniformTypeIdentifiers -framework CoreMedia -framework Foundation \
   -framework JavaScriptCore -framework CoreGraphics -framework QuartzCore -framework Security -lobjc -lSystem

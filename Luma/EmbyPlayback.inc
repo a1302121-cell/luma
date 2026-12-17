@@ -14,6 +14,20 @@
         @"ContainerProfiles": @[], @"SubtitleProfiles": @[]
     };
 }
+// iOS 的 AVPlayer 只接受 hvc1 标记的 HEVC；hev1 会「音频正常、视频黑屏」。
+// 这两种标记的差别只在采样条目的四个字节，交给本地代理改写即可，不需要转码。
+- (BOOL)hev1VideoSource:(NSDictionary *)source {
+    if (!LumaEmbyMP4Container(embyString(source[@"Container"]).UTF8String)) return NO;
+    NSArray *streams = [source[@"MediaStreams"] isKindOfClass:NSArray.class] ? source[@"MediaStreams"] : @[];
+    for (id value in streams) {
+        if (![value isKindOfClass:NSDictionary.class]) continue;
+        if (![embyString(value[@"Type"]) isEqual:@"Video"]) continue;
+        NSString *codec = embyString(value[@"Codec"]).lowercaseString;
+        NSString *tag = embyString(value[@"CodecTag"]).lowercaseString;
+        if ((!codec.length || [codec isEqual:@"hevc"] || [codec isEqual:@"h265"]) && [tag isEqual:@"hev1"]) return YES;
+    }
+    return NO;
+}
 - (BOOL)nativeVideoSource:(NSDictionary *)source requireMP4:(BOOL)requireMP4 {
     if (requireMP4 && !LumaEmbyMP4Container(embyString(source[@"Container"]).UTF8String)) return NO;
     NSArray *streams = [source[@"MediaStreams"] isKindOfClass:NSArray.class] ? source[@"MediaStreams"] : @[];
@@ -105,7 +119,7 @@
                 if (![source isKindOfClass:NSDictionary.class] || !embyIdentifier(embyString(source[@"Id"]))) continue;
                 if ([source[@"RequiresOpening"] isEqual:@YES] || [source[@"RequiresClosing"] isEqual:@YES]) continue;
                 NSString *path = nil;
-                if (pass == 0 && LumaEmbyAllowStatic(force, [source[@"SupportsDirectPlay"] boolValue], [self nativeVideoSource:source requireMP4:YES])) {
+                if (pass == 0 && LumaEmbyAllowStatic(force, [source[@"SupportsDirectPlay"] boolValue], [self nativeVideoSource:source requireMP4:YES] && ![self hev1VideoSource:source])) {
                     path = embyString(source[@"DirectStreamUrl"]);
                     if (!path.length) path = [NSString stringWithFormat:@"Videos/%@/stream?Static=true&MediaSourceId=%@&PlaySessionId=%@&DeviceId=%@", itemId, source[@"Id"], session, [self deviceId]];
                     method = @"DirectStream";
@@ -117,6 +131,10 @@
                     [@[@"mkv", @"matroska", @"webm"] containsObject:embyString(source[@"Container"]).lowercaseString]) {
                     path = [NSString stringWithFormat:@"Videos/%@/stream?Static=true&MediaSourceId=%@&PlaySessionId=%@&DeviceId=%@", itemId, source[@"Id"], session, [self deviceId]];
                     method = @"LocalRemux";
+                } else if (pass == 1 && [self nativeVideoSource:source requireMP4:NO] && [self hev1VideoSource:source]) {
+                    // MP4 + HEVC(hev1)：本机代理把采样条目改写成 hvc1，仍走系统播放器。
+                    path = [NSString stringWithFormat:@"Videos/%@/stream?Static=true&MediaSourceId=%@&PlaySessionId=%@&DeviceId=%@", itemId, source[@"Id"], session, [self deviceId]];
+                    method = @"LocalProxy";
                 }
                 if (path.length) streamURL = [self playbackURL:path base:base token:account[@"token"]];
                 if (streamURL) { selected = source; break; }

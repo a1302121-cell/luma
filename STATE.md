@@ -1,18 +1,30 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 当前交付 v0.9.3（构建 19）· 2026-12-17
+## 当前交付 v0.9.4（构建 20）· 2026-12-17
 
-- 下载：`minis://shared/Luma/releases/Luma-0.9.3-build19-unsigned.ipa`
-- 产物 `/root/Luma_build/Luma-0.9.3-unsigned.ipa`，26,113,683 字节（约 24.9 MiB），ARM64，最低 iOS 16.0，未签名；沿用自行侧载。
-- SHA-256：`3be4d9808f358056f21bfa782e927240461d34cc3b1edf940b2c0dda4cdddbfa`；手机共享副本与本机构建一致。
-- v0.9.3 内容（用户反馈「部分视频点播放后只提示正在准备 Emby 播放、没有播放窗口」+ 要求查看每集媒体信息）：
-  1. **Emby 单集媒体信息**：`emby.js` 新增 `embyLoadMediaInfo`，按条目 ID 请求 `Fields=MediaSources,MediaStreams`；详情页显示容器/视频编码与 Profile/分辨率/位深/像素格式/帧率/HDR、音频轨与字幕轨；切集、切季、打开新详情都会清空并按新 ID 重新请求，用 `mediaInfoSeq` 丢弃过期响应；失败给中文提示并可「重试」。不显示路径、播放地址或令牌。
-  2. **请求超时**：`modules.js` 的 `moduleBridge` 支持可选超时；Emby 普通请求 25 秒、`embyPlay` 45 秒，超时回 `timeout` 文案，界面不再无限停在加载态。
-  3. **禁止音频单轨 HLS**：`MkvRemux.c` 的 `select_tracks` 在没有可识别视频轨时返回 `MKV_E_UNSUPPORT` 并提示「没有识别到可播放的视频轨，已阻止生成只有声音的播放流」，不再生成只有声音的流；`remux_run` 保留该具体文案不被通用提示覆盖。
-  4. 起播 toast 区分「本机重封装」与「系统播放器」两条路径。
-- 回归：`tests/emby.test.cjs` 22 项全过（新增切集请求、旧响应隔离、隐私字段不外露、错误重试）；modules 7、center 5 通过；`scripts/test_mkv_remux.sh` ALL PASS（H.264/AAC 300 帧、H.264 BlockGroup 300 帧、HEVC/AC3 250 帧、音频单轨被拒、续播 6s→50 帧、取消 rc=1）。
-- IPA 校验：ZIP CRC 正常、plist 0.9.3/19、散列与共享副本一致。
-- **仍未验证**：真机安装 v0.9.3 后（a）第 8 集是否出画面、（b）点播放是否还会卡在「正在准备」、（c）媒体信息面板在真实服务器上的显示是否正确。若第 8 集仍黑屏，直接用新增的媒体信息面板对比第 8 集与第 34 集的视频编码/位深/分辨率即可定位。
+- 下载：`minis://shared/Luma/releases/Luma-0.9.4-build20-unsigned.ipa`
+- 产物 `/root/Luma_build/Luma-0.9.4-unsigned.ipa`，26,126,029 字节（约 24.9 MiB），ARM64，最低 iOS 16.0，未签名；沿用自行侧载。
+- SHA-256：`e214a54fd203752de37955b72b30115c9cde101383742b1236017340ed83fbe5`；手机共享副本与本机构建一致。
+- v0.9.4 修复两个真机反馈的根因（均已用真实 Emby 服务器数据核实）：
+  1. **《爱的二八定律》第 8 集 HEVC 只有声音没有画面**：Emby 实测 PlaybackInfo 里该集视频 `CodecTag = hev1`（第 34 集 h264 `avc1`）。iOS AVPlayer 只接受 hvc1；hev1 会「能读文件、音频正常、视频黑屏」。该 MP4 的 `moov` 在文件头且 `hvcC` 内联完整 VPS/SPS/PPS，所以只需把采样条目类型 4 字节改成 `hvc1`，不用转码。
+     - 新增 `Luma/Mp4Patch.{h,c}`：纯 C 遍历 moov/trak/mdia/minf/stbl 盒子树，找到 `stsd` 里「hev1 + 内有 hvcC」的视觉采样条目，记录类型字段的绝对偏移。主机驱动 `tests/mp4patch.c` 验证偏移 469，替换后 ffprobe 读出 `hvc1`、其余码流不变。
+     - 新增 `Luma/Mp4Proxy.{h,m}`：`LumaMp4Proxy` 起本地回环 HTTP 代理，支持 HEAD 与 Range；扫头部（找不到再扫尾部 8MB），按 AVPlayer 的 Range 请求把上游字节转发下去，并在命中偏移处把类型字段替换成 `hvc1`；每个客户端连接独立的 `LumaMp4Stream` 状态，不共享。
+     - `EmbyPlayback.inc`：新增 `hev1VideoSource:`；第一遍 DirectPlay 排除 hev1；第二遍判定 MP4 + 兼容编码 + hev1 时 `method = @"LocalProxy"`，走 `Videos/{id}/stream?Static=true`。
+     - `main.m`：新增 `proxy` 属性、`startProxy:`（扫描成功才 present 系统播放器，失败把具体原因回给界面）、关闭时 `[self.proxy stop]`。
+     - `emby.js`：`method` 接受 `LocalProxy`，toast「Emby 已响应，正在修正视频编码标记…」。
+  2. **《安乐传》第 7 集 MKV（H.264 Main + EAC3）卡在「正在准备本机兼容播放窗口」不弹播放器**：`Remux.m` 的 `progress:` 里起播前 `lead=0`，播放位置也是 0 → 内核写出第一段（约 4 秒）后被 `while(seconds-self.position>lead)` 阻塞，而 `publishIfReady:` 要求至少 2 段才发布 → 自锁。改为起播前 `lead=30` 秒，起播后 60 秒。
+- 附带：`rejectSource:detail:` 把原生侧具体失败原因传给界面；`playback.js` 的 `showIssue` 在最后一参有内容时直接显示该原因（比笼统的「本机兼容播放失败」有用）。`build.sh` 的依赖检查补上 `Emby` 的 `EmbyPlayback.inc`、并加入 `Mp4Patch`（C）与 `Mp4Proxy`（ObjC）两个编译单元。`scripts/bump_version.py` 一键同步版本号；`scripts/test_frontend.sh` 逐文件跑回归。
+- 回归：前端 14 套件 117 项全过（emby 22、protocol 9、modules 7、center 5、items 10、tmdb 15、jellyfin 33、external 7、demo 4、danmu 3、extras 4、storage 2、wushunyun 10、journey 1、bridge 7）；`scripts/test_mkv_remux.sh` ALL PASS（H.264/AAC 300、BlockGroup 300、HEVC/AC3 250、音频单轨被拒、续播 6s→50 帧、取消 rc=1）。
+- IPA 校验：ZIP CRC 正常、plist 0.9.4/20、散列与共享副本一致；二进制含 `LumaMp4ScanHev1`、`LumaMp4Proxy`、`hvc1`。
+- **仍未验证**：真机 v0.9.4 上（a）第 8 集是否出画面、（b）《安乐传》第 7 集是否弹出播放器并正常播放、（c）代理路径的续播与进度回写。另：若 MP4 的 moov 在文件末尾且大于 8MB，尾部扫描可能找不到（头部 moov 是常见情况）。
+- 排查工具：`/root/emby_eps.json`（33 集真实 MediaSources）、`/root/ep8_head.bin`（第 8 集前 3MB）、`/root/ep8_pinfo.json`（PlaybackInfo 实测）。服务器账号密码为空，curl 登录返回 200。
+
+## v0.9.3（构建 19）· 2026-12-17
+
+- 下载：`minis://shared/Luma/releases/Luma-0.9.3-build19-unsigned.ipa`（26,113,683 字节，SHA-256 `3be4d980…dbfa`）
+- Emby 单集媒体信息面板（按集 ID 请求 `Fields=MediaSources,MediaStreams`，切集重取、`mediaInfoSeq` 代次隔离、中文失败原因 + 重试，不显示路径/令牌）；`moduleBridge` 可选超时（普通 25s、起播 45s）；`MkvRemux.c` 无可识别视频轨时拒绝生成音频单轨。
+- 回归：emby 22、modules 7、center 5 通过；`test_mkv_remux.sh` ALL PASS。
+- 真机反馈：第 8 集仍只有声音，第 34 集有画面。媒体信息对比发现第 8 集 HEVC Main、第 34 集 H.264 High（详见 v0.9.4 根因）。
 
 ## v0.9.2（构建 18）· 2026-12-17
 
@@ -168,11 +180,12 @@
 - IPA 结构检查：Web/engine 下 5 个脚本与 cheerio 均已打包，ARM64、magic 0xfeedfacf。
 
 ## 下一步（按 TASK 优先级）
-用户已选 **A（自行侧载）**。当前交付 [下载映屿 v0.9.3（构建 19）](minis://shared/Luma/releases/Luma-0.9.3-build19-unsigned.ipa)。
+用户已选 **A（自行侧载）**。当前交付 [下载映屿 v0.9.4（构建 20）](minis://shared/Luma/releases/Luma-0.9.4-build20-unsigned.ipa)。
 
-1. **TASK-02 真机验收（最高优先）**：装 0.9.3 后复测《爱的二八定律》第 8 集是否出画面；点播放是否还会停在「正在准备 Emby 播放」；打开第 8 集与第 34 集的详情页，用新增的媒体信息面板对比两集的视频编码/Profile/位深/分辨率/音频格式，把差异发回来。
-2. 若真机对本机重封装的 MKV 播放失败，优先看 `Remux.m` 的 `lastError` 文案与 `LumaMkvToHls` 返回码，再考虑 `HLS` 分片写出的时间戳/`tfdt` 或 `styp` 兼容问题（AVPlayer 对 EVENT 列表与 init 段的要求）。
-3. **TASK-06 / TASK-12 / TASK-14 剩余**：等用户指令。
+1. **TASK-02 真机验收（最高优先）**：装 0.9.4 后复测两件事——（a）《爱的二八定律》第 8 集（HEVC/`hev1`）是否出画面；（b）《安乐传》第 7 集（MKV + EAC3）点播放是否正常弹出播放器。失败时界面会显示原生给出的具体原因，直接把它发回来。
+2. 若第 8 集仍黑屏：先确认 toast 是否显示「正在修正视频编码标记」，再看是否有「这个视频的 HEVC 标记无法修正」——后者说明 moov 位置或参数集不满足改写条件，需要换方案（下载后本地重写，或改走本机重封装路径）。
+3. 若 MKV 仍卡住：检查 `Remux.m` 的 `progress:` 限流（起播前 30 秒）与 `publishIfReady:` 的 2 段门槛，并确认 `LumaMkvToHls` 是否在写出首段后就返回错误。
+4. **TASK-06 / TASK-12 / TASK-14 剩余**：等用户指令。
 ## 已知限制
 - 原生包需要自行签名安装。**沙箱与原生播放头未经真机验证**（无 iOS 设备/模拟器）。
 - 执行时限依赖私有符号 `JSContextGroupSetExecutionTimeLimit`，取不到时只有超时提示，不能抢占死循环。

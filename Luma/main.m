@@ -8,6 +8,7 @@
 #import "Jellyfin.h"
 #import "Overlay.h"
 #import "Remux.h"
+#import "Mp4Proxy.h"
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import <AVFoundation/AVFoundation.h>
@@ -165,6 +166,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,assign) BOOL embyPaused;
 @property(nonatomic,assign) double embyPosition;
 @property(nonatomic,strong) LumaRemux *remux;
+@property(nonatomic,strong) LumaMp4Proxy *proxy;
 @property(nonatomic,assign) BOOL preparingRemux;
 @property(nonatomic,assign) double remuxOffset;
 @property(nonatomic,strong) LumaOverlay *overlay;
@@ -381,6 +383,12 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 }
 - (void)rejectSource:(NSString *)reason {
     [self notifyWeb:@{@"close":@YES, @"error":@YES, @"reason":reason}];
+}
+- (void)rejectSource:(NSString *)reason detail:(NSString *)detail {
+    NSMutableDictionary *message=[NSMutableDictionary dictionaryWithDictionary:@{@"close":@YES, @"error":@YES, @"reason":reason}];
+    // 原生侧知道具体原因（例如「服务器不支持分段读取」），带到界面上比笼统提示有用。
+    if(detail.length)message[@"detail"]=detail;
+    [self notifyWeb:message];
 }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView { [self loadSite]; }
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))respond {
@@ -674,6 +682,9 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         if([prepared[@"method"] isEqual:@"LocalRemux"]) {
             [self startRemux:prepared];return;
         }
+        if([prepared[@"method"] isEqual:@"LocalProxy"]) {
+            [self startProxy:prepared];return;
+        }
         self.remuxOffset=0;
         url=prepared[@"url"];headers=prepared[@"headers"];seek=[prepared[@"resume"] doubleValue];
         session=[@"emby:" stringByAppendingString:prepared[@"itemId"]];longResume=YES;
@@ -920,6 +931,26 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         [task resume];
     }
 }
+- (void)startProxy:(NSDictionary *)prepared {
+    self.preparingRemux=YES;
+    LumaMp4Proxy *proxy=[LumaMp4Proxy new];self.proxy=proxy;
+    double resume=[prepared[@"resume"] doubleValue];
+    __weak typeof(self) weakSelf=self;
+    [proxy startWithURL:prepared[@"url"] headers:prepared[@"headers"] completion:^(NSURL *url, NSString *error) {
+        LumaRoot *root=weakSelf;
+        if(!root || root.proxy!=proxy)return;
+        root.preparingRemux=NO;
+        if(!url || error) {
+            [proxy stop];root.proxy=nil;
+            [root.emby reportPlaybackAt:resume paused:YES stopped:YES failed:YES];
+            [root rejectSource:@"remux" detail:error];return;
+        }
+        root.remuxOffset=0;root.longResume=YES;
+        NSString *session=[@"emby:" stringByAppendingString:prepared[@"itemId"]];
+        [root start:url clip:@"" at:MAX(0,resume) headers:nil subtitles:nil danmu:nil session:session];
+        root.embyPosition=resume;
+    }];
+}
 - (void)startRemux:(NSDictionary *)prepared {
     self.preparingRemux=YES;
     LumaRemux *remux=[LumaRemux new];self.remux=remux;
@@ -933,7 +964,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         if(!url || error) {
             [remux stop];root.remux=nil;
             [root.emby reportPlaybackAt:resume paused:YES stopped:YES failed:YES];
-            [root rejectSource:@"remux"];return;
+            [root rejectSource:@"remux" detail:error];return;
         }
         root.remuxOffset=offset;root.longResume=YES;
         NSString *session=[@"emby:" stringByAppendingString:prepared[@"itemId"]];
@@ -1088,6 +1119,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     self.pendingTracks=nil;self.pendingDanmu=nil;
     self.sessionToken=nil;
     [self.remux stop];self.remux=nil;self.remuxOffset=0;self.preparingRemux=NO;
+    [self.proxy stop];self.proxy=nil;
     self.screen.player=nil;self.screen=nil;self.clip=nil;
     [self.scoped stopAccessingSecurityScopedResource];self.scoped=nil;
     [[AVAudioSession sharedInstance] setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
