@@ -96,10 +96,12 @@ function moduleCenter(layer){
   <div class="about"><p>导入 Rex 单文件模块后，可在这里启用或删除。模块在独立沙箱中运行：只能访问 HTTPS 公网地址，不能读取本地文件。</p>
   <p><small>支持列表、详情、搜索、资源线路、外挂字幕、弹幕与 TMDB 代理。字幕会在播放器右上角显示开关，弹幕按滚动/顶部/底部三种模式渲染。暂不支持模块弹窗与网页回调。</small></p></div>
   <div class="inline">${native?act('moduleImport','导入模块文件','btn gold'):'<small class="hint">网页预览不能导入模块，请在 iPhone 应用中使用。</small>'}</div>
+  <div class="sec-line"><span>已安装模块</span></div>
+  <div id="moduleList"><div class="empty">正在读取模块…</div></div>
+  <div class="sec-line"><span>服务与账号</span></div>
   <div id="tmdbBox"></div>
   <div id="embyBox"></div>
-   <div id="jellyfinBox"></div>
-   <div id="moduleList"><div class="empty">正在读取模块…</div></div></div>`;
+  <div id="jellyfinBox"></div></div>`;
  if(native)tmdbRefreshStatus(layer);
  else{
   const box=$('#tmdbBox');

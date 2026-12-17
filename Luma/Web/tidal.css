@@ -458,3 +458,17 @@ body,#main,#overlay{background:radial-gradient(620px 420px at 92% -6%,rgba(143,1
 .td .pill.on{border-color:transparent;background:linear-gradient(135deg,var(--coral),#ffa06e);color:#1a0f0c}
 .td .pill:disabled,.td .pill[disabled]{opacity:.4}
 #overlay .page{padding-bottom:calc(104px + var(--b))}
+
+/* 模块中心：模块卡与服务行统一尺寸 */
+.td .sec-line{margin:22px 2px 2px}
+.td .moduleRow{display:flex;align-items:center;gap:10px;min-height:64px;padding:12px 14px;margin-top:10px;border-radius:18px;border:1px solid rgba(255,255,255,.08);background:var(--panel)}
+.td .moduleRow .moduleOpen{flex:1;min-width:0;text-align:left;background:none;border:none;color:var(--text)}
+.td .moduleRow .moduleOpen strong{display:block;font-size:14px;font-weight:700;letter-spacing:.01em}
+.td .moduleRow .moduleOpen small{display:block;margin-top:4px;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.td .moduleRow .pill{flex:none;min-width:64px}
+.td .moduleRow .moduleTrash{flex:none;display:grid;place-items:center;width:30px;height:30px;padding:0;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:var(--muted)}
+.td .moduleDemo{display:flex;align-items:center;gap:12px;min-height:64px;padding:12px 14px;margin-top:10px;border-radius:18px;border:1px dashed rgba(255,207,112,.35);background:rgba(255,207,112,.05)}
+.td .moduleDemo .fill{flex:1;min-width:0}
+.td .moduleDemo strong{display:block;font-size:14px}
+.td .moduleDemo small{display:block;margin-top:4px;font-size:11px;color:var(--muted)}
+.td .moduleDemo .btn{padding:11px 16px}
