@@ -92,7 +92,7 @@ function moduleRow(record){
  </div>`;
 }
 function moduleCenter(layer){
- popup.innerHTML=`<div class="page">${header('模块中心')}
+ popup.innerHTML=`<div class="page td"><header class="page-top"><div class="kicker">Modules</div><h1>模块中心</h1><p>导入、启用与连接服务</p></header>
   <div class="about"><p>导入 Rex 单文件模块后，可在这里启用或删除。模块在独立沙箱中运行：只能访问 HTTPS 公网地址，不能读取本地文件。</p>
   <p><small>支持列表、详情、搜索、资源线路、外挂字幕、弹幕与 TMDB 代理。字幕会在播放器右上角显示开关，弹幕按滚动/顶部/底部三种模式渲染。暂不支持模块弹窗与网页回调。</small></p></div>
   <div class="inline">${native?act('moduleImport','导入模块文件','btn gold'):'<small class="hint">网页预览不能导入模块，请在 iPhone 应用中使用。</small>'}</div>

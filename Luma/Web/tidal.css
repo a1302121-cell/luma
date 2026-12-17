@@ -451,3 +451,10 @@ main.td{padding:18px 16px 118px}
 .td .page-top{display:block;margin-top:8px}
 .td .chips{margin:0}
 .td .chips{padding:0 0 14px}
+.td .cancelChip{margin:10px 0 0}
+/* v0.10.6 overlay pages keep prototype safe-area and 16px gutter */
+#overlay .td{padding:18px 16px 0}
+.td .search-box input{height:23px}
+/* v0.10.6 detail: restore prototype pieces the scoper missed */
+#overlay .detail.td{position:relative;margin-top:8px}
+.td .back-fab{position:absolute;top:18px;left:16px;z-index:5;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(10,14,26,.5);border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#fff}
