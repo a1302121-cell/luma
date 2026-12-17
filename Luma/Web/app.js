@@ -29,7 +29,7 @@ const discover=()=>`<div class="brand">${brand}映屿</div>`;
 const searchButton=()=>circle('search','search','搜索影片');
 const heroBody=()=>{const id=featured[slide],f=byId[id];return `${act('info:'+id,poster(id,f.pos),'hero-art',f.title+'详情')}<div class="intro"><div class="tag">今日精选</div>${act('info:'+id,'<h1>'+f.title+'</h1>')}${info(f)}<div class="actions">${playBtn(id)}${addBtn(id)}<div class="dots">${featured.map((x,i)=>act('slide:'+i,'',i===slide?'on':'',byId[x].title)).join('')}</div></div></div>`};
 function shelf(title,items,more='',label='全部'){return `<section class="shelf"><div class="section-title"><h2>${title}</h2>${more?act(more,label+icon('next',14)):''}</div><div class="scroll">${items}</div></section>`}
-const foot='<div class="foot">映屿 0.10.7 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
+const foot='<div class="foot">映屿 0.10.8 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
 function home(){
  const cont=recent().filter(id=>progress(id)>0);
  const hour=new Date().getHours(),greet=hour<6?'夜深了':hour<12?'早上好':hour<18?'下午好':'晚上好';
@@ -88,7 +88,7 @@ function details(id,moduleItem){let f=byId[id],i=groupIdx(id),c=collections[i];
 
 const header=t=>`<div class="head">${circle('back','back','返回')}<b>${t}</b>${circle('tab:home','home','回到首页')}</div>`;
 function results(){let q=query.toLowerCase().trim(),r=films.filter(f=>[f.title,f.en,f.year,...f.types].join(' ').toLowerCase().includes(q));$('#results').innerHTML=(q?`<div class="sec-head"><h2>搜索结果</h2><span>${r.length} 部</span></div>`:`<div class="sec-head"><h2>全部影片</h2><span>${r.length} 部</span></div>`)+(r.length?`<div class="grid search-grid">${r.map(f=>filmCard(f.id)).join('')}</div>`:`<div class="empty">${icon('search',30)}没有匹配的影片</div>`)}
-function about(){return screenPage(pageHead('About','关于映屿','版本、片源与许可')+`<div class="about">${discover()}<p>v0.10.7 · 个人试用版</p><p>内置 8 部开放电影的节选。片单中的每一集是独立短片。仅在此设备保存样片的收藏和播放记录。本地文件和网络直链不会加入历史。</p><p>${native?'iOS 系统播放器':'WebKit 网页预览'} · 播放格式取决于设备。内置离线片单可直接播放；导入 Rex 模块后可在模块中心启用，模块在独立沙箱中运行，仅能访问 HTTPS 公网地址。模块提供的外挂字幕与弹幕会在系统播放器上叠加显示。</p></div><div class="about license"><h3>影片与美术署名</h3><p>© Blender Foundation / Blender Studio，Spring 导演 Andy Goralczyk。视频选段通过 Wikimedia Commons 获取，封面和字标来自各影片项目页。为试播截取转码，配图有裁切、调色与排版。</p><p>《宇宙洗衣店》相关素材及改编采用 CC BY-SA 3.0，其他 7 部采用 CC BY 4.0。</p><p>https://creativecommons.org/licenses/by/4.0/<br>https://creativecommons.org/licenses/by-sa/3.0/</p>${films.map(f=>`<p>${f.en}<br><small>https://studio.blender.org/projects/${f.slug}/</small></p>`).join('')}</div>`)}
+function about(){return screenPage(pageHead('About','关于映屿','版本、片源与许可')+`<div class="about">${discover()}<p>v0.10.8 · 个人试用版</p><p>内置 8 部开放电影的节选。片单中的每一集是独立短片。仅在此设备保存样片的收藏和播放记录。本地文件和网络直链不会加入历史。</p><p>${native?'iOS 系统播放器':'WebKit 网页预览'} · 播放格式取决于设备。内置离线片单可直接播放；导入 Rex 模块后可在模块中心启用，模块在独立沙箱中运行，仅能访问 HTTPS 公网地址。模块提供的外挂字幕与弹幕会在系统播放器上叠加显示。</p></div><div class="about license"><h3>影片与美术署名</h3><p>© Blender Foundation / Blender Studio，Spring 导演 Andy Goralczyk。视频选段通过 Wikimedia Commons 获取，封面和字标来自各影片项目页。为试播截取转码，配图有裁切、调色与排版。</p><p>《宇宙洗衣店》相关素材及改编采用 CC BY-SA 3.0，其他 7 部采用 CC BY 4.0。</p><p>https://creativecommons.org/licenses/by/4.0/<br>https://creativecommons.org/licenses/by-sa/3.0/</p>${films.map(f=>`<p>${f.en}<br><small>https://studio.blender.org/projects/${f.slug}/</small></p>`).join('')}</div>`)}
 function lock(){document.body.classList.toggle('lock',!watch.hidden||!popup.hidden)}
 function showLayer(focus=false){let l=layers.at(-1);stopDiscovery();popup.hidden=!l;lock();if(!l){popup.innerHTML='';layerDepth=0;cancelExternal();return}
  // 层级变化时给一层轻量过渡：进入从右侧浮入，返回从左侧浮回，
@@ -119,7 +119,7 @@ function showLayer(focus=false){let l=layers.at(-1);stopDiscovery();popup.hidden
  if(kind==='info')popup.innerHTML=details(id,l.moduleItem);
  if(kind==='group'){let c=collections[id];popup.innerHTML=`<div class="page group td">${header('主题片单')}${montage(c)}${list(c.ids,id)}</div>`}
  if(kind==='about')popup.innerHTML=about();
- if(kind==='search'){popup.innerHTML=`<div class="page td"><header class="page-top"><div class="kicker">Discover</div><h1>探索</h1><p>搜索片名、演员，或看看大家在追什么</p></header><div class="search-box glass">${icon('search',18)}<input id="query" type="search" enterkeyhint="search" placeholder="搜索片名、演员、类型" autocomplete="off"></div>${act('back','取消','chip cancelChip')}<div id="results"></div></div>`;$('#query').value=query;results();if(focus)$('#query').focus()}
+ if(kind==='search'){popup.innerHTML=`<div class="page td"><header class="page-top"><div class="kicker">Discover</div><h1>探索</h1><p>搜索片名、演员，或看看大家在追什么</p></header><div class="search-box glass">${icon('search',18)}<input id="query" type="search" enterkeyhint="search" placeholder="搜索片名、演员、类型" autocomplete="off">${act('clear','清空','clearBtn','清空搜索','hidden')}</div>${act('back','取消','chip cancelChip')}<div id="results"></div></div>`;$('#query').value=query;results();const cb=$('.clearBtn');if(cb)cb.hidden=!query;setTimeout(()=>$('#query')?.focus(),80)}
  popup.scrollTop=l.scroll||0;
 }
 function refresh(){
@@ -138,7 +138,7 @@ document.addEventListener('submit',e=>{
  try{let u=new URL($('#address').value.trim());if(u.protocol!=='https:'||!u.hostname||u.username||u.password)throw Error();openSource({kind:'url',url:u.href})}
  catch(_){toast('请使用有效的 HTTPS 直链')}
 });
-document.addEventListener('input',e=>{if(e.target.id==='query'){query=e.target.value;results()}});
+document.addEventListener('input',e=>{if(e.target.id==='query'){query=e.target.value;results();const cb=document.querySelector('.clearBtn');if(cb)cb.hidden=!query.trim()}});
 // 手势滑出时，popLayer 内部的进入动画要跳过，否则会叠加两次。
 function popLayer(quiet=false){
  const previous=layers.pop();
@@ -210,7 +210,7 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b
  case 'extDetailRetry':loadExternalDetail(layers.at(-1));break;
  case 'extBack':case 'back':popLayer();break;
  case 'extRetry':{const l=layers.at(-1);if(l?.kind==='external'){if(l.inspect)loadExternal(l);else inspectExternal(l)}break}
- case 'clear':query=$('#query').value='';results();$('#query').focus();break;
+ case 'clear':{query='';const qi=$('#query');if(qi)qi.value='';const cb=document.querySelector('.clearBtn');if(cb)cb.hidden=true;results();if(qi)qi.focus();break}
  case 'save':if(saved(x))state.saved=state.saved.filter(id=>id!==x);else state.saved.unshift(x);save();refresh();toast(saved(x)?'已加入收藏':'已取消收藏');break;
  case 'slide':slideTo(+x);break;
  case 'type':filter=x;paint(true);break;
