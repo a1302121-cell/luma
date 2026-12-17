@@ -1,6 +1,21 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 下一窗口续接（2026-12-17 22:20 更新）
+## 下一窗口续接（2026-12-17 23:50 更新）
+
+- 工程根 `/root/Luma_build`（git master）。先读本节与 `TASKS.md` 的 TASK-30~33。
+- 小帅决定（22:10 起）：收费暂缓，**先统一 UI，再修播放器**；在 A/B/C 三套方向中选了 **C「潮汐玻璃」**（23:24）。
+- 最新交付 **v0.10.0（构建 26）**：`minis://shared/Luma/releases/Luma-0.10.0-build26-unsigned.ipa`，26,158,551 字节，SHA-256 `e87661663115e6b8d5c53c6d70e3041af83dcaf93a7ae5bffe0a275d1a6c44b4`，plist 0.10.0/26；含潮汐玻璃主题，其余功能与 v0.9.9 相同（播放器卡顿/拖动未修）。
+- 本机在线预览（真实前端拷贝，仅本会话）：`minis://workspace/Luma/tidal/index.html`。
+- 本轮改动：新增 `Luma/Web/tidal.css`（在 `look.css` 之后加载，只做主题/组件覆盖，不改 JS 交互），`index.html` 引入并改 `theme-color` `#070c18`；`bump_version.py 0.10.0 26` 同步版本号。WebKit 预览已核对首页/片库/我的/详情/搜索/模块中心布局并修了搜索栏内输入框双层边框和 hero 标题按钮居中问题。无法在 Minis 后台期间截图，观感交给小帅真机/预览反馈。
+- 回归：`sh scripts/test_frontend.sh` 15 套件全过（overall_fail=0）；IPA ZIP/plist/散列校验通过。
+- 下一步：
+  1. 等小帅预览反馈潮汐玻璃（配色、圆角、毛玻璃、字号、导航、详情页等），按反馈迭代；若定稿，同步到原生播放器覆盖层 `Luma/Overlay.m` 配色（珊瑚橙 #ff7e6b / 薄荷绿 #6fe0c2 / 深海蓝 #070c18），并截屏自测真机界面。
+  2. 之后修播放器：`Remux.m` Range 块 256KB→4MB（或后台预取双缓冲）+ 解析尾部 Cues 秒级 seek（详见下方「v0.9.9 真机定位」），目标 v0.10.1；未真机验证不宣称修复。
+- 测试/构建：`sh scripts/test_frontend.sh`（15 套件）、`sh scripts/test_mkv_remux.sh`、C 单测 `clang -O0 -I Luma ...`；构建 `sh scripts/bump_version.py X.Y.Z build` → `sh build.sh` → 复制新文件名到 `/var/minis/shared/Luma/releases/` 并核 SHA-256/plist。环境仍为阿里云 1.8GB，易掉线，长命令拆开；仓库无默认 git 身份，提交加 `-c user.name="Minis Bot" -c user.email="minis@local"`。
+
+## 历史续接（2026-12-17 22:20）
+
+- 旧记录保留如下，最新状态以上一节为准。
 
 - 工程根 `/root/Luma_build`（git master，HEAD `86d614a`；本轮只新增 STATE/TASKS 文档与诊断记录）。先读本节、下方「v0.9.9 真机定位」，再读 `TASKS.md` 的 TASK-10、TASK-30~。
 - 最新已交付仍是 v0.9.9（构建 25）：`minis://shared/Luma/releases/Luma-0.9.9-build25-unsigned.ipa`，SHA-256 `88c4c5cf2f2d54dcd6143b1fc6b04ef8fd97e79a148e864d7d27573fb901d735`。
@@ -27,7 +42,18 @@
 - `Remux.m` 现状：`LUMA_REMUX_CHUNK`=262144，`fetchRangeAt:...` 用同步信号量等一个 dataTask，一次只缓存 256KB；`readBytes` 不在缓存就阻塞拉下一块。开播后重封装产能 ≈135KB/s，只有码率 ~1/5 → 初始 8 秒放完（约 7 秒时）耗尽、卡住。拖动：`remux_run` 从文件头逐 Cluster 跳过找目标时间，`rd_seek` 越过缓存后每个 Cluster 一次 Range 请求 → 越拖越久。尾部确认有 Cues 索引（最后 512KB 内偏移 399394 处 `1C 53 BB 6B`），可从尾部 Cues 直接映射关键帧字节偏移。
 - 修复注意事项：`LumaMkvToHls` 的读取回调经 `remuxRead`→`readBytes`；大块缓存需同步改 `readBytes` 的边界（缓存 size/total/cacheStart）。C 层 seek 微调仍用现有 skip 逻辑，但需新增「起始偏移」入口或先由 ObjC 把 sourceCursor 设到 Cues 给出的偏移后读取（注意 Matroska 段内位置的基准：Segment payload 起点，需在首块解析后校准）。
 
-## 当前交付 v0.9.9（构建 25）· 2026-12-17
+## 当前交付 v0.10.0（构建 26）· 2026-12-17 · 潮汐玻璃 UI
+
+- 下载：`minis://shared/Luma/releases/Luma-0.10.0-build26-unsigned.ipa`；本机 `/root/Luma_build/Luma-0.10.0-unsigned.ipa`，26,158,551 字节，ARM64，最低 iOS 16.0，未签名。
+- SHA-256：`e87661663115e6b8d5c53c6d70e3041af83dcaf93a7ae5bffe0a275d1a6c44b4`，plist 0.10.0/26。
+- 在线预览：`minis://workspace/Luma/tidal/index.html`（本会话 workspace，真实前端 `index.html/app.js/emby.js/engine` + 新 `tidal.css` 的拷贝，演示模式下无原生桥）。
+- 设计方向 C「潮汐玻璃」：深海蓝底 `#070c18`、玻璃表面 `rgba(255,255,255,.07~.1)` + 18px 模糊、珊瑚橙主操作 `#ff7e6b`→`#ffa06e` 渐变、薄荷绿状态 `#6fe0c2`、28px 大圆角卡片、紧凑胶囊底部导航（4 项 activatable）。
+- 落地方式：新增 `Luma/Web/tidal.css`，在 `look.css` 后加载，全部为覆盖样式（不改动既有 JS 逻辑）；`index.html` 引入该样式并改 `theme-color` `#070c18`；版本号由 `scripts/bump_version.py 0.10.0 26` 同步。
+- 已从页面计算样式/布局核对（WebKit 390×844）：首页 hero 左对齐标题（修掉按钮居中导致 h1 缩成 151px）、片库/我的 pill、详情页 hero 与操作按钮、搜索页胶囊搜索栏（修掉输入框内嵌默认边框双层）、模块中心。无法在 Minis 后台期间截图，最终观感待真机反馈。
+- 回归：`sh scripts/test_frontend.sh` 15 套件全过（overall_fail=0）；IPA ZIP/plist/散列校验通过。
+- **未验证（需小帅预览/真机）**：潮汐玻璃各页视觉观感、色彩对比度、毛玻璃在真机上的性能；播放器原生覆盖层未同步此配色（仍为旧配色，待 UI 定稿后处理）。播放器《安乐传》卡顿/拖动问题本版未动。
+
+## 历史交付 v0.9.9（构建 25）· 2026-12-17
 
 > ⚠️ **2026-12-17 22:20 更正**：核对 `a0c551d` 后确认，下面第 1–6 条关于 Range/缓冲/控件/切轨的改动**并未进入源码**（该提交实际只改 `MkvRemux.c` 2 处 Cluster 时间码 be_sint→be_uint、`Remux.m` 发布门槛改回 2 段、版本号）。v0.9.9 产物只修了 Cluster 时间码与起播门槛，没有修到《安乐传》卡顿。详见顶部「v0.9.9 真机定位」。
 
