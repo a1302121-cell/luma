@@ -275,8 +275,9 @@ static void remuxSend(int fd, const void *bytes, size_t length) {
     NSString *playlist=[NSString stringWithContentsOfURL:[self.directory URLByAppendingPathComponent:@"index.m3u8"] encoding:NSUTF8StringEncoding error:nil];
     if(!playlist.length)return;
     NSUInteger segments=[playlist componentsSeparatedByString:@"#EXTINF:"].count-1;
-    // 一个完整分片（包含 init.mp4 与 m3u8）足以开始播放；等待第二片会让起播平白多等约 4 秒。
-    if(segments<1)return;
+    // 至少要等前两个分片都进播放列表再起播。只给第一片时，AVPlayer 在片尾
+    // 首次刷新播放列表前就会播完缓冲区，表现为固定停在 3–4 秒；两片可覆盖首次刷新窗口。
+    if(segments<2)return;
     if(![NSFileManager.defaultManager fileExistsAtPath:[self.directory URLByAppendingPathComponent:@"init.mp4"].path])return;
     self.prepared=YES;
     double offset=self.timeline;

@@ -36,6 +36,14 @@ if [ ! -f "$WORK/audio_only.mkv" ]; then
   ffmpeg -hide_banner -loglevel error -y -f lavfi -i sine=frequency=440:sample_rate=48000:duration=3 \
     -c:a aac "$WORK/audio_only.mkv"
 fi
+# 超过 32.768 秒：覆盖 Matroska Cluster Timecode 最高位为 1（无符号解析）的情况。
+if [ ! -f "$WORK/long40.mkv" ]; then
+  ffmpeg -hide_banner -loglevel error -y \
+    -f lavfi -i testsrc=size=160x90:rate=10:duration=40 \
+    -f lavfi -i sine=frequency=440:sample_rate=48000:duration=40 \
+    -c:v libx264 -preset ultrafast -g 20 -pix_fmt yuv420p \
+    -c:a aac -b:a 64k -ac 2 "$WORK/long40.mkv"
+fi
 
 fail=0
 check() { # name, expected frames
@@ -55,6 +63,15 @@ check() { # name, expected frames
 check h264_aac 300
 check h264_blockgroup 300
 check hevc_ac3 250
+check long40 400
+pl="$WORK/out_long40/index.m3u8"
+target=$(sed -n 's/^#EXT-X-TARGETDURATION:\([0-9]*\).*/\1/p' "$pl" | head -n1)
+bad=$(awk -F'[:,]' '/^#EXTINF:/{if($2+0>5.0) print $0}' "$pl" | head -n1)
+if [ -n "$target" ] && [ "$target" -le 5 ] && [ -z "$bad" ]; then
+  echo "PASS long40 timeline target=$target"
+else
+  echo "FAIL long40 timeline target=$target bad=$bad"; fail=1
+fi
 
 echo "== audio-only guard"
 rm -rf "$WORK/out_audio_only"; mkdir -p "$WORK/out_audio_only"

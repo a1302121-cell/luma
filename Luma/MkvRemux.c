@@ -2241,7 +2241,7 @@ static int handle_cluster(Ctx *c, long long clusterSize, long long clusterStart)
                 if (rd_skip(&c->rd, size) < 0) return c->rd.err ? c->rd.err : MKV_E_FORMAT;
             } else {
                 if (rd_exact(&c->rd, body, size) < 0) return c->rd.err ? c->rd.err : MKV_E_FORMAT;
-                clusterTs = be_sint(body, (int)size);
+                clusterTs = (long long)be_uint(body, (int)size);
             }
         } else if (id == ID_SIMPLEBLOCK) {
             unsigned char *body = NULL;
@@ -2430,7 +2430,7 @@ static int remux_run(Ctx *c, double startSeconds, int audioTrackNumber,
                         if (mem_size(&m, &csz, &cunk) != 0) break;
                         if (cunk || csz < 0 || m.pos + csz > m.len) break;
                         if (cid == ID_TIMECODE) {
-                            cts = be_sint(m.p + m.pos, (int)csz);
+                            cts = (long long)be_uint(m.p + m.pos, (int)csz);
                             break;
                         }
                         m.pos += csz;
