@@ -149,10 +149,6 @@ section.shelf{margin-top:28px}
   background:rgba(8,14,28,.62);border:1px solid rgba(255,255,255,.14);
   -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
 }
-.ep-badge,.sub-badge{
-  border-radius:var(--radius-pill);background:rgba(8,14,28,.68);border:1px solid rgba(255,255,255,.14);
-  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
-}
 
 /* 底部悬浮玻璃导航 */
 nav{
@@ -330,18 +326,6 @@ select{min-height:44px;padding:0 14px}
 .about .brand svg{width:38px;height:38px}
 .about p{color:#b9c6df;font-size:13px;line-height:1.75;margin:0}
 .about .ver,.about small{display:inline-flex;margin-top:14px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.08);color:#cdd8ee;font-size:11.5px;letter-spacing:.4px}
-.settingList{display:flex;flex-direction:column;gap:10px;margin-top:14px}
-.settingList>button,.settingRow{
-  display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:10px 14px;
-  border-radius:20px;text-align:left;color:var(--text);font-size:14.5px;font-weight:600;
-  background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.085);
-  transition:background .2s var(--ease);
-}
-.settingList>button:active{background:rgba(255,255,255,.09)}
-.settingList>button svg:first-child{color:#ffae9e}
-.settingList>button svg:last-child{margin-left:auto;color:#6f7ea0}
-.settingList>button small,.settingRow small{margin-left:auto;color:var(--muted);font-size:12px;font-weight:500}
-.settingList .danger,.settingList .danger svg:first-child{color:#ff7d8e}
 
 /* 弹层、模块中心与表单控件统一 */
 #overlay{background:#070c18;max-width:560px;left:50%;right:auto;transform:translateX(-50%);width:100%;margin:0}
@@ -409,27 +393,17 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:rgba(255,126,1
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
-
-/* v0.10.2 首页布局对齐潮汐玻璃设计：问候头 / 搜索胶囊 / 内嵌英雄卡 / 快捷胶囊 / 二列精选 */
-.homeTop{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:calc(16px + var(--safe)) 20px 0}
 .homeTop .greet{min-width:0}
 .homeTop .greet small{display:block;font-size:11.5px;font-weight:600;letter-spacing:.6px;color:#8fa2c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .homeTop .greet h1{margin:5px 0 0;font-size:23px;line-height:1.15;font-weight:800;letter-spacing:-.4px;color:#f5f8ff;white-space:nowrap}
 .homeTop .greet h1 em{font-style:normal;color:#ff9a86}
 .homeTop .row{display:flex;gap:8px;flex:0 0 auto}
 .homeTop .round{width:40px;height:40px;background:rgba(12,20,37,.5);border:1px solid var(--line-strong);color:#f3f6ff}
-.searchPill{display:flex;align-items:center;gap:9px;width:calc(100% - 40px);height:50px;margin:16px 20px 0;padding:0 16px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#9fb0d0;font:inherit;font-size:14px;text-align:left}
-.searchPill span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.searchPill svg{width:18px;height:18px;margin:0;flex:0 0 auto}
-.searchPill svg:first-child{color:#ff9a86}
 .hero.heroCard{height:clamp(420px,112vw,520px);margin:16px 20px 0;border-radius:30px;box-shadow:0 26px 60px rgba(2,6,16,.55)}
 .hero.heroCard .intro{left:20px;right:20px;bottom:22px}
-.quickRow{display:flex;gap:9px;padding:16px 20px 0;overflow-x:auto;scrollbar-width:none;scroll-padding-inline:20px}
-.quickRow::-webkit-scrollbar{display:none}
 .quickRow .chip{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;height:36px;padding:0 14px;border-radius:999px;font:inherit;font-size:12.5px;font-weight:650;white-space:nowrap;color:#cbd7ee;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.11)}
 .quickRow .chip svg{width:15px;height:15px;margin:0;flex:0 0 auto}
 .quickRow .chip.on{color:#ffd0c6;background:rgba(255,126,107,.16);border-color:rgba(255,126,107,.4)}
-.homeGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px;padding:0 20px;margin:0}
 .homeGrid .tile .poster,.homeGrid .tile .widepic{aspect-ratio:2/3;border-radius:20px}
 
 /* v0.10.3 底部导航与主屏内边距对齐潮汐玻璃原型 */
