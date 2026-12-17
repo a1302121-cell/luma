@@ -7,6 +7,7 @@
 #import "Emby.h"
 #import "Jellyfin.h"
 #import "Overlay.h"
+#import "MediaSelection.h"
 #import "Remux.h"
 #import "Mp4Proxy.h"
 #import <UIKit/UIKit.h>
@@ -84,55 +85,82 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     for (UIWindow *w in scene.windows) [w.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
 }
 
-@interface LumaScreen : AVPlayerViewController
+@interface LumaPlayerSurface : UIView
+@property(nonatomic,strong) AVPlayer *player;
+@end
+@implementation LumaPlayerSurface
++ (Class)layerClass { return AVPlayerLayer.class; }
+- (instancetype)initWithFrame:(CGRect)frame {
+    if(!(self=[super initWithFrame:frame]))return nil;
+    self.backgroundColor=UIColor.blackColor;
+    self.opaque=YES;
+    ((AVPlayerLayer *)self.layer).videoGravity=AVLayerVideoGravityResizeAspect;
+    return self;
+}
+- (void)setPlayer:(AVPlayer *)player {
+    _player=player;
+    ((AVPlayerLayer *)self.layer).player=player;
+}
+@end
+
+// 不使用 AVPlayerViewController：它即使关闭 PiP/视频帧分析，系统仍可能通过长按/拖动进入浮层。
+// AVPlayerLayer 只负责画面；播放控制、时间轴、AirPlay、外置字幕与弹幕由 LumaOverlay 自己处理。
+@interface LumaScreen : UIViewController
+@property(nonatomic,strong) AVPlayer *player;
 @property(nonatomic,assign) UIInterfaceOrientationMask lastLandscape;
 @end
 @implementation LumaScreen
-// 播放期间只允许横屏：长按画面、控件收起时系统会重新询问方向，
-// 这里绝不能放开竖屏，否则会按竖握的手机方向转成竖屏。
+- (void)loadView {
+    LumaPlayerSurface *surface=[[LumaPlayerSurface alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    surface.player=self.player;
+    self.view=surface;
+}
+- (void)setPlayer:(AVPlayer *)player {
+    _player=player;
+    if(self.isViewLoaded && [self.view isKindOfClass:LumaPlayerSurface.class])
+        ((LumaPlayerSurface *)self.view).player=player;
+}
+// 播放期间只允许横屏，设备另一侧横握时跟随旋转。
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations {return UIInterfaceOrientationMaskLandscape;}
-// 起播方向按手机实际横握的那一侧，而不是固定朝一边。
 - (UIInterfaceOrientation)preferredInterfaceOrientationForPresentation {
-    UIInterfaceOrientationMask m = lumaDeviceLandscapeMask();
-    if (!m) m = self.lastLandscape ?: UIInterfaceOrientationMaskLandscapeRight;
-    return (m == UIInterfaceOrientationMaskLandscapeLeft) ? UIInterfaceOrientationLandscapeLeft : UIInterfaceOrientationLandscapeRight;
+    UIInterfaceOrientationMask m=lumaDeviceLandscapeMask();
+    if(!m)m=self.lastLandscape?:UIInterfaceOrientationMaskLandscapeRight;
+    return (m==UIInterfaceOrientationMaskLandscapeLeft)?UIInterfaceOrientationLandscapeLeft:UIInterfaceOrientationLandscapeRight;
 }
 - (BOOL)prefersHomeIndicatorAutoHidden {return YES;}
+- (BOOL)prefersStatusBarHidden {return YES;}
 - (void)viewDidLoad {
     [super viewDidLoad];
+    self.view.backgroundColor=UIColor.blackColor;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(lumaDeviceTurned:)
         name:UIDeviceOrientationDidChangeNotification object:nil];
 }
-- (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; }
-// 手机换到另一侧横握时跟着转过去；竖握/平放不理会，保持横屏（长按也不会变竖屏）。
+- (void)dealloc {[NSNotificationCenter.defaultCenter removeObserver:self];}
 - (void)lumaDeviceTurned:(NSNotification *)note {
-    if (!self.player || self.isBeingDismissed || self.isBeingPresented) return;
-    UIInterfaceOrientationMask side = lumaDeviceLandscapeMask();
-    if (!side || side == self.lastLandscape) return;
-    self.lastLandscape = side;
+    if(!self.player||self.isBeingDismissed||self.isBeingPresented)return;
+    UIInterfaceOrientationMask side=lumaDeviceLandscapeMask();
+    if(!side||side==self.lastLandscape)return;
+    self.lastLandscape=side;
     lumaSetOrient(side);
 }
-// 关闭播放器时先把方向锁回竖屏，让旋转和退出动画同时发生，不会先看到横屏的浏览页。
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
-    if (self.isBeingDismissed) lumaSetOrient(UIInterfaceOrientationMaskPortrait);
+    if(self.isBeingDismissed)lumaSetOrient(UIInterfaceOrientationMaskPortrait);
 }
 - (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
     [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
-    BOOL landscape = size.width > size.height;
-    if (landscape) {
-        // 记住当前横屏朝向，之后兜底纠正时原路转回来，不会跳到另一侧。
-        UIInterfaceOrientationMask m = lumaDeviceLandscapeMask();
-        if (m) self.lastLandscape = m;
+    BOOL landscape=size.width>size.height;
+    if(landscape){
+        UIInterfaceOrientationMask m=lumaDeviceLandscapeMask();
+        if(m)self.lastLandscape=m;
         else {
-            UIWindowScene *scene = self.view.window.windowScene;
-            UIInterfaceOrientation o = scene ? scene.interfaceOrientation : 0;
-            if (o == UIInterfaceOrientationLandscapeLeft) self.lastLandscape = UIInterfaceOrientationMaskLandscapeLeft;
-            else if (o == UIInterfaceOrientationLandscapeRight) self.lastLandscape = UIInterfaceOrientationMaskLandscapeRight;
+            UIWindowScene *scene=self.view.window.windowScene;
+            UIInterfaceOrientation o=scene?scene.interfaceOrientation:0;
+            if(o==UIInterfaceOrientationLandscapeLeft)self.lastLandscape=UIInterfaceOrientationMaskLandscapeLeft;
+            else if(o==UIInterfaceOrientationLandscapeRight)self.lastLandscape=UIInterfaceOrientationMaskLandscapeRight;
         }
-    } else if (!self.isBeingDismissed && self.player) {
-        // 兜底：万一仍被转成竖屏，立刻回到刚才那一侧横屏。
-        lumaSetOrient(self.lastLandscape ?: UIInterfaceOrientationMaskLandscape);
+    } else if(!self.isBeingDismissed&&self.player) {
+        lumaSetOrient(self.lastLandscape?:UIInterfaceOrientationMaskLandscape);
     }
 }
 @end
@@ -170,6 +198,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,copy) NSDictionary *remuxSource;
 @property(nonatomic,assign) double remuxDuration;
 @property(nonatomic,assign) NSUInteger remuxSeekSerial;
+@property(nonatomic,assign) NSUInteger playerSeekSerial;
 @property(nonatomic,assign) BOOL preparingRemux;
 @property(nonatomic,assign) double remuxOffset;
 @property(nonatomic,strong) LumaOverlay *overlay;
@@ -181,6 +210,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,assign) BOOL pickingModule;
 @property(nonatomic,strong) NSNumber *pickingToken;
 - (void)seekRemuxTo:(double)target;
+- (void)seekPlayerTo:(double)target;
 - (void)closeRemuxPlayer;
 - (void)configureRemuxControls:(LumaOverlay *)overlay;
 @end
@@ -787,8 +817,9 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     if(item.status==AVPlayerItemStatusFailed || player.status==AVPlayerStatusFailed) {
         [self failItem:item error:item.error ?: player.error]; return;
     }
+    if(self.seekingStart)return; // seek/续播定位期间的等待不视为卡顿，完成回调会重置 watchdog 基线。
     BOOL active=self.screen.view.window.windowScene.activationState == UISceneActivationStateForegroundActive;
-    BOOL paused=player.timeControlStatus==AVPlayerTimeControlStatusPaused && !self.seekingStart;
+    BOOL paused=player.timeControlStatus==AVPlayerTimeControlStatusPaused;
     LumaLimit limit=LumaCheck(&_clockState, NSProcessInfo.processInfo.systemUptime,
         CMTimeGetSeconds(player.currentTime), active, paused,
         player.timeControlStatus==AVPlayerTimeControlStatusPlaying);
@@ -883,7 +914,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     }
     return out.count ? out : nil;
 }
-// 系统播放器的内容层随视图懒加载；重复调用只会补装一次。
+// 自有 AVPlayerLayer 播放视图始终可用，叠加层直接铺在视频画面上方。
 - (void)installOverlayWithTracks:(NSArray *)tracks danmu:(NSArray *)danmu {
     if(!self.screen || self.overlay) {
         if(self.overlay) {
@@ -892,14 +923,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         }
         return;
     }
-    UIView *host=self.screen.contentOverlayView;
-    if(!host) {
-        // 内容层要等系统播放器装载视图后才存在，先记下来，present 完成时再装。
-        if(tracks.count || danmu.count) { self.pendingTracks=tracks; self.pendingDanmu=danmu; }
-        return;
-    }
-    // AVPlayerViewController 的内容层在不同 iOS 版本上可能默认不接收触摸；
-    // 自绘时间轴必须明确打开交互，否则看得到进度条但拖动事件会直接落到播放器下面。
+    UIView *host=self.screen.view;
     host.userInteractionEnabled=YES;
     if(!tracks.count && !danmu.count && (self.pendingTracks.count || self.pendingDanmu.count)) {
         tracks=self.pendingTracks;danmu=self.pendingDanmu;
@@ -915,17 +939,62 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     [self configureRemuxControls:overlay];
 }
 - (void)configureRemuxControls:(LumaOverlay *)overlay {
-    if(!overlay || !self.remux)return;
+    AVPlayer *player=self.screen.player;
+    if(!overlay || !player.currentItem)return;
+    double duration=self.remux ? self.remuxDuration : CMTimeGetSeconds(player.currentItem.duration);
+    double position=isfinite(self.embyPosition)&&self.embyPosition>0?self.embyPosition:0;
+    if(!isfinite(duration)||duration<0)duration=0;
     __weak typeof(self) weakSelf=self;
-    [overlay configureRemuxControlsWithDuration:self.remuxDuration position:self.embyPosition
-        seekBlock:^(double target){[weakSelf seekRemuxTo:target];}
+    __weak LumaOverlay *weakOverlay=overlay;
+    overlay.mediaSelectionBlock=^{
+        LumaRoot *root=weakSelf;
+        if(!root || root.stopping || root.overlay!=weakOverlay || !root.screen.player)return;
+        [LumaMediaSelection presentForPlayer:root.screen.player fromController:root.screen];
+    };
+    [overlay configureRemuxControlsWithDuration:duration position:position
+        seekBlock:^(double target){
+            LumaRoot *root=weakSelf;
+            if(root.remux)[root seekRemuxTo:target];
+            else [root seekPlayerTo:target];
+        }
         playPauseBlock:^{
-            LumaRoot *root=weakSelf;AVPlayer *player=root.screen.player;
-            if(!player)return;
-            if(player.rate>0.01 || player.timeControlStatus==AVPlayerTimeControlStatusPlaying)[player pause];
-            else [player play];
+            LumaRoot *root=weakSelf;AVPlayer *p=root.screen.player;
+            if(!p || root.stopping)return;
+            if(p.rate>0.01 || p.timeControlStatus==AVPlayerTimeControlStatusPlaying)[p pause];
+            else [p play];
         }
         closeBlock:^{[weakSelf closeRemuxPlayer];}];
+}
+- (void)seekPlayerTo:(double)target {
+    AVPlayer *player=self.screen.player;
+    AVPlayerItem *item=player.currentItem;
+    double duration=CMTimeGetSeconds(item.duration);
+    if(!player || !item || self.stopping || self.seekingStart || !isfinite(target) ||
+       !isfinite(duration) || duration<=0) {
+        [self.overlay setRemuxSeekEnabled:!self.seekingStart];
+        return;
+    }
+    target=MAX(0,MIN(target,MAX(0,duration-0.05)));
+    BOOL resume=player.rate>0.01 || player.timeControlStatus!=AVPlayerTimeControlStatusPaused;
+    NSUInteger serial=++self.playerSeekSerial;
+    self.seekingStart=YES;
+    [self.overlay setRemuxSeekEnabled:NO];
+    [player pause];
+    __weak typeof(self) weakSelf=self;
+    [player seekToTime:CMTimeMakeWithSeconds(target,600) toleranceBefore:CMTimeMake(1,2)
+        toleranceAfter:CMTimeMake(1,2) completionHandler:^(BOOL finished){
+        dispatch_async(dispatch_get_main_queue(), ^{
+            LumaRoot *root=weakSelf;
+            if(!root || root.stopping || root.playerSeekSerial!=serial ||
+               root.screen.player!=player || root.sessionItem!=item)return;
+            root.seekingStart=NO;
+            [root.overlay setRemuxSeekEnabled:YES];
+            double now=CMTimeGetSeconds(player.currentTime);
+            if(isfinite(now)&&now>=0)[root.overlay updateRemuxPosition:now];
+            root.clockState=(LumaWatch){.lastTime=NSProcessInfo.processInfo.systemUptime,.position=NAN};
+            if(resume && item.status!=AVPlayerItemStatusFailed)[player play];
+        });
+    }];
 }
 - (void)closeRemuxPlayer {
     if(!self.screen || self.stopping)return;
@@ -1099,27 +1168,16 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     AVPlayer *player=[AVPlayer playerWithPlayerItem:item];
     self.screen=[LumaScreen new];self.clip=clip;self.stopping=NO;
     self.screen.modalPresentationStyle=UIModalPresentationFullScreen;
-    // 禁止 AVPlayerViewController 的交互式下拉/拖拽退出，避免直接播放被拖成浮动窗口；
-    // 正常的系统时间轴仍然保留，关闭由播放器 Done 或代码 dismiss 完成。
+    // 禁止交互式下拉退出，播放器只通过自绘关闭按钮或生命周期处理完成退出。
     self.screen.modalInPresentation=YES;
     // 起播前先放开横屏，present 时直接横屏进场；方向取手机当前横握的那一侧。
     UIInterfaceOrientationMask side = lumaDeviceLandscapeMask();
     if (!side) side = UIInterfaceOrientationMaskLandscapeRight;
     self.screen.lastLandscape = side;
     lumaSetOrient(UIInterfaceOrientationMaskLandscape);
-    self.screen.allowsPictureInPicturePlayback=NO;
-    // 长按画面会进入画中画（可拖动的小窗），表现为「按住能到处跑」；这里彻底关掉。
-    self.screen.canStartPictureInPictureAutomaticallyFromInline=NO;
+    self.screen.view.backgroundColor=UIColor.blackColor;
     self.screen.player=player;
-    // 某些系统版本在设置 player 后才重建传输控制栏，再写一次确保不会出现 PiP 浮窗入口。
-    self.screen.allowsPictureInPicturePlayback=NO;
-    self.screen.canStartPictureInPictureAutomaticallyFromInline=NO;
-    // MKV 本地重封装的 EVENT HLS 会被系统误判成直播：出现「直播」标识、没有可拖动进度条，
-    // 长按还会进画中画浮窗（播放器满屏乱跑）。这条路径一律用自绘控件，系统控件全关。
-    BOOL localRemux = self.remux != nil;
-    self.screen.showsPlaybackControls = !localRemux;
-    // 字幕与弹幕叠加在系统播放器的内容层上，只让开关按钮接收触摸。
-    // contentOverlayView 在首次访问时才创建，这里先取一次，present 之前就位。
+    // 自有 AVPlayerLayer 不携带系统播放控制栏；所有控制由 LumaOverlay 统一处理。
     [self installOverlayWithTracks:tracks danmu:danmu];
     [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:nil];
     [[AVAudioSession sharedInstance] setActive:YES error:nil];
@@ -1137,11 +1195,17 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
                 if(isfinite(total)&&total>0) {
                     root.remuxDuration=total;
                     [root.overlay setRemuxDurationIfNeeded:total];
-                    [root.overlay setRemuxSeekEnabled:YES];
                 }
             }
             if(root.remuxDuration>0) [root.overlay updateRemuxPosition:now+root.remuxOffset];
+        } else {
+            double total=CMTimeGetSeconds(root.screen.player.currentItem.duration);
+            if(isfinite(total)&&total>0) {
+                [root.overlay setRemuxDurationIfNeeded:total];
+                [root.overlay updateRemuxPosition:now];
+            }
         }
+        [root.overlay setRemuxSeekEnabled:!root.seekingStart && !root.preparingRemux];
         if(root.clip.length || [root embyItemForSession] || [root.sessionToken hasPrefix:@"jellyfin:"]) [root report:NO error:NO];
     }];
     self.failed=[NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification object:item queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
@@ -1245,6 +1309,10 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     [p.currentItem removeObserver:self forKeyPath:@"status" context:&playbackStatusKey];
     if(self.failed)[NSNotificationCenter.defaultCenter removeObserver:self.failed];self.failed=nil;
     [self.overlay removeFromSuperview];self.overlay=nil;
+    // AVPlayerLayer 会强持有 player；关闭时显式断开，避免离屏播放器与媒体资源残留。
+    if([self.screen.view.layer isKindOfClass:AVPlayerLayer.class])
+        ((AVPlayerLayer *)self.screen.view.layer).player=nil;
+    self.screen.player=nil;
     self.pendingTracks=nil;self.pendingDanmu=nil;
     self.sessionToken=nil;
     [self.remux stop];self.remux=nil;self.remuxOffset=0;self.preparingRemux=NO;

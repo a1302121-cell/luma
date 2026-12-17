@@ -1,7 +1,12 @@
 #import <UIKit/UIKit.h>
 
-// 播放器叠加层：外挂字幕与弹幕。只读展示，不接收除右上角按钮以外的触摸。
+// 自有播放器叠加层：播放控制、外挂字幕与弹幕；空白轻触仅切换控件。
+NS_ASSUME_NONNULL_BEGIN
+
 @interface LumaOverlay : UIView
+
+// 打开原生内嵌音轨/字幕选轨界面；仅在自绘播放控件配置后显示入口。
+@property (nonatomic, copy, nullable) void (^mediaSelectionBlock)(void);
 
 // 装载一条字幕轨道（SRT / WebVTT / ASS 文本）。成功返回 YES，最多保留 4 条。
 - (BOOL)addSubtitleTrack:(NSString *)text title:(NSString *)title isDefault:(BOOL)isDefault;
@@ -23,6 +28,8 @@
 // 新播放会话开始前的复位。
 - (void)prepareForSession;
 // 按 UTF-8 尝试，最后回退 GB18030。
-+ (NSString *)textFromData:(NSData *)data;
++ (nullable NSString *)textFromData:(NSData *)data;
 
 @end
+
+NS_ASSUME_NONNULL_END

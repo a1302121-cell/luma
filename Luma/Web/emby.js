@@ -591,7 +591,8 @@ function embyDetailLayer(layer){
  if(!embyCurrent(layer))return;
  const item=layer.item||layer.base||{},selected=layer.selectedEpisode;
  const year=embyYear(item),runtime=embyRuntime(item),rating=Number(item.CommunityRating);
- const poster=embyPoster(item),backdrop=embyImage(item,'Backdrop',1280);
+ const poster=embyPoster(item);
+ const summary=embySummary(item,420);
  const genres=Array.isArray(item.Genres)?item.Genres.filter(g=>typeof g==='string'):[];
  const people=Array.isArray(item.People)?item.People.filter(p=>p&&typeof p.Name==='string').slice(0,24):[];
  const playable=selected&&embyIsPlayable(selected)?selected:embyIsPlayable(item)?item:null;
@@ -600,17 +601,17 @@ function embyDetailLayer(layer){
  const episodePage=embyPageControls(layer,'episodes',EMBY_PAGE_SIZE,'集');
  const seasonInfo=seasons.items?.find(row=>row.Id===layer.seasonId);
  const playText=playable?(embyResumeSeconds(playable)>0?'继续观看':'播放')+(playable.Type==='Episode'?' · 第 '+(playable.IndexNumber??'')+' 集':''):'请先选择一集';
- const controls=playable?`<div class="actions embyPlayActions">${act('embyPlay:'+encodeURIComponent(playable.Id),icon('play',17)+escapeText(layer.playingId?'正在准备…':playText),'btn gold','',layer.playingId?'disabled':'')}${act('embyCompat:'+encodeURIComponent(playable.Id),'兼容播放（HLS）','btn','',layer.playingId?'disabled':'')}</div><p class="hint embyPlaybackHint">优先使用 HLS 或本机重封装兼容播放；是否可用取决于媒体与服务端权限。MKV 本机兼容播放不转码，当前拖动范围受已缓存片段限制；DTS/TrueHD、HDR/杜比视界不在本版保证范围。</p>`:'';
- const standaloneMedia=!layer.seriesId&&embyIsPlayable(item)?embyMediaInfoMarkup(layer,item):'';
+ const controls=playable?`<div class="actions embyPlayActions">${act('embyPlay:'+encodeURIComponent(playable.Id),icon('play',17)+escapeText(layer.playingId?'正在准备…':playText),'btn gold','',layer.playingId?'disabled':'')}${act('embyCompat:'+encodeURIComponent(playable.Id),'兼容播放（HLS）','btn','',layer.playingId?'disabled':'')}</div>`:'';
+ const standaloneMedia=!layer.seriesId&&embyIsPlayable(item)?`<details class="embyFold"><summary>媒体信息</summary>${embyMediaInfoMarkup(layer,item)}</details>`:'';
  const seasonRows=layer.seriesId?`<section class="embySeasonSection"><div class="section-title"><h2>季</h2><small>${seasons.total!=null?'共 '+seasons.total+' 季':''}</small></div>
   ${seasons.loading?'<p class="hint" role="status">正在读取季…</p>':''}
   ${seasons.error?`<div class="embyNotice">${escapeText(seasons.error)}${act('embySeasonsRetry','重试读取季','pill')}</div>`:''}
   ${seasonPage.ranges}<div class="embySeasons">${seasonPage.shown.map(row=>act('embySeason:'+encodeURIComponent(row.Id),escapeText(row.Name||('第 '+(row.IndexNumber??'')+' 季'))+(row.ChildCount!=null?`<small>${escapeText(String(row.ChildCount))} 集</small>`:''),'embySeason'+(row.Id===layer.seasonId?' current':''),'',`aria-pressed="${row.Id===layer.seasonId}"`)).join('')}</div>${seasonPage.more}
   ${!seasons.loading&&!seasons.error&&!seasons.items?.length?'<p class="hint">未提供分季信息，尝试显示剧集直属单集。</p>':''}</section>`:'';
  const picked=selected?`<div class="embyPicked"><b>已选 第 ${escapeText(String(selected.IndexNumber??''))} 集</b><span>${escapeText(selected.Name||'未命名单集')}</span>${embyRuntime(selected)?`<small>${embyRuntime(selected)} 分钟</small>`:''}${embyResumeSeconds(selected)>0?`<small>继续 ${time(embyResumeSeconds(selected))}</small>`:''}</div>
-  ${selected.Overview?`<p class="copy embyEpisodeCopy">${escapeText(embySummary(selected,500))}</p>`:''}
+  ${selected.Overview?`<details class="embyFold embyEpisodeFold"><summary>本集简介</summary><p class="copy">${escapeText(embySummary(selected,300))}</p></details>`:''}
   ${selected.Id!==layer.id?act('embyEpisodeDetail:'+encodeURIComponent(selected.Id),'查看本集详情','pill'):''}
-  ${embyMediaInfoMarkup(layer,selected)}`:'';
+  <details class="embyFold embyEpisodeFold"><summary>本集媒体信息</summary>${embyMediaInfoMarkup(layer,selected)}</details>`:'';
  const episodeRows=layer.seriesId?`<section class="embyEpisodeSection"><div class="section-title"><h2>${escapeText(seasonInfo?.Name||(layer.seasonId?'选集':'全部单集'))}</h2><small>${episodes.total!=null?'共 '+episodes.total+' 集':''}</small></div>
   ${picked}${episodes.loading?'<p class="hint" role="status">正在读取分集…</p>':''}
   ${episodes.error?`<div class="embyNotice">${escapeText(episodes.error)}${act('embyEpisodesRetry','重试读取分集','pill')}</div>`:''}
@@ -624,14 +625,12 @@ function embyDetailLayer(layer){
   return `<div class="embyPerson"><div class="embyFace"><span>${icon('library',22)}</span>${image?`<img src="${escapeText(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}</div><strong>${escapeText(person.Name)}</strong><small>${escapeText(person.Role||person.Type||'演职员')}</small></div>`;
  }).join('')}</div>`:'<p class="hint">Emby 未提供演职员资料</p>';
  popup.innerHTML=`<article class="page externalPage embyDetail">${header('Emby 详情')}
-  ${backdrop?`<div class="embyBackdrop"><img src="${escapeText(backdrop)}" alt="" referrerpolicy="no-referrer"></div>`:''}
   <div class="extSummary embySummary"><div class="poster"><span class="posterFallback">${icon('player',26)}</span>${poster?`<img src="${escapeText(poster)}" alt="" referrerpolicy="no-referrer">`:''}</div>
    <div class="fill"><small>Emby · ${escapeText(embyTypeName(item))}</small><h1>${escapeText(item.Name||layer.title||'未命名')}</h1><div class="meta">${[year,rating>0&&Number.isFinite(rating)?'★ '+rating.toFixed(1):'',runtime?runtime+' 分钟':'',item.OfficialRating||''].filter(Boolean).map(value=>`<span>${escapeText(value)}</span>`).join('')}</div>${genres.length?`<div class="embyGenres">${genres.map(g=>`<span>${escapeText(g)}</span>`).join('')}</div>`:''}</div></div>
   ${layer.loading?'<p class="hint" role="status">正在读取 Emby 详情…</p>':''}${layer.error?`<div class="embyNotice">${escapeText(layer.error)}${act('embyRetry','重试详情','pill')}</div>`:''}
   ${controls}${!playable&&['Movie','Episode','Video','MusicVideo'].includes(item.Type)?'<p class="hint">此条目暂不可播放</p>':''}${standaloneMedia}
-  <h2>简介</h2><p class="copy">${escapeText(embySummary(item,8000)||'Emby 暂未提供简介')}</p>
-  ${seasonRows}${episodeRows}<h2>演职员</h2>${cast}
-  <div class="foot">元数据来自 Emby · 条目 ${escapeText(layer.id)} · 无需 TMDB 密钥</div></article>`;
+  ${summary?`<details class="embyFold" open><summary>简介</summary><p class="copy">${escapeText(summary)}</p></details>`:'<p class="hint">Emby 暂未提供简介</p>'}
+  ${seasonRows}${episodeRows}${people.length?`<details class="embyFold"><summary>演职员 · ${people.length}</summary>${cast}</details>`:''}</article>`;
  popup.querySelectorAll?.('[data-emby-range]').forEach(field=>{field.onchange=()=>{
   if(!embyCurrent(layer))return;
   const state=layer[field.dataset.embyRange],size=field.dataset.embyRange==='seasons'?EMBY_SEASON_SIZE:EMBY_PAGE_SIZE;

@@ -11,7 +11,7 @@ mkdir -p .objects
 compile_flags="-target arm64-apple-ios16.0 -isysroot $SDK -fobjc-arc -fblocks -O0 -fintegrated-cc1 -fno-crash-diagnostics -fno-spell-checking -Wall -Wextra -Wno-unused-parameter"
 c_flags="-target arm64-apple-ios16.0 -isysroot $SDK -O0 -fintegrated-cc1 -fno-crash-diagnostics -fno-spell-checking -Wall -Wextra"
 echo "-- 1/4 编译"
-for unit in ModuleEngine ModuleStore ModuleSandbox TMDB Emby Jellyfin Overlay main; do
+for unit in ModuleEngine ModuleStore ModuleSandbox TMDB Emby Jellyfin Overlay MediaSelection main; do
   obj=".objects/$unit.o"
   stamp=".objects/$unit.flags"
   stale=0
@@ -58,7 +58,7 @@ echo "-- 2/4 链接"
 ld64.lld -arch arm64 -platform_version ios 16.0 16.5 -syslibroot "$SDK" -o "$STAGE/Luma" \
   .objects/main.o .objects/ModuleEngine.o .objects/ModuleStore.o .objects/ModuleSandbox.o \
   .objects/TMDB.o .objects/Emby.o .objects/Jellyfin.o .objects/Overlay.o .objects/Subtitle.o \
-  .objects/MkvRemux.o .objects/Remux.o .objects/Mp4Patch.o .objects/Mp4Proxy.o \
+  .objects/MkvRemux.o .objects/Remux.o .objects/Mp4Patch.o .objects/Mp4Proxy.o .objects/MediaSelection.o \
   -framework UIKit -framework WebKit -framework AVKit -framework AVFoundation \
   -framework UniformTypeIdentifiers -framework CoreMedia -framework Foundation \
   -framework JavaScriptCore -framework CoreGraphics -framework QuartzCore -framework Security -lobjc -lSystem

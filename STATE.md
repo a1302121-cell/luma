@@ -1,18 +1,25 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 当前交付 v0.9.6（构建 22）· 2026-12-17
+## 当前交付 v0.9.8（构建 24）· 2026-12-17
 
-- 下载：`minis://shared/Luma/releases/Luma-0.9.6-build22-unsigned.ipa`
-- 产物 `/root/Luma_build/Luma-0.9.6-unsigned.ipa`，26,138,316 字节，ARM64，最低 iOS 16.0，未签名；沿用自行侧载。
-- SHA-256：`3c91cd01c06c73b91511050e787ee99d6b5dbeec8f4105a4f0204780da411803`；手机共享副本与本机构建一致。
-- v0.9.6 针对 v0.9.5 真机反馈的播放器补丁：
+- 下载：`minis://shared/Luma/releases/Luma-0.9.8-build24-unsigned.ipa`
+- 产物 `/root/Luma_build/Luma-0.9.8-unsigned.ipa`，26,152,282 字节，ARM64，最低 iOS 16.0，未签名；沿用自行侧载。
+- SHA-256：`d29f9d883ade864cd1cf3af90057b9df7243d501a38a8fd0f5d495505eff2778`。
+- v0.9.8 彻底移除系统播放器，改用自有播放容器（针对 v0.9.7 真机仍能长按拖成浮窗）：
 
-  1. **安乐传 MKV 进度条不可拖动**：Emby 条目详情有时没有 `RunTimeTicks`，但 `PlaybackInfo.MediaSource` 有；`EmbyPlayback.inc` 现在按条目→MediaSource→PlaybackInfo 回退取总时长，避免 EVENT HLS 在结束前一直被判为 indefinite，时间轴保持可用。
-  2. **自绘时间轴触摸链路加固**：明确打开 `contentOverlayView`、`LumaOverlay`、timeline 和 slider 的交互；重封装 seek 在「上一次跳转仍准备中」或参数无效时会恢复 slider，不再出现一次操作后永久锁死。
-  3. **直接播放窗口防拖拽退出/浮动**：原生播放器设置 `modalInPresentation=YES`，并在装载 player 后再次关闭 PiP 入口；正常系统时间轴仍保留。
+  1. **播放器界面**：`LumaScreen` 从 `AVPlayerViewController` 改为自有 `UIViewController`，画面由 `LumaPlayerSurface`（`AVPlayerLayer`）承载，关闭、播放/暂停、整集时间轴、AirPlay、字幕/弹幕全部由 `LumaOverlay` 自绘；不再经过系统 `AVPlayerViewController` 的手势/浮窗层。
+  2. **覆盖层交互**：轻点空白显示/隐藏控件，播放中 4 秒自动隐藏，暂停或拖动/跳转时保持显示；字幕与弹幕正文不随控件隐藏。保留横屏锁定、方向跟随、退出竖屏复位和模态防下滑退出。
+  3. **内嵌音轨/字幕选择**：系统选轨菜单随 `AVPlayerViewController` 一并消失，新增 `LumaMediaSelection` 与覆盖层「音轨/字幕」按钮，自建可选菜单（支持关闭内嵌字幕的选项）。
+  4. **全路径接入自绘控件**：直播放/代理路径为普通 `AVPlayer.seekToTime`（带序号、过期回调与关闭保护），MKV 重封装仍走 `seekRemuxTo:` 重新生成片段；普通路径补齐时长与当前进度刷新。
+  5. **测试对齐**：Emby 详情页测试同步到折叠式演职员/移除背景图后的断言。
 
-- 测试：前端 15 套件 **139 项全过**；`test_mkv_remux.sh` ALL PASS；IPA 已构建并校验 ZIP/文件大小/散列。
-- **未验证（需真机）**：需要小帅在 v0.9.6 上确认《安乐传》时间轴能拖到中后段并能继续播放；确认《爱的二八定律》不会再被拖成浮动窗口，同时系统时间轴仍可正常拖动。
+- 回归：前端 15 套件 **139 项全过**（含 Emby 22）；`test_mkv_remux.sh` ALL PASS；`Playback.c` 与 `Subtitle.c` 单测通过；IPA ZIP/plist（0.9.8 / 24）/版本散列已校验，二进制含 `LumaMediaSelection` 与 `setMediaSelectionBlock:`。
+- **未验证（需真机）**：需小帅安装 v0.9.8 后确认长按播放画面不再出现任何系统浮窗/可拖动小窗；确认自绘控件显示隐藏、4 秒自动隐藏手感；确认「音轨/字幕」菜单可选轨；确认普通线路与 MKV 的播放/暂停/拖动跳转/续播回写正常。
+
+## v0.9.7（构建 23）· 2026-12-17（真机复测失败）
+
+- 下载：`minis://shared/Luma/releases/Luma-0.9.7-build23-unsigned.ipa`（26,139,281 字节，SHA-256 `1942f05e…dd3466`）
+- 真机录屏确认：关闭 PiP 与视频帧分析后，长按播放器仍能拖成浮动小窗。因此 v0.9.8 改为移除 `AVPlayerViewController`。
 
 ## v0.9.5（构建 21）· 2026-12-17
 

@@ -244,3 +244,23 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .embyMediaTrack>b{font-size:12px;font-weight:600;overflow-wrap:anywhere}
 .embyMediaTrack i{font-style:normal;font-size:10px;color:#ffd098;border:1px solid #ffce9140;border-radius:5px;padding:1px 5px;margin-left:5px}
 @media(max-width:350px){.embyModes .pill{padding-inline:11px}.embySummary{gap:13px}.embySummary h1{font-size:22px}}
+/* v0.9.7：Emby 详情页默认保持紧凑，媒体信息与演职员按需展开。 */
+.embyDetail .embySummary{position:relative;margin:12px 0 15px;padding:0;gap:13px;align-items:center}
+.embyDetail .embySummary .poster{flex:0 0 86px;width:86px;height:122px;border-radius:10px}
+.embyDetail .embySummary h1{font-size:21px;line-height:1.22;margin:4px 0 8px}
+.embyDetail .embySummary .meta{gap:5px;margin:0 0 7px}
+.embyDetail .embySummary .meta span,.embyDetail .embyGenres span{padding:3px 7px;font-size:10px}
+.embyDetail .embyPlaybackHint,.embyDetail>.foot{display:none}
+.embyDetail>h2{font-size:16px;margin:15px 0 8px}
+.embyFold{margin:11px 0;border:1px solid #ffffff12;border-radius:12px;background:#11151d80;overflow:hidden}
+.embyFold>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;color:#e9c28f;font-size:13px;font-weight:650;cursor:pointer;list-style:none}
+.embyFold>summary::-webkit-details-marker{display:none}
+.embyFold>summary::after{content:'＋';font-size:16px;line-height:1;color:#9c8163}
+.embyFold[open]>summary::after{content:'−'}
+.embyFold>.copy{margin:0;padding:0 13px 13px;font-size:13px;line-height:1.65}
+.embyFold>.embyMediaInfo{margin:0;border:0;border-top:1px solid #ffffff10;border-radius:0;background:transparent;padding:11px 13px 13px}
+.embyEpisodeFold{margin:8px 0}
+.embyEpisodeFold>summary{font-size:12px;padding:9px 12px}
+.embyDetail .embyCast{padding:11px 13px 13px}
+.embyDetail .embyPlayActions{margin:10px 0 12px}
+.embyDetail .embySeasonSection,.embyDetail .embyEpisodeSection{margin-top:16px}
