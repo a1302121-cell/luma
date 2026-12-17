@@ -1,5 +1,15 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
+## 下一窗口续接（2026-12-17 22:00）
+
+- 工程根 `/root/Luma_build`（git master，当前 HEAD `a0c551d`，工作树干净）。先读本文件顶部「当前交付」与 `TASKS.md` 的 TASK-10。
+- 最新已交付：v0.9.9（构建 25），`minis://shared/Luma/releases/Luma-0.9.9-build25-unsigned.ipa`，SHA-256 `88c4c5cf2f2d54dcd6143b1fc6b04ef8fd97e79a148e864d7d27573fb901d735`，本机同尺寸文件 `/root/Luma_build/Luma-0.9.9-unsigned.ipa`。
+- 当前待办：等小帅真机安装 v0.9.9，反馈《安乐传》连续播放是否仍有约 3 秒一卡；同时确认拖动/续播等待、控制栏黑顶条显隐、关闭/选轨热区、切轨是否无黑屏。
+- 若仍卡顿：先确认具体集数与网络，抓该集 Emby 媒体信息（容器/视频编码/Profile/分辨率/码率/音轨，必要时用 Emby PlaybackInfo 与 ffprobe 检查源文件），再查 `Luma/Remux.m`、`Luma/MkvRemux.c`、`Luma/Web/app.js` 的 Range 分段读取、缓冲窗口与 HLS 进度更新路径；不得在未真机验证前宣称修复。
+- 测试命令：`sh scripts/test_frontend.sh`（15 套件 139 项）、`sh scripts/test_mkv_remux.sh`（ALL PASS）、`clang -O0 -I Luma -o /root/playback tests/playback.c Luma/Playback.c`（其余 C 单测同理，必须 `-O0`）。
+- 构建：`sh scripts/bump_version.py X.Y.Z build`（实为 sh 脚本）→ `sh build.sh` → 复制新文件名到 `/var/minis/shared/Luma/releases/` 并核 SHA-256/plist。
+- 环境：阿里云 1.8GB 内存，执行器/构建易掉线，长命令拆开、失败后 60–120 秒重试；本仓库默认无 git 身份，用 `git -c user.name="Minis Bot" -c user.email="minis@local" commit`。
+
 ## 当前交付 v0.9.9（构建 25）· 2026-12-17
 
 - 下载：`minis://shared/Luma/releases/Luma-0.9.9-build25-unsigned.ipa`
