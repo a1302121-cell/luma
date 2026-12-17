@@ -472,3 +472,13 @@ body,#main,#overlay{background:radial-gradient(620px 420px at 92% -6%,rgba(143,1
 .td .moduleDemo strong{display:block;font-size:14px}
 .td .moduleDemo small{display:block;margin-top:4px;font-size:11px;color:var(--muted)}
 .td .moduleDemo .btn{padding:11px 16px}
+
+/* 首页英雄卡轮播 */
+.td .hero-carousel{position:relative;margin-top:14px}
+.td .hero-carousel .hero-card{margin:0}
+.td .hero-track{display:flex;overflow-x:auto;scroll-behavior:smooth;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-radius:28px}
+.td .hero-track::-webkit-scrollbar{display:none}
+.td .hero-slide{flex:0 0 100%;scroll-snap-align:center}
+.td .hero-dots{display:flex;justify-content:center;gap:6px;margin-top:12px}
+.td .hero-dot{width:6px;height:6px;padding:0;border:none;border-radius:99px;background:rgba(255,255,255,.22);transition:width .25s,background .25s}
+.td .hero-dot.on{width:20px;background:linear-gradient(90deg,var(--coral),#ffa06e)}
