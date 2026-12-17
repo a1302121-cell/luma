@@ -92,7 +92,9 @@
 - 本轮产物 `/root/Luma_build/Luma-0.7.1-unsigned.ipa`，24.8MB，ARM64，最低 iOS 16.0，SHA-256 `26871b32…d73b9b`（构建 9）。共享副本：`/var/minis/shared/Luma/releases/Luma-0.7.1-unsigned.ipa`。
 
 ## 当前版本
-- **v0.7.1**（构建号 9，未签名 IPA 已产出并校验）
+- **v0.9.5**（构建 21，未签名 IPA 已产出并校验）——详见顶部「当前交付」。
+  近期迭代替换：v0.7.1 起 TMDB/选集交互 → v0.8.x Emby 接入与联调 → v0.9.0 Jellyfin → v0.9.1–0.9.2 本机 MKV 重封装内核 → v0.9.3 单集媒体信息 → v0.9.4 `hev1`→`hvc1` 代理 → v0.9.5 自绘时间轴 / 1 段起播 / 4K moov 尾扫 / 集数排序。
+- 以下为历史记录（v0.7.1 及更早）：
 - 2026-12-16 修正（用户真机反馈「选择单集不好用、没有选中效果、集数多了不规整」）：
   - 选集改成**数字方格网格**（`minmax(52px,1fr)`，每格 46pt 高），集数单独一个大号数字，视觉整齐；选中的格子用琥珀渐变填充 + 深色数字，一眼可辨。
   - 交互改成**先选中、再播放**：第一次点某集只高亮并显示「已选 第 N 集 · 剧名 · 时长 · 播出日期」的确认条，播放按钮同步变成「播放 <剧集名>」；再点同一集才真正匹配线路，避免误触直接跳走。`aria-pressed` 同步，VoiceOver 能读出选中态。
@@ -197,12 +199,19 @@
 - IPA 结构检查：Web/engine 下 5 个脚本与 cheerio 均已打包，ARM64、magic 0xfeedfacf。
 
 ## 下一步（按 TASK 优先级）
-用户已选 **A（自行侧载）**。当前交付 [下载映屿 v0.9.4（构建 20）](minis://shared/Luma/releases/Luma-0.9.4-build20-unsigned.ipa)。
+用户已选 **A（自行侧载）**。当前交付 [下载映屿 v0.9.5（构建 21）](minis://shared/Luma/releases/Luma-0.9.5-build21-unsigned.ipa)。
 
-1. **TASK-02 真机验收（最高优先）**：装 0.9.4 后复测两件事——（a）《爱的二八定律》第 8 集（HEVC/`hev1`）是否出画面；（b）《安乐传》第 7 集（MKV + EAC3）点播放是否正常弹出播放器。失败时界面会显示原生给出的具体原因，直接把它发回来。
-2. 若第 8 集仍黑屏：先确认 toast 是否显示「正在修正视频编码标记」，再看是否有「这个视频的 HEVC 标记无法修正」——后者说明 moov 位置或参数集不满足改写条件，需要换方案（下载后本地重写，或改走本机重封装路径）。
-3. 若 MKV 仍卡住：检查 `Remux.m` 的 `progress:` 限流（起播前 30 秒）与 `publishIfReady:` 的 2 段门槛，并确认 `LumaMkvToHls` 是否在写出首段后就返回错误。
-4. **TASK-06 / TASK-12 / TASK-14 剩余**：等用户指令。
+1. **TASK-02 真机验收（最高优先）**：装 0.9.5 后复测四件事——
+   （a）《爱的二八定律》第 8 集（HEVC/`hev1`）是否出画面（v0.9.4 用户已确认可看）；
+   （b）《爱的二八定律》第 2 集（4K/566MB，`moov` 在尾部）是否不再报「HEVC 标记无法修正」；
+   （c）《安乐传》第 7 集（MKV + EAC3）弹窗是否变快、「直播」角标是否消失、新时间轴能否拖动；
+   （d）Emby 集数是否按 1…24 规整排列。
+   失败时界面会显示原生给出的具体原因，直接发回来。
+2. 若 MKV 仍有「直播」标识：说明 `showsPlaybackControls=NO` 没生效或叠加层没装上，先确认 `installOverlayWithTracks` 是否在 `present` 完成回调里被调用、`self.remux` 是否为非 nil。
+3. 若进度条一直是灰的：说明 `currentItem.duration` 始终无效（EVENT 列表无 ENDLIST 时常见），可考虑在内核 `finishTimeline` 后重建一次 `AVPlayerItem`，或由 `MkvRemux.c` 回调总时长。
+4. 若 4K 第 2 集仍报无法修正：确认 `LumaMp4TailWindow` 是否从文件头读到了 `mdat` 的 64 位 size（大文件用 largesize 分支），必要时改用「下载后本地重写 moov」方案。
+5. **TASK-06 / TASK-12 / TASK-14 剩余**：等用户指令。
+
 ## 已知限制
 - 原生包需要自行签名安装。**沙箱与原生播放头未经真机验证**（无 iOS 设备/模拟器）。
 - 执行时限依赖私有符号 `JSContextGroupSetExecutionTimeLimit`，取不到时只有超时提示，不能抢占死循环。
