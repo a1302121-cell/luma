@@ -4,7 +4,8 @@
 
 - 工程根 `/root/Luma_build`（git master）。先读本节与 `TASKS.md` 的 TASK-30~33。
 - 小帅决定（22:10 起）：收费暂缓，**先统一 UI，再修播放器**；在 A/B/C 三套方向中选了 **C「潮汐玻璃」**（23:24）。
-- 最新交付 **v0.10.1（构建 27）**：`minis://shared/Luma/releases/Luma-0.10.1-build27-unsigned.ipa`，26,158,752 字节，SHA-256 `b4b931b9093521a846cb6e5b46309d226dd61f4889d5710b6f90a942c6fc1123`，plist 0.10.1/27；仅修正潮汐玻璃主题细节，其余功能与 v0.9.9 相同（播放器卡顿/拖动未修）。
+- 最新交付 **v0.10.2（构建 28）**：`minis://shared/Luma/releases/Luma-0.10.2-build28-unsigned.ipa`，26,159,661 字节，SHA-256 `ffc323f82031893ed837b78b90585b6b518add2c6ce8e9cf3b4d81504fa8476a`，plist 0.10.2/28，git `8c585ba`。首页布局按潮汐玻璃原型重排（`app.js` home + `tidal.css` 末尾覆盖）：问候头（时段·日期·「小帅，今晚看点什么」）+ 工具圆钮；搜索胶囊入口；内嵌 30px 圆角英雄卡（350×437）；快捷胶囊行（继续观看/全部片库/我的片单/Emby 媒体库（未加载 emby 时为模块中心））；精选短片改二列网格；主题片单保留横滑。其余功能与 v0.10.1 相同（播放器卡顿/拖动未修）。
+- 上一版 **v0.10.1（构建 27）**：`minis://shared/Luma/releases/Luma-0.10.1-build27-unsigned.ipa`，26,158,752 字节，SHA-256 `b4b931b9093521a846cb6e5b46309d226dd61f4889d5710b6f90a942c6fc1123`，plist 0.10.1/27；修正潮汐玻璃主题细节。
 - 本机在线预览（真实前端拷贝，仅本会话）：`minis://workspace/Luma/tidal/index.html`（预览目录复制了最新 `tidal.css`）。
 - v0.10.1 细节修正（`Luma/Web/tidal.css`）：详情页主/次按钮统一 48px 高；主视觉圆点按钮统一 48px 高与操作区垂直对齐；搜索栏聚焦态珊瑚描边；页面级标题统一 28-30px 等（详见 git diff）。WebKit 预览逐页量过首页/片库/搜索/详情/选集/模块中心：左右边距均 20px，输入框 45/48px 高，列表/按钮无溢出。
 - 回归：`sh scripts/test_frontend.sh` 15 套件全过（overall_fail=0）；IPA ZIP/plist/散列校验通过。
