@@ -222,7 +222,7 @@ nav button.on svg{color:#ff8e7e}
 .search-line>button{color:#ffb1a4;font-weight:650;font-size:14px;min-height:44px;padding:0 2px 0 4px;margin-left:-2px}
 input,select,textarea{
   color:var(--text);background:rgba(255,255,255,.06);border:1px solid var(--line);
-  border-radius:16px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  border-radius:16px;
 }
 input::placeholder,textarea::placeholder{color:#74819c}
 select{min-height:44px;padding:0 14px}
