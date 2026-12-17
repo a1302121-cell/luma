@@ -4,9 +4,9 @@
 
 - 工程根 `/root/Luma_build`（git master）。先读本节与 `TASKS.md` 的 TASK-30~33。
 - 小帅决定（22:10 起）：收费暂缓，**先统一 UI，再修播放器**；在 A/B/C 三套方向中选了 **C「潮汐玻璃」**（23:24）。
-- 最新交付 **v0.10.0（构建 26）**：`minis://shared/Luma/releases/Luma-0.10.0-build26-unsigned.ipa`，26,158,551 字节，SHA-256 `e87661663115e6b8d5c53c6d70e3041af83dcaf93a7ae5bffe0a275d1a6c44b4`，plist 0.10.0/26；含潮汐玻璃主题，其余功能与 v0.9.9 相同（播放器卡顿/拖动未修）。
-- 本机在线预览（真实前端拷贝，仅本会话）：`minis://workspace/Luma/tidal/index.html`。
-- 本轮改动：新增 `Luma/Web/tidal.css`（在 `look.css` 之后加载，只做主题/组件覆盖，不改 JS 交互），`index.html` 引入并改 `theme-color` `#070c18`；`bump_version.py 0.10.0 26` 同步版本号。WebKit 预览已核对首页/片库/我的/详情/搜索/模块中心布局并修了搜索栏内输入框双层边框和 hero 标题按钮居中问题。无法在 Minis 后台期间截图，观感交给小帅真机/预览反馈。
+- 最新交付 **v0.10.1（构建 27）**：`minis://shared/Luma/releases/Luma-0.10.1-build27-unsigned.ipa`，26,158,752 字节，SHA-256 `b4b931b9093521a846cb6e5b46309d226dd61f4889d5710b6f90a942c6fc1123`，plist 0.10.1/27；仅修正潮汐玻璃主题细节，其余功能与 v0.9.9 相同（播放器卡顿/拖动未修）。
+- 本机在线预览（真实前端拷贝，仅本会话）：`minis://workspace/Luma/tidal/index.html`（预览目录复制了最新 `tidal.css`）。
+- v0.10.1 细节修正（`Luma/Web/tidal.css`）：详情页主/次按钮统一 48px 高；主视觉圆点按钮统一 48px 高与操作区垂直对齐；搜索栏聚焦态珊瑚描边；页面级标题统一 28-30px 等（详见 git diff）。WebKit 预览逐页量过首页/片库/搜索/详情/选集/模块中心：左右边距均 20px，输入框 45/48px 高，列表/按钮无溢出。
 - 回归：`sh scripts/test_frontend.sh` 15 套件全过（overall_fail=0）；IPA ZIP/plist/散列校验通过。
 - 下一步：
   1. 等小帅预览反馈潮汐玻璃（配色、圆角、毛玻璃、字号、导航、详情页等），按反馈迭代；若定稿，同步到原生播放器覆盖层 `Luma/Overlay.m` 配色（珊瑚橙 #ff7e6b / 薄荷绿 #6fe0c2 / 深海蓝 #070c18），并截屏自测真机界面。
