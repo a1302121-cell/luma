@@ -1,16 +1,35 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 下一窗口续接（2026-12-17 22:00）
+## 下一窗口续接（2026-12-17 22:20 更新）
 
-- 工程根 `/root/Luma_build`（git master，当前 HEAD `a0c551d`，工作树干净）。先读本文件顶部「当前交付」与 `TASKS.md` 的 TASK-10。
-- 最新已交付：v0.9.9（构建 25），`minis://shared/Luma/releases/Luma-0.9.9-build25-unsigned.ipa`，SHA-256 `88c4c5cf2f2d54dcd6143b1fc6b04ef8fd97e79a148e864d7d27573fb901d735`，本机同尺寸文件 `/root/Luma_build/Luma-0.9.9-unsigned.ipa`。
-- 当前待办：等小帅真机安装 v0.9.9，反馈《安乐传》连续播放是否仍有约 3 秒一卡；同时确认拖动/续播等待、控制栏黑顶条显隐、关闭/选轨热区、切轨是否无黑屏。
-- 若仍卡顿：先确认具体集数与网络，抓该集 Emby 媒体信息（容器/视频编码/Profile/分辨率/码率/音轨，必要时用 Emby PlaybackInfo 与 ffprobe 检查源文件），再查 `Luma/Remux.m`、`Luma/MkvRemux.c`、`Luma/Web/app.js` 的 Range 分段读取、缓冲窗口与 HLS 进度更新路径；不得在未真机验证前宣称修复。
+- 工程根 `/root/Luma_build`（git master，HEAD `86d614a`；本轮只新增 STATE/TASKS 文档与诊断记录）。先读本节、下方「v0.9.9 真机定位」，再读 `TASKS.md` 的 TASK-10、TASK-30~。
+- 最新已交付仍是 v0.9.9（构建 25）：`minis://shared/Luma/releases/Luma-0.9.9-build25-unsigned.ipa`，SHA-256 `88c4c5cf2f2d54dcd6143b1fc6b04ef8fd97e79a148e864d7d27573fb901d735`。
+- ⚠️ 更正：核对 `a0c551d` 发现，原 STATE/TASKS 写的 v0.9.9 六项改动（1MB Range 归并、40 描述符/32MB 在途、25/50ms 自适应、首段 5 秒、黑顶条、去占位层）**不在源码里**；`a0c551d` 实际只改了 `MkvRemux.c` 2 处 Cluster 时间码 be_sint→be_uint、`Remux.m` 发布门槛改回 2 段、版本号/文档。Range/缓冲仍是 256KB 串行拉取。已向小帅说明，v0.9.9 没有实际修到卡顿。
+- 真机反馈（v0.9.9）：《安乐传》**第 1 集、Wi-Fi、仍卡（约 7 秒处），拖动也卡**。
+- 根因已实测确认（见下节）：Emby 直链每个 Range 请求固定 TTFB 约 1–2.5s；`Remux.m` 每次只拉 256KB 且串行 → ~135KB/s，而该集码率 5.12Mbps（≈640KB/s），重封装速度只有码率的 1/5。初始攒 2 段（约 8 秒）后开播，约 7 秒耗尽缓冲就卡；拖动深 seek 逐 Cluster 各发一次 Range，极慢。文件尾部有 Cues（`1C 53 BB 6B`）可做秒级 seek。
+- 下一步（待小帅定顺序：先 UI 统一 or 先交 v0.9.10）：
+  1. `Remux.m`：Range 块 256KB → 4MB（实测 4MB≈1.4–1.5MB/s，8MB≈2.5MB/s），必要时后台预取下一块双缓冲；目标 ≥2× 码率。
+  2. seek：解析 MKV 尾部 Cues → 目标关键帧绝对 byte offset 直接起读（给 C 入口加起始偏移），只做少量 Cluster 校正；不再逐 Cluster 拉流。
+  3. 验收：真机《安乐传》第 1 集连续播 ≥3 分钟不卡，拖动到 5/20/40 分钟 ≤3 秒出画；未真机验证不宣称修复。
+- 用户方向（22:10）：要做**收费精品产品**，先整体统一 UI，再修播放器；完整清单见本轮回复与 `TASKS.md` 新增「里程碑 M6 · 收费精品化」。
 - 测试命令：`sh scripts/test_frontend.sh`（15 套件 139 项）、`sh scripts/test_mkv_remux.sh`（ALL PASS）、`clang -O0 -I Luma -o /root/playback tests/playback.c Luma/Playback.c`（其余 C 单测同理，必须 `-O0`）。
 - 构建：`sh scripts/bump_version.py X.Y.Z build`（实为 sh 脚本）→ `sh build.sh` → 复制新文件名到 `/var/minis/shared/Luma/releases/` 并核 SHA-256/plist。
 - 环境：阿里云 1.8GB 内存，执行器/构建易掉线，长命令拆开、失败后 60–120 秒重试；本仓库默认无 git 身份，用 `git -c user.name="Minis Bot" -c user.email="minis@local" commit`。
 
+## v0.9.9 真机定位（2026-12-17 22:20，实测 Emby）
+
+- 源：Emby 服务器 `emby1.69yun69.com`，《安乐传》Series 257205，第 1 季第 1 集 item `336084`（MediaSourceId `mediasource_336084`）。容器 mkv，1,758,646,398 字节，时长 2748.576s；视频 h264 Main 1920×1080 5,118,712 bps；音频 eac3 128kbps stereo；字幕 6 条 subrip；PlaybackInfo：SupportsDirectStream=true，SupportsTranscoding=false → App 走 LocalRemux。
+- 关键帧：`ffprobe -skip_frame nokey` 前 36 秒关键帧 pts 0,2,4,6,8,10,12…（基本每 2 秒；个别 1.0/1.52/7.04/34.84）。重封装 `targetNs`=4s → HLS 段约 4–6 秒，起播门槛 2 段 ≈ 8 秒缓冲。
+- 直链 Range 实测（本机到 Emby，同一 URL + X-Emby-Token）：
+  - 256KB 串行 × 12：~1.7–2.5s/次，合计约 135 KB/s（TTFB 约 1.0s，固定开销主导）。
+  - 单请求吞吐：1MB≈2.0s（~0.5MB/s）、2MB≈2.4s（~0.86MB/s）、4MB≈2.7s（~1.4–1.5MB/s）、8MB≈3.2s（~2.5MB/s）、20MB≈5.5s（~4.7MB/s）。
+  - 4 路并行 1MB 每个反而 4.5s（总 ~0.77MB/s，不如单路 4MB）→ 不要靠多并发，靠大块。
+- `Remux.m` 现状：`LUMA_REMUX_CHUNK`=262144，`fetchRangeAt:...` 用同步信号量等一个 dataTask，一次只缓存 256KB；`readBytes` 不在缓存就阻塞拉下一块。开播后重封装产能 ≈135KB/s，只有码率 ~1/5 → 初始 8 秒放完（约 7 秒时）耗尽、卡住。拖动：`remux_run` 从文件头逐 Cluster 跳过找目标时间，`rd_seek` 越过缓存后每个 Cluster 一次 Range 请求 → 越拖越久。尾部确认有 Cues 索引（最后 512KB 内偏移 399394 处 `1C 53 BB 6B`），可从尾部 Cues 直接映射关键帧字节偏移。
+- 修复注意事项：`LumaMkvToHls` 的读取回调经 `remuxRead`→`readBytes`；大块缓存需同步改 `readBytes` 的边界（缓存 size/total/cacheStart）。C 层 seek 微调仍用现有 skip 逻辑，但需新增「起始偏移」入口或先由 ObjC 把 sourceCursor 设到 Cues 给出的偏移后读取（注意 Matroska 段内位置的基准：Segment payload 起点，需在首块解析后校准）。
+
 ## 当前交付 v0.9.9（构建 25）· 2026-12-17
+
+> ⚠️ **2026-12-17 22:20 更正**：核对 `a0c551d` 后确认，下面第 1–6 条关于 Range/缓冲/控件/切轨的改动**并未进入源码**（该提交实际只改 `MkvRemux.c` 2 处 Cluster 时间码 be_sint→be_uint、`Remux.m` 发布门槛改回 2 段、版本号）。v0.9.9 产物只修了 Cluster 时间码与起播门槛，没有修到《安乐传》卡顿。详见顶部「v0.9.9 真机定位」。
 
 - 下载：`minis://shared/Luma/releases/Luma-0.9.9-build25-unsigned.ipa`
 - 产物 `/root/Luma_build/Luma-0.9.9-unsigned.ipa`，26,152,215 字节，ARM64，最低 iOS 16.0，未签名；沿用自行侧载。
