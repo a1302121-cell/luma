@@ -448,3 +448,13 @@ main#main.td{padding-bottom:calc(118px + var(--b))}
 .td .row{box-sizing:border-box;height:56px;padding-top:0;padding-bottom:0}
 /* v0.10.7: 背景沿用原型 .app 的三层径向光晕 + 纵向渐变 */
 body,#main,#overlay{background:radial-gradient(620px 420px at 92% -6%,rgba(143,140,255,.38),transparent 62%),radial-gradient(520px 380px at -14% 22%,rgba(255,126,107,.24),transparent 62%),radial-gradient(560px 420px at 50% 108%,rgba(95,227,192,.13),transparent 65%),linear-gradient(180deg,#0a1122 0%,#070c18 48%,#060a14 100%);background-attachment:fixed}
+
+/* 模块中心与设置类页面的控件统一为原型主按钮 */
+.td .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 20px;border:none;border-radius:16px;background:linear-gradient(135deg,var(--coral),#ffa06e);color:#1a0f0c;font-weight:800;font-size:13px;letter-spacing:.02em;box-shadow:0 10px 24px rgba(255,126,107,.22)}
+.td .btn.gold{background:linear-gradient(135deg,var(--coral),#ffa06e);color:#1a0f0c}
+.td .btn.block,.td .btn.fill{display:flex;width:100%}
+.td .inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.td .pill{display:inline-flex;align-items:center;justify-content:center;padding:9px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:var(--text);font-weight:700;font-size:12px}
+.td .pill.on{border-color:transparent;background:linear-gradient(135deg,var(--coral),#ffa06e);color:#1a0f0c}
+.td .pill:disabled,.td .pill[disabled]{opacity:.4}
+#overlay .page{padding-bottom:calc(104px + var(--b))}
