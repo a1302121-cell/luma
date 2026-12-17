@@ -440,3 +440,14 @@ nav button.on svg{color:#ff7e6b;filter:drop-shadow(0 0 8px rgba(255,126,107,.45)
 .page.td{padding-left:16px;padding-right:16px}
 nav{width:min(408px,calc(100vw - 32px));height:62px;padding:0;border-radius:24px;justify-content:space-around;gap:0;bottom:calc(16px + var(--b));background:rgba(13,18,32,.72)}
 nav button{width:58px}
+
+/* v0.10.4 原型内边距：对应 .screen{padding:18px 16px 118px} */
+main.td{padding:18px 16px 118px}
+
+/* v0.10.4 页内边距交给 main.td（原型 .screen），页面容器不再重复 */
+.page.td{padding:0}
+
+/* v0.10.4: 让原型 page-top 结构生效（look.css 的通用 header 规则会把它变成横向 flex） */
+.td .page-top{display:block;margin-top:8px}
+.td .chips{margin:0}
+.td .chips{padding:0 0 14px}
