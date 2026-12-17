@@ -431,3 +431,12 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:rgba(255,126,1
 .quickRow .chip.on{color:#ffd0c6;background:rgba(255,126,107,.16);border-color:rgba(255,126,107,.4)}
 .homeGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px;padding:0 20px;margin:0}
 .homeGrid .tile .poster,.homeGrid .tile .widepic{aspect-ratio:2/3;border-radius:20px}
+
+/* v0.10.3 底部导航与主屏内边距对齐潮汐玻璃原型 */
+nav button{flex-direction:column;gap:3px;font-size:9.5px;font-weight:500;letter-spacing:.2px}
+nav button svg{width:20px;height:20px}
+nav button.on{background:none;color:#fff}
+nav button.on svg{color:#ff7e6b;filter:drop-shadow(0 0 8px rgba(255,126,107,.45))}
+.page.td{padding-left:16px;padding-right:16px}
+nav{width:min(408px,calc(100vw - 32px));height:62px;padding:0;border-radius:24px;justify-content:space-around;gap:0;bottom:calc(16px + var(--b));background:rgba(13,18,32,.72)}
+nav button{width:58px}
