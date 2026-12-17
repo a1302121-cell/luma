@@ -144,13 +144,19 @@
             }
             NSString *handle = NSUUID.UUID.UUIDString;
             BOOL sameHost = [streamURL.host.lowercaseString isEqual:base.host.lowercaseString];
+            double durationTicks = [item[@"RunTimeTicks"] doubleValue];
+            // 条目详情有时不带 RunTimeTicks，PlaybackInfo 的 MediaSource 仍会提供它。
+            // 本机重封装若拿不到总时长，EVENT HLS 在结束前会一直是 indefinite，
+            // 自绘进度条虽然显示，却会被禁用，导致 MKV 无法拖动。
+            if (!isfinite(durationTicks) || durationTicks <= 0) durationTicks = [selected[@"RunTimeTicks"] doubleValue];
+            if (!isfinite(durationTicks) || durationTicks <= 0) durationTicks = [info[@"RunTimeTicks"] doubleValue];
             NSDictionary *headers = sameHost ? @{@"X-Emby-Token": account[@"token"], @"X-Emby-Authorization": [self authHeader]} : @{};
             self->_pendingPlayback = @{@"handle": handle, @"expiry": @(NSProcessInfo.processInfo.systemUptime + 300),
                 @"url": streamURL, @"headers": headers, @"account": account, @"itemId": itemId,
                 @"mediaSourceId": selected[@"Id"], @"playSessionId": session, @"method": method,
                 @"resume": @(resume), @"title": embyString(item[@"Name"]),
                 @"audioIndex": @(-1), // Emby 的 MediaStream.Index 不是 Matroska TrackNumber，交给内核取默认音轨。
-                @"duration": @([item[@"RunTimeTicks"] doubleValue] / (double)kTicksPerSecond)};
+                @"duration": @(durationTicks / (double)kTicksPerSecond)};
             completion(@{@"ok": @YES, @"playbackId": handle, @"resume": @(resume), @"method": method, @"title": embyString(item[@"Name"])});
         }];
     }];

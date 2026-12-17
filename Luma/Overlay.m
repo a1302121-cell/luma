@@ -150,6 +150,7 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     [self addSubview:_remuxPlayPauseButton];
 
     _remuxTimeline=[UIView new];
+    _remuxTimeline.userInteractionEnabled=YES;
     _remuxTimeline.backgroundColor=[UIColor colorWithWhite:0 alpha:0.62];
     _remuxTimeline.layer.cornerRadius=10;
     _remuxTimeline.hidden=YES;
@@ -167,6 +168,7 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     _remuxDurationLabel.text=@"00:00";
     [_remuxTimeline addSubview:_remuxDurationLabel];
     _remuxSlider=[UISlider new];
+    _remuxSlider.userInteractionEnabled=YES;
     _remuxSlider.minimumValue=0;
     _remuxSlider.minimumTrackTintColor=[UIColor colorWithRed:1 green:0.68 blue:0.18 alpha:1];
     _remuxSlider.maximumTrackTintColor=[UIColor colorWithWhite:1 alpha:0.36];

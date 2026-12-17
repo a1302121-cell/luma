@@ -1,11 +1,20 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 当前交付 v0.9.5（构建 21）· 2026-12-17
+## 当前交付 v0.9.6（构建 22）· 2026-12-17
 
-- 下载：`minis://shared/Luma/releases/Luma-0.9.5-build21-unsigned.ipa`
-- 产物 `/root/Luma_build/Luma-0.9.5-unsigned.ipa`，26,138,018 字节，ARM64，最低 iOS 16.0，未签名；沿用自行侧载。
-- SHA-256：`e5ae2e3a1d029ae7aebd0520ebab1253edc3f77c8a2ad7fffcaa09053263ddc5`；手机共享副本与本机构建一致。
-- v0.9.5 针对真机反馈的三件事（前两条已实测定位根因）：
+- 下载：`minis://shared/Luma/releases/Luma-0.9.6-build22-unsigned.ipa`
+- 产物 `/root/Luma_build/Luma-0.9.6-unsigned.ipa`，26,138,316 字节，ARM64，最低 iOS 16.0，未签名；沿用自行侧载。
+- SHA-256：`3c91cd01c06c73b91511050e787ee99d6b5dbeec8f4105a4f0204780da411803`；手机共享副本与本机构建一致。
+- v0.9.6 针对 v0.9.5 真机反馈的播放器补丁：
+
+  1. **安乐传 MKV 进度条不可拖动**：Emby 条目详情有时没有 `RunTimeTicks`，但 `PlaybackInfo.MediaSource` 有；`EmbyPlayback.inc` 现在按条目→MediaSource→PlaybackInfo 回退取总时长，避免 EVENT HLS 在结束前一直被判为 indefinite，时间轴保持可用。
+  2. **自绘时间轴触摸链路加固**：明确打开 `contentOverlayView`、`LumaOverlay`、timeline 和 slider 的交互；重封装 seek 在「上一次跳转仍准备中」或参数无效时会恢复 slider，不再出现一次操作后永久锁死。
+  3. **直接播放窗口防拖拽退出/浮动**：原生播放器设置 `modalInPresentation=YES`，并在装载 player 后再次关闭 PiP 入口；正常系统时间轴仍保留。
+
+- 测试：前端 15 套件 **139 项全过**；`test_mkv_remux.sh` ALL PASS；IPA 已构建并校验 ZIP/文件大小/散列。
+- **未验证（需真机）**：需要小帅在 v0.9.6 上确认《安乐传》时间轴能拖到中后段并能继续播放；确认《爱的二八定律》不会再被拖成浮动窗口，同时系统时间轴仍可正常拖动。
+
+## v0.9.5（构建 21）· 2026-12-17
 
   1. **MKV 弹窗慢**：`Remux.m` 发布门槛从「至少 2 段」降为「1 段 + init.mp4 即可」。`progress:` 起播前允许提前量 30 秒（v0.9.4 已修自锁），首段出来就能起播。
   2. **MKV 显示「直播」、没有进度条、长按能满屏拖动**：截图确认是 AVPlayerViewController 的系统控件——EVENT 型 HLS 无 ENDLIST 时被判定为直播，于是出现「直播」角标、无时间轴，并提供画中画浮窗。修法：重封装路径 `showsPlaybackControls = NO`（不再依赖时长是否存在），改用 `LumaOverlay` 自绘控件：关闭、AirPlay、播放/暂停、整集时间轴。时长缺失时控件照常显示，进度条先置灰，`addPeriodicTimeObserver` 里从 `currentItem.duration` 补齐后自动启用。
@@ -92,8 +101,8 @@
 - 本轮产物 `/root/Luma_build/Luma-0.7.1-unsigned.ipa`，24.8MB，ARM64，最低 iOS 16.0，SHA-256 `26871b32…d73b9b`（构建 9）。共享副本：`/var/minis/shared/Luma/releases/Luma-0.7.1-unsigned.ipa`。
 
 ## 当前版本
-- **v0.9.5**（构建 21，未签名 IPA 已产出并校验）——详见顶部「当前交付」。
-  近期迭代替换：v0.7.1 起 TMDB/选集交互 → v0.8.x Emby 接入与联调 → v0.9.0 Jellyfin → v0.9.1–0.9.2 本机 MKV 重封装内核 → v0.9.3 单集媒体信息 → v0.9.4 `hev1`→`hvc1` 代理 → v0.9.5 自绘时间轴 / 1 段起播 / 4K moov 尾扫 / 集数排序。
+- **v0.9.6**（构建 22，未签名 IPA 已产出并校验）——详见顶部「当前交付」。
+  近期迭代替换：v0.7.1 起 TMDB/选集交互 → v0.8.x Emby 接入与联调 → v0.9.0 Jellyfin → v0.9.1–0.9.2 本机 MKV 重封装内核 → v0.9.3 单集媒体信息 → v0.9.4 `hev1`→`hvc1` 代理 → v0.9.5 自绘时间轴 / 1 段起播 / 4K moov 尾扫 / 集数排序 → v0.9.6 时间轴触摸与时长回退。
 - 以下为历史记录（v0.7.1 及更早）：
 - 2026-12-16 修正（用户真机反馈「选择单集不好用、没有选中效果、集数多了不规整」）：
   - 选集改成**数字方格网格**（`minmax(52px,1fr)`，每格 46pt 高），集数单独一个大号数字，视觉整齐；选中的格子用琥珀渐变填充 + 深色数字，一眼可辨。
@@ -199,18 +208,16 @@
 - IPA 结构检查：Web/engine 下 5 个脚本与 cheerio 均已打包，ARM64、magic 0xfeedfacf。
 
 ## 下一步（按 TASK 优先级）
-用户已选 **A（自行侧载）**。当前交付 [下载映屿 v0.9.5（构建 21）](minis://shared/Luma/releases/Luma-0.9.5-build21-unsigned.ipa)。
+用户已选 **A（自行侧载）**。当前交付 [下载映屿 v0.9.6（构建 22）](minis://shared/Luma/releases/Luma-0.9.6-build22-unsigned.ipa)。
 
-1. **TASK-02 真机验收（最高优先）**：装 0.9.5 后复测四件事——
-   （a）《爱的二八定律》第 8 集（HEVC/`hev1`）是否出画面（v0.9.4 用户已确认可看）；
-   （b）《爱的二八定律》第 2 集（4K/566MB，`moov` 在尾部）是否不再报「HEVC 标记无法修正」；
-   （c）《安乐传》第 7 集（MKV + EAC3）弹窗是否变快、「直播」角标是否消失、新时间轴能否拖动；
-   （d）Emby 集数是否按 1…24 规整排列。
-   失败时界面会显示原生给出的具体原因，直接发回来。
-2. 若 MKV 仍有「直播」标识：说明 `showsPlaybackControls=NO` 没生效或叠加层没装上，先确认 `installOverlayWithTracks` 是否在 `present` 完成回调里被调用、`self.remux` 是否为非 nil。
-3. 若进度条一直是灰的：说明 `currentItem.duration` 始终无效（EVENT 列表无 ENDLIST 时常见），可考虑在内核 `finishTimeline` 后重建一次 `AVPlayerItem`，或由 `MkvRemux.c` 回调总时长。
-4. 若 4K 第 2 集仍报无法修正：确认 `LumaMp4TailWindow` 是否从文件头读到了 `mdat` 的 64 位 size（大文件用 largesize 分支），必要时改用「下载后本地重写 moov」方案。
-5. **TASK-06 / TASK-12 / TASK-14 剩余**：等用户指令。
+1. **TASK-02 真机验收（最高优先）**：装 0.9.6 后复测——
+   （a）《安乐传》MKV 的自绘时间轴能否拖到中后段，并在新位置继续播放；
+   （b）《爱的二八定律》直接播放仍能拖动系统时间轴，但不会再被拖成浮动/交互式退出窗口；
+   （c）v0.9.5 已确认的 HEVC 第 8 集画面、4K 第 2 集尾部 `moov`、集数 1…24 排序不要回归。
+   失败时请附「拖动后是否出现准备提示、时间显示是否变化、播放器是否回到原位置」和截图。
+2. 若安乐传时间轴仍不能拖：需要确认 slider 是否灰色；若不灰但跳回原位，继续查 `Remux.prepareURL` 首段发布与 seek 后替换 `AVPlayerItem` 的回调。
+3. 若直接播放器仍能被拖成浮窗：附拖动动作（长按、下拉还是画中画按钮）和出现的具体窗口形态；目前已同时关闭 PiP 和交互式 modal 拖拽。
+4. **TASK-06 / TASK-12 / TASK-14 剩余**：等用户指令。
 
 ## 已知限制
 - 原生包需要自行签名安装。**沙箱与原生播放头未经真机验证**（无 iOS 设备/模拟器）。

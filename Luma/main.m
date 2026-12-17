@@ -898,11 +898,15 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         if(tracks.count || danmu.count) { self.pendingTracks=tracks; self.pendingDanmu=danmu; }
         return;
     }
+    // AVPlayerViewController 的内容层在不同 iOS 版本上可能默认不接收触摸；
+    // 自绘时间轴必须明确打开交互，否则看得到进度条但拖动事件会直接落到播放器下面。
+    host.userInteractionEnabled=YES;
     if(!tracks.count && !danmu.count && (self.pendingTracks.count || self.pendingDanmu.count)) {
         tracks=self.pendingTracks;danmu=self.pendingDanmu;
         self.pendingTracks=nil;self.pendingDanmu=nil;
     }
     LumaOverlay *overlay=[[LumaOverlay alloc] initWithFrame:host.bounds];
+    overlay.userInteractionEnabled=YES;
     overlay.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
     [overlay prepareForSession];
     [host addSubview:overlay];
@@ -1007,8 +1011,16 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     }];
 }
 - (void)seekRemuxTo:(double)target {
-    if(!self.screen || !self.remux || !self.remuxSource || self.preparingRemux || self.stopping)return;
-    if(!isfinite(target)||target<0)return;
+    if(!self.screen || !self.remux || !self.remuxSource || self.stopping)return;
+    // 拖动结束时先由 Overlay 锁住 slider；如果上一跳仍在准备，不能让这次锁定永久保留。
+    if(self.preparingRemux){
+        [self.overlay setRemuxSeekEnabled:YES];
+        return;
+    }
+    if(!isfinite(target)||target<0){
+        [self.overlay setRemuxSeekEnabled:YES];
+        return;
+    }
     if(self.remuxDuration>0)target=MIN(target,MAX(0,self.remuxDuration-1));
     BOOL resume=self.screen.player.rate>0.01 || self.screen.player.timeControlStatus==AVPlayerTimeControlStatusPlaying;
     NSUInteger serial=++self.remuxSeekSerial;
@@ -1087,6 +1099,9 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     AVPlayer *player=[AVPlayer playerWithPlayerItem:item];
     self.screen=[LumaScreen new];self.clip=clip;self.stopping=NO;
     self.screen.modalPresentationStyle=UIModalPresentationFullScreen;
+    // 禁止 AVPlayerViewController 的交互式下拉/拖拽退出，避免直接播放被拖成浮动窗口；
+    // 正常的系统时间轴仍然保留，关闭由播放器 Done 或代码 dismiss 完成。
+    self.screen.modalInPresentation=YES;
     // 起播前先放开横屏，present 时直接横屏进场；方向取手机当前横握的那一侧。
     UIInterfaceOrientationMask side = lumaDeviceLandscapeMask();
     if (!side) side = UIInterfaceOrientationMaskLandscapeRight;
@@ -1096,6 +1111,9 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     // 长按画面会进入画中画（可拖动的小窗），表现为「按住能到处跑」；这里彻底关掉。
     self.screen.canStartPictureInPictureAutomaticallyFromInline=NO;
     self.screen.player=player;
+    // 某些系统版本在设置 player 后才重建传输控制栏，再写一次确保不会出现 PiP 浮窗入口。
+    self.screen.allowsPictureInPicturePlayback=NO;
+    self.screen.canStartPictureInPictureAutomaticallyFromInline=NO;
     // MKV 本地重封装的 EVENT HLS 会被系统误判成直播：出现「直播」标识、没有可拖动进度条，
     // 长按还会进画中画浮窗（播放器满屏乱跑）。这条路径一律用自绘控件，系统控件全关。
     BOOL localRemux = self.remux != nil;
