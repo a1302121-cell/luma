@@ -275,7 +275,8 @@ static void remuxSend(int fd, const void *bytes, size_t length) {
     NSString *playlist=[NSString stringWithContentsOfURL:[self.directory URLByAppendingPathComponent:@"index.m3u8"] encoding:NSUTF8StringEncoding error:nil];
     if(!playlist.length)return;
     NSUInteger segments=[playlist componentsSeparatedByString:@"#EXTINF:"].count-1;
-    if(segments<(ended?1:2))return;
+    // 一个完整分片（包含 init.mp4 与 m3u8）足以开始播放；等待第二片会让起播平白多等约 4 秒。
+    if(segments<1)return;
     if(![NSFileManager.defaultManager fileExistsAtPath:[self.directory URLByAppendingPathComponent:@"init.mp4"].path])return;
     self.prepared=YES;
     double offset=self.timeline;

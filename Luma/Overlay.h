@@ -11,6 +11,15 @@
 - (void)loadDanmu:(NSArray<NSDictionary *> *)items;
 // 由播放器周期回调推进时间轴；rate 为 0 表示暂停。
 - (void)updateTime:(double)seconds rate:(double)rate;
+// 本机 MKV 重封装使用自定义 VOD 时间轴（底层 HLS 在生成期间会被系统误判为直播）。
+- (void)configureRemuxControlsWithDuration:(double)duration
+                                  position:(double)position
+                                 seekBlock:(void (^)(double target))seekBlock
+                              playPauseBlock:(void (^)(void))playPauseBlock
+                                  closeBlock:(void (^)(void))closeBlock;
+- (void)updateRemuxPosition:(double)position;
+- (void)setRemuxSeekEnabled:(BOOL)enabled;
+- (void)setRemuxDurationIfNeeded:(double)duration;
 // 新播放会话开始前的复位。
 - (void)prepareForSession;
 // 按 UTF-8 尝试，最后回退 GB18030。

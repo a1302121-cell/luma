@@ -1,6 +1,23 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 当前交付 v0.9.4（构建 20）· 2026-12-17
+## 当前交付 v0.9.5（构建 21）· 2026-12-17
+
+- 下载：`minis://shared/Luma/releases/Luma-0.9.5-build21-unsigned.ipa`
+- 产物 `/root/Luma_build/Luma-0.9.5-unsigned.ipa`，26,138,018 字节，ARM64，最低 iOS 16.0，未签名；沿用自行侧载。
+- SHA-256：`e5ae2e3a1d029ae7aebd0520ebab1253edc3f77c8a2ad7fffcaa09053263ddc5`；手机共享副本与本机构建一致。
+- v0.9.5 针对真机反馈的三件事（前两条已实测定位根因）：
+
+  1. **MKV 弹窗慢**：`Remux.m` 发布门槛从「至少 2 段」降为「1 段 + init.mp4 即可」。`progress:` 起播前允许提前量 30 秒（v0.9.4 已修自锁），首段出来就能起播。
+  2. **MKV 显示「直播」、没有进度条、长按能满屏拖动**：截图确认是 AVPlayerViewController 的系统控件——EVENT 型 HLS 无 ENDLIST 时被判定为直播，于是出现「直播」角标、无时间轴，并提供画中画浮窗。修法：重封装路径 `showsPlaybackControls = NO`（不再依赖时长是否存在），改用 `LumaOverlay` 自绘控件：关闭、AirPlay、播放/暂停、整集时间轴。时长缺失时控件照常显示，进度条先置灰，`addPeriodicTimeObserver` 里从 `currentItem.duration` 补齐后自动启用。
+  3. **集数乱序**：实测同一服务器 `SortBy=SortName` 返回 `2,8,18,14,17,22,20,1…`（与截图一致），`SortBy=ParentIndexNumber,IndexNumber` 返回 `1…24`。`emby.js` 的 `embySeriesPath` 与浏览列表（`type === 'Episode'`）都改成按季号+集号排序。
+
+- 4K HEVC 第 2 集「HEVC 标记无法修正」：该文件 566MB，`moov` 在尾部（偏移 564,019,702，长 2,046,029）。旧逻辑从尾部起点按顶层盒子解析，起点落在 `mdat` 中间 → 长度字段是垃圾值 → 直接失败。新增 `LumaMp4TailWindow()`：从文件头读出 `mdat` 的 size，直接算出 `moov` 的精确起点与长度（大 mdat 时只抓 moov 本身，不再抓 8MB）。主机测试 `tests/mp4tail.c` 用真实头部+尾部数据验证：窗口 `start=564019702 length=2046029`，扫到 `hev1` 偏移 564,020,143，PASS。
+- 网页 `<video>` 画中画：`config.allowsPictureInPictureMediaPlayback = NO`，避免网页回退播放时长按变浮窗。
+- 测试：前端 15 套件 **139 项全过**（emby 22、protocol 9、modules 7、center 5、items 10、tmdb 15、jellyfin 33、external 7、demo 4、danmu 3、extras 4、storage 2、wushunyun 10、journey 1、bridge 7）；`test_mkv_remux.sh` ALL PASS；`tests/mp4patch.c` 与 `tests/mp4tail.c` 均 PASS；IPA ZIP/plist/散列校验通过，二进制含 `LumaMp4TailWindow`、`LumaMp4ScanHev1`、`setShowsPlaybackControls:`、`configureRemuxControlsWithDuration`。
+- **未验证（需真机）**：自绘控件在真机上的布局与手感；跳转时重新重封装的实际缓冲时长；`showsPlaybackControls=NO` 是否彻底消除「直播」标识；4K 第 2 集是否出画面。
+
+
+## v0.9.4（构建 20）· 2026-12-17
 
 - 下载：`minis://shared/Luma/releases/Luma-0.9.4-build20-unsigned.ipa`
 - 产物 `/root/Luma_build/Luma-0.9.4-unsigned.ipa`，26,126,029 字节（约 24.9 MiB），ARM64，最低 iOS 16.0，未签名；沿用自行侧载。

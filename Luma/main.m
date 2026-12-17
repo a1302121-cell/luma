@@ -167,6 +167,9 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,assign) double embyPosition;
 @property(nonatomic,strong) LumaRemux *remux;
 @property(nonatomic,strong) LumaMp4Proxy *proxy;
+@property(nonatomic,copy) NSDictionary *remuxSource;
+@property(nonatomic,assign) double remuxDuration;
+@property(nonatomic,assign) NSUInteger remuxSeekSerial;
 @property(nonatomic,assign) BOOL preparingRemux;
 @property(nonatomic,assign) double remuxOffset;
 @property(nonatomic,strong) LumaOverlay *overlay;
@@ -177,6 +180,9 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,copy) NSArray *pendingDanmu;
 @property(nonatomic,assign) BOOL pickingModule;
 @property(nonatomic,strong) NSNumber *pickingToken;
+- (void)seekRemuxTo:(double)target;
+- (void)closeRemuxPlayer;
+- (void)configureRemuxControls:(LumaOverlay *)overlay;
 @end
 
 // WKUserContentController holds a strong reference to message handlers.
@@ -201,6 +207,8 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     [UIDevice.currentDevice beginGeneratingDeviceOrientationNotifications];
     WKWebViewConfiguration *config=[WKWebViewConfiguration new];
     config.allowsInlineMediaPlayback=YES;
+    // 网页里的 <video> 默认允许画中画；长按会把画面变成可拖动的小窗，看起来像播放器在乱跑。
+    config.allowsPictureInPictureMediaPlayback=NO;
     LumaBridge *bridge=[LumaBridge new]; bridge.target=self;
     [config.userContentController addScriptMessageHandler:bridge name:@"luma"];
     self.web=[[WKWebView alloc] initWithFrame:self.view.bounds configuration:config];
@@ -878,7 +886,10 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 // 系统播放器的内容层随视图懒加载；重复调用只会补装一次。
 - (void)installOverlayWithTracks:(NSArray *)tracks danmu:(NSArray *)danmu {
     if(!self.screen || self.overlay) {
-        if(self.overlay) [self attachTracks:tracks danmu:danmu overlay:self.overlay];
+        if(self.overlay) {
+            [self attachTracks:tracks danmu:danmu overlay:self.overlay];
+            [self configureRemuxControls:self.overlay];
+        }
         return;
     }
     UIView *host=self.screen.contentOverlayView;
@@ -897,6 +908,26 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     [host addSubview:overlay];
     self.overlay=overlay;
     [self attachTracks:tracks danmu:danmu overlay:overlay];
+    [self configureRemuxControls:overlay];
+}
+- (void)configureRemuxControls:(LumaOverlay *)overlay {
+    if(!overlay || !self.remux)return;
+    __weak typeof(self) weakSelf=self;
+    [overlay configureRemuxControlsWithDuration:self.remuxDuration position:self.embyPosition
+        seekBlock:^(double target){[weakSelf seekRemuxTo:target];}
+        playPauseBlock:^{
+            LumaRoot *root=weakSelf;AVPlayer *player=root.screen.player;
+            if(!player)return;
+            if(player.rate>0.01 || player.timeControlStatus==AVPlayerTimeControlStatusPlaying)[player pause];
+            else [player play];
+        }
+        closeBlock:^{[weakSelf closeRemuxPlayer];}];
+}
+- (void)closeRemuxPlayer {
+    if(!self.screen || self.stopping)return;
+    self.stopping=YES;
+    [self.screen.player pause];
+    [self.screen dismissViewControllerAnimated:YES completion:^{[self finish:NO];}];
 }
 // 字幕按需下载：单条 1MB、8 秒超时，失败只跳过这一条，不影响播放。
 - (void)attachTracks:(NSArray *)tracks danmu:(NSArray *)danmu overlay:(LumaOverlay *)overlay {
@@ -953,6 +984,9 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 }
 - (void)startRemux:(NSDictionary *)prepared {
     self.preparingRemux=YES;
+    self.remuxSource=prepared;
+    self.remuxDuration=[prepared[@"duration"] doubleValue];
+    self.remuxSeekSerial=0;
     LumaRemux *remux=[LumaRemux new];self.remux=remux;
     double resume=[prepared[@"resume"] doubleValue];
     __weak typeof(self) weakSelf=self;
@@ -970,6 +1004,64 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         NSString *session=[@"emby:" stringByAppendingString:prepared[@"itemId"]];
         [root start:url clip:@"" at:MAX(0,resume-offset) headers:nil subtitles:nil danmu:nil session:session];
         root.embyPosition=resume;
+    }];
+}
+- (void)seekRemuxTo:(double)target {
+    if(!self.screen || !self.remux || !self.remuxSource || self.preparingRemux || self.stopping)return;
+    if(!isfinite(target)||target<0)return;
+    if(self.remuxDuration>0)target=MIN(target,MAX(0,self.remuxDuration-1));
+    BOOL resume=self.screen.player.rate>0.01 || self.screen.player.timeControlStatus==AVPlayerTimeControlStatusPlaying;
+    NSUInteger serial=++self.remuxSeekSerial;
+    AVPlayer *player=self.screen.player;
+    [self.overlay setRemuxSeekEnabled:NO];
+    self.preparingRemux=YES;
+    [player pause];
+    LumaRemux *next=[LumaRemux new];
+    NSDictionary *source=self.remuxSource;
+    __weak typeof(self) weakSelf=self;
+    [next prepareURL:source[@"url"] headers:source[@"headers"] start:target
+        audioIndex:[source[@"audioIndex"] intValue] completion:^(NSURL *url,double offset,NSString *error){
+        LumaRoot *root=weakSelf;
+        if(!root || serial!=root.remuxSeekSerial || !root.screen || root.stopping){[next stop];return;}
+        root.preparingRemux=NO;
+        if(!url || error){
+            [next stop];
+            [root.overlay setRemuxSeekEnabled:YES];
+            double now=CMTimeGetSeconds(player.currentTime);
+            if(!isfinite(now)||now<0)now=0;
+            [root.overlay updateRemuxPosition:now+root.remuxOffset];
+            if(resume)[player play];
+            [root.web evaluateJavaScript:@"toast('跳转失败，原播放位置已保留')" completionHandler:nil];
+            return;
+        }
+        LumaRemux *oldRemux=root.remux;
+        AVPlayerItem *oldItem=player.currentItem;
+        if(oldItem){@try{[oldItem removeObserver:root forKeyPath:@"status" context:playbackStatusKey];}@catch(__unused NSException *e){}}
+        if(root.failed){[NSNotificationCenter.defaultCenter removeObserver:root.failed];root.failed=nil;}
+        AVPlayerItem *item=[AVPlayerItem playerItemWithURL:url];
+        root.sessionItem=item;
+        root.remux=next;
+        root.remuxOffset=offset;
+        root.embyPosition=target;
+        root.reason=nil;
+        root.seekingStart=YES;
+        [player replaceCurrentItemWithPlayerItem:item];
+        [item addObserver:root forKeyPath:@"status" options:NSKeyValueObservingOptionNew context:playbackStatusKey];
+        root.failed=[NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification object:item queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
+            [weakSelf failItem:note.object error:note.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey]];
+        }];
+        [oldRemux stop];
+        [root.overlay updateRemuxPosition:target];
+        [root.overlay setRemuxSeekEnabled:YES];
+        [player seekToTime:CMTimeMakeWithSeconds(MAX(0,target-offset),600) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero completionHandler:^(BOOL ok){
+            dispatch_async(dispatch_get_main_queue(), ^{
+                LumaRoot *r=weakSelf;
+                if(!r || r.screen.player!=player || r.sessionItem!=item || r.stopping)return;
+                r.seekingStart=NO;
+                [r.remux updatePosition:target];
+                if(resume && (ok || item.status!=AVPlayerItemStatusFailed))[player play];
+            });
+        }];
     }];
 }
 - (void)start:(NSURL *)url clip:(NSString *)clip at:(double)seconds headers:(NSDictionary *)headers {
@@ -1001,19 +1093,37 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     self.screen.lastLandscape = side;
     lumaSetOrient(UIInterfaceOrientationMaskLandscape);
     self.screen.allowsPictureInPicturePlayback=NO;
+    // 长按画面会进入画中画（可拖动的小窗），表现为「按住能到处跑」；这里彻底关掉。
+    self.screen.canStartPictureInPictureAutomaticallyFromInline=NO;
     self.screen.player=player;
+    // MKV 本地重封装的 EVENT HLS 会被系统误判成直播：出现「直播」标识、没有可拖动进度条，
+    // 长按还会进画中画浮窗（播放器满屏乱跑）。这条路径一律用自绘控件，系统控件全关。
+    BOOL localRemux = self.remux != nil;
+    self.screen.showsPlaybackControls = !localRemux;
     // 字幕与弹幕叠加在系统播放器的内容层上，只让开关按钮接收触摸。
     // contentOverlayView 在首次访问时才创建，这里先取一次，present 之前就位。
     [self installOverlayWithTracks:tracks danmu:danmu];
     [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:nil];
     [[AVAudioSession sharedInstance] setActive:YES error:nil];
     __weak typeof(self) weakSelf=self;
+    self.sessionItem=item;
     self.tick=[player addPeriodicTimeObserverForInterval:CMTimeMake(1,4) queue:dispatch_get_main_queue() usingBlock:^(CMTime t){
         LumaRoot *root=weakSelf;
-        if(!root || root.stopping || root.screen.player.currentItem!=item) return;
+        if(!root || root.stopping || root.screen.player.currentItem!=root.sessionItem) return;
         double now=CMTimeGetSeconds(t);
         double rate=root.screen.player.rate;
         [root.overlay updateTime:isfinite(now) ? now : 0 rate:isfinite(rate) ? rate : 0];
+        if(root.remux) {
+            if(root.remuxDuration<=0) {
+                double total=CMTimeGetSeconds(root.screen.player.currentItem.duration);
+                if(isfinite(total)&&total>0) {
+                    root.remuxDuration=total;
+                    [root.overlay setRemuxDurationIfNeeded:total];
+                    [root.overlay setRemuxSeekEnabled:YES];
+                }
+            }
+            if(root.remuxDuration>0) [root.overlay updateRemuxPosition:now+root.remuxOffset];
+        }
         if(root.clip.length || [root embyItemForSession] || [root.sessionToken hasPrefix:@"jellyfin:"]) [root report:NO error:NO];
     }];
     self.failed=[NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification object:item queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
@@ -1108,6 +1218,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 - (void)finish:(BOOL)error {
     if(!self.screen)return;
     self.stopping=YES;
+    self.remuxSeekSerial++;
     [self.watchdog invalidate];self.watchdog=nil;
     AVPlayer *p=self.screen.player;
     if(error&&!self.reason)self.reason=failureReason(p.currentItem.error ?: p.error, ((AVURLAsset *)p.currentItem.asset).URL.isFileURL);
@@ -1119,8 +1230,9 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     self.pendingTracks=nil;self.pendingDanmu=nil;
     self.sessionToken=nil;
     [self.remux stop];self.remux=nil;self.remuxOffset=0;self.preparingRemux=NO;
+    self.remuxSource=nil;self.remuxDuration=0;
     [self.proxy stop];self.proxy=nil;
-    self.screen.player=nil;self.screen=nil;self.clip=nil;
+    self.sessionItem=nil;self.screen=nil;self.clip=nil;
     [self.scoped stopAccessingSecurityScopedResource];self.scoped=nil;
     [[AVAudioSession sharedInstance] setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
     // 播放结束立刻锁回竖屏，浏览界面不会卡在横屏。

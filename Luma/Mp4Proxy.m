@@ -217,13 +217,17 @@ static void mp4p_send(int fd, const void *bytes, size_t length) {
             } else {
                 r->_patchCount = LumaMp4ScanHev1(head.bytes, 0, 0, (long long)head.length, r->_patchOffsets, LUMA_MP4_MAX_PATCH);
                 if (r->_patchCount == 0 && total > (long long)head.length) {
-                    long long tailLen = MIN(LUMA_MP4_SCAN_BYTES, total);
-                    long long base = total - tailLen;
-                    long long tailStatus = 0;
-                    NSData *tail = [r fetchRange:base length:tailLen status:&tailStatus];
-                    if (tail.length) {
-                        int found = LumaMp4ScanHev1(tail.bytes, base, base, base + (long long)tail.length, r->_patchOffsets, LUMA_MP4_MAX_PATCH);
-                        r->_patchCount = found;
+                    // moov 常在文件尾部；头部窗口只够看到 mdat 的长度，靠它算出准确的尾部窗口。
+                    long long winStart = 0, winLen = 0;
+                    if (LumaMp4TailWindow(head.bytes, (long long)head.length, total, &winStart, &winLen) && winLen > 0) {
+                        long long tailStatus = 0;
+                        NSData *tail = [r fetchRange:winStart length:winLen status:&tailStatus];
+                        if (tail.length) {
+                            int found = LumaMp4ScanHev1(tail.bytes, winStart, winStart,
+                                                        winStart + (long long)tail.length,
+                                                        r->_patchOffsets, LUMA_MP4_MAX_PATCH);
+                            r->_patchCount = found;
+                        }
                     }
                 }
                 if (r->_patchCount == 0) error = @"这个视频的 HEVC 标记无法修正，请换用其他线路";

@@ -11,4 +11,10 @@ int LumaMp4ScanHev1(const unsigned char *buf, long long base,
                     long long start, long long end,
                     long long *out, int capacity);
 
+// 头部窗口没找到时，给出下一步该抓取的窗口。
+// 覆盖两种常见布局：moov 在文件尾部（前面是大 mdat），以及 moov 本身比头部窗口大。
+// 返回 1 表示有窗口可抓，0 表示没有更多可看的地方。
+int LumaMp4TailWindow(const unsigned char *buf, long long len, long long total,
+                      long long *start, long long *length);
+
 #endif

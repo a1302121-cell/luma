@@ -2,6 +2,7 @@
 #import "Subtitle.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <QuartzCore/QuartzCore.h>
+#import <AVKit/AVKit.h>
 
 // 叠加层只做展示。除右上角按钮外，命中测试一律穿透，避免挡住系统播放控件。
 
@@ -50,6 +51,18 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 @property (nonatomic, strong) UIStackView *buttons;
 @property (nonatomic, strong) UIButton *subtitleButton;
 @property (nonatomic, strong) UIButton *danmuButton;
+@property (nonatomic, strong) UIButton *remuxCloseButton;
+@property (nonatomic, strong) UIButton *remuxPlayPauseButton;
+@property (nonatomic, strong) AVRoutePickerView *remuxRoutePicker;
+@property (nonatomic, strong) UIView *remuxTimeline;
+@property (nonatomic, strong) UISlider *remuxSlider;
+@property (nonatomic, strong) UILabel *remuxCurrentLabel;
+@property (nonatomic, strong) UILabel *remuxDurationLabel;
+@property (nonatomic, copy) void (^remuxSeekBlock)(double);
+@property (nonatomic, copy) void (^remuxPlayPauseBlock)(void);
+@property (nonatomic, copy) void (^remuxCloseBlock)(void);
+@property (nonatomic) double remuxDuration;
+@property (nonatomic) BOOL remuxScrubbing;
 @property (nonatomic, strong) CADisplayLink *link;
 @property (nonatomic, strong) NSMutableArray<LumaDanmuLive *> *live;
 @property (nonatomic, copy) NSArray<LumaDanmuItem *> *danmu;
@@ -110,6 +123,59 @@ static const NSUInteger kMaxSubtitleTracks = 4;
         [_buttons.topAnchor constraintEqualToAnchor:safe.topAnchor constant:62],
         [_buttons.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],
     ]];
+
+    _remuxCloseButton=[UIButton buttonWithType:UIButtonTypeSystem];
+    [_remuxCloseButton setTitle:@"×" forState:UIControlStateNormal];
+    _remuxCloseButton.titleLabel.font=[UIFont systemFontOfSize:42 weight:UIFontWeightLight];
+    _remuxCloseButton.tintColor=UIColor.whiteColor;
+    _remuxCloseButton.hidden=YES;
+    [_remuxCloseButton addTarget:self action:@selector(remuxClosePressed) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_remuxCloseButton];
+    _remuxRoutePicker=[AVRoutePickerView new];
+    _remuxRoutePicker.tintColor=UIColor.whiteColor;
+    _remuxRoutePicker.activeTintColor=[UIColor colorWithRed:1 green:0.68 blue:0.18 alpha:1];
+    _remuxRoutePicker.hidden=YES;
+    [self addSubview:_remuxRoutePicker];
+
+    UIButtonConfiguration *playConfig=[UIButtonConfiguration filledButtonConfiguration];
+    playConfig.cornerStyle=UIButtonConfigurationCornerStyleCapsule;
+    playConfig.baseBackgroundColor=[UIColor colorWithWhite:0 alpha:0.55];
+    playConfig.baseForegroundColor=UIColor.whiteColor;
+    playConfig.image=[UIImage systemImageNamed:@"pause.fill"];
+    playConfig.contentInsets=NSDirectionalEdgeInsetsMake(14, 14, 14, 14);
+    _remuxPlayPauseButton=[UIButton buttonWithType:UIButtonTypeSystem];
+    _remuxPlayPauseButton.configuration=playConfig;
+    _remuxPlayPauseButton.hidden=YES;
+    [_remuxPlayPauseButton addTarget:self action:@selector(remuxPlayPausePressed) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_remuxPlayPauseButton];
+
+    _remuxTimeline=[UIView new];
+    _remuxTimeline.backgroundColor=[UIColor colorWithWhite:0 alpha:0.62];
+    _remuxTimeline.layer.cornerRadius=10;
+    _remuxTimeline.hidden=YES;
+    [self addSubview:_remuxTimeline];
+    _remuxCurrentLabel=[UILabel new];
+    _remuxCurrentLabel.textColor=UIColor.whiteColor;
+    _remuxCurrentLabel.font=[UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightMedium];
+    _remuxCurrentLabel.textAlignment=NSTextAlignmentRight;
+    _remuxCurrentLabel.text=@"00:00";
+    [_remuxTimeline addSubview:_remuxCurrentLabel];
+    _remuxDurationLabel=[UILabel new];
+    _remuxDurationLabel.textColor=UIColor.whiteColor;
+    _remuxDurationLabel.font=[UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightMedium];
+    _remuxDurationLabel.textAlignment=NSTextAlignmentLeft;
+    _remuxDurationLabel.text=@"00:00";
+    [_remuxTimeline addSubview:_remuxDurationLabel];
+    _remuxSlider=[UISlider new];
+    _remuxSlider.minimumValue=0;
+    _remuxSlider.minimumTrackTintColor=[UIColor colorWithRed:1 green:0.68 blue:0.18 alpha:1];
+    _remuxSlider.maximumTrackTintColor=[UIColor colorWithWhite:1 alpha:0.36];
+    _remuxSlider.thumbTintColor=UIColor.whiteColor;
+    _remuxSlider.continuous=YES;
+    [_remuxSlider addTarget:self action:@selector(remuxSliderDown) forControlEvents:UIControlEventTouchDown];
+    [_remuxSlider addTarget:self action:@selector(remuxSliderChanged) forControlEvents:UIControlEventValueChanged];
+    [_remuxSlider addTarget:self action:@selector(remuxSliderUp) forControlEvents:UIControlEventTouchUpInside|UIControlEventTouchUpOutside|UIControlEventTouchCancel];
+    [_remuxTimeline addSubview:_remuxSlider];
     return self;
 }
 
@@ -132,6 +198,22 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 // 只让按钮接收触摸，其它区域穿透给系统播放控件。
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     if (self.hidden || !self.userInteractionEnabled) return nil;
+    if (!self.remuxCloseButton.hidden) {
+        CGPoint local=[self.remuxCloseButton convertPoint:point fromView:self];
+        if([self.remuxCloseButton pointInside:local withEvent:event])return self.remuxCloseButton;
+    }
+    if (!self.remuxRoutePicker.hidden) {
+        CGPoint local=[self.remuxRoutePicker convertPoint:point fromView:self];
+        if([self.remuxRoutePicker pointInside:local withEvent:event])return self.remuxRoutePicker;
+    }
+    if (!self.remuxPlayPauseButton.hidden) {
+        CGPoint local=[self.remuxPlayPauseButton convertPoint:point fromView:self];
+        if([self.remuxPlayPauseButton pointInside:local withEvent:event])return self.remuxPlayPauseButton;
+    }
+    if (!self.remuxTimeline.hidden && self.remuxSlider.enabled) {
+        CGPoint local=[self.remuxSlider convertPoint:point fromView:self];
+        if(CGRectContainsPoint(CGRectInset(self.remuxSlider.bounds, -12, -18), local))return self.remuxSlider;
+    }
     if (!self.buttons.hidden) {
         for (UIButton *button in @[self.subtitleButton, self.danmuButton]) {
             if (button.hidden || !button.enabled) continue;
@@ -144,8 +226,84 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 
 #pragma mark - 时间轴
 
+- (NSString *)remuxTimeString:(double)seconds {
+    if(!isfinite(seconds)||seconds<0)seconds=0;
+    long long total=(long long)seconds;
+    long long hours=total/3600, minutes=(total%3600)/60, secs=total%60;
+    return hours>0?[NSString stringWithFormat:@"%lld:%02lld:%02lld",hours,minutes,secs]
+                    :[NSString stringWithFormat:@"%02lld:%02lld",minutes,secs];
+}
+
+- (void)configureRemuxControlsWithDuration:(double)duration position:(double)position
+                                 seekBlock:(void (^)(double))seekBlock
+                            playPauseBlock:(void (^)(void))playPauseBlock
+                                 closeBlock:(void (^)(void))closeBlock {
+    if(!seekBlock||!playPauseBlock||!closeBlock)return;
+    BOOL timed=isfinite(duration)&&duration>0;
+    self.remuxDuration=timed?duration:0;
+    self.remuxSeekBlock=seekBlock;
+    self.remuxPlayPauseBlock=playPauseBlock;
+    self.remuxCloseBlock=closeBlock;
+    self.remuxSlider.maximumValue=timed?(float)duration:1;
+    self.remuxDurationLabel.text=timed?[self remuxTimeString:duration]:@"--:--";
+    self.remuxCloseButton.hidden=NO;
+    self.remuxRoutePicker.hidden=NO;
+    self.remuxPlayPauseButton.hidden=NO;
+    self.remuxTimeline.hidden=NO;
+    self.remuxSlider.enabled=timed;
+    self.remuxSlider.alpha=timed?1.0:0.4;
+    [self updateRemuxPosition:position];
+    [self setNeedsLayout];
+}
+// 系统播放器拿到总时长后再补齐进度条，避免一开始就只剩暂停/关闭两个按钮。
+- (void)setRemuxDurationIfNeeded:(double)duration {
+    if(!isfinite(duration)||duration<=0||self.remuxDuration>0)return;
+    self.remuxDuration=duration;
+    self.remuxSlider.maximumValue=(float)duration;
+    self.remuxDurationLabel.text=[self remuxTimeString:duration];
+    self.remuxSlider.enabled=YES;
+    self.remuxSlider.alpha=1.0;
+}
+
+- (void)updateRemuxPosition:(double)position {
+    if(!isfinite(position)||position<0)position=0;
+    position=MIN(position,self.remuxDuration);
+    if(!self.remuxScrubbing) {
+        self.remuxSlider.value=(float)position;
+        self.remuxCurrentLabel.text=[self remuxTimeString:position];
+    }
+}
+
+- (void)setRemuxSeekEnabled:(BOOL)enabled {
+    if(self.remuxDuration<=0)enabled=NO;
+    self.remuxSlider.enabled=enabled;
+    self.remuxSlider.alpha=enabled?1.0:0.55;
+}
+
+- (void)remuxSliderDown { self.remuxScrubbing=YES; }
+- (void)remuxSliderChanged {
+    self.remuxCurrentLabel.text=[self remuxTimeString:self.remuxSlider.value];
+}
+- (void)remuxSliderUp {
+    self.remuxScrubbing=NO;
+    double target=MAX(0,MIN(self.remuxDuration,self.remuxSlider.value));
+    self.remuxCurrentLabel.text=[self remuxTimeString:target];
+    if(self.remuxSeekBlock) {
+        [self setRemuxSeekEnabled:NO];
+        self.remuxSeekBlock(target);
+    }
+}
+- (void)remuxPlayPausePressed { if(self.remuxPlayPauseBlock)self.remuxPlayPauseBlock(); }
+- (void)remuxClosePressed { if(self.remuxCloseBlock)self.remuxCloseBlock(); }
+- (void)setRemuxPlaying:(BOOL)playing {
+    UIButtonConfiguration *config=self.remuxPlayPauseButton.configuration;
+    config.image=[UIImage systemImageNamed:playing?@"pause.fill":@"play.fill"];
+    self.remuxPlayPauseButton.configuration=config;
+}
+
 - (void)updateTime:(double)seconds rate:(double)rate {
     if (!isfinite(seconds)) return;
+    [self setRemuxPlaying:rate>0.01];
     // 每 0.25 秒回调一次：回退或一次前进超过 2 秒都视为拖动，重置弹幕游标。
     if (seconds + 0.35 < self.lastTime || seconds > self.lastTime + 2.0) [self resetDanmuCursor:seconds];
     self.lastTime = seconds;
@@ -191,7 +349,20 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
     CGFloat bottom = self.safeAreaInsets.bottom;
+    CGFloat top = self.safeAreaInsets.top;
     self.subtitle.frame = CGRectMake(20, height - bottom - 108, width - 40, 90);
+    if(!self.remuxCloseButton.hidden)self.remuxCloseButton.frame=CGRectMake(self.safeAreaInsets.left+14, top+8, 52, 52);
+    if(!self.remuxRoutePicker.hidden)self.remuxRoutePicker.frame=CGRectMake(width-self.safeAreaInsets.right-58, top+12, 42, 42);
+    if(!self.remuxPlayPauseButton.hidden)self.remuxPlayPauseButton.frame=CGRectMake((width-68)/2, (height-68)/2, 68, 68);
+    if(!self.remuxTimeline.hidden) {
+        CGFloat panelWidth=MAX(280,width-self.safeAreaInsets.left-self.safeAreaInsets.right-40);
+        CGFloat x=(width-panelWidth)/2;
+        CGFloat y=height-bottom-66;
+        self.remuxTimeline.frame=CGRectMake(x,y,panelWidth,52);
+        self.remuxCurrentLabel.frame=CGRectMake(10,0,52,52);
+        self.remuxDurationLabel.frame=CGRectMake(panelWidth-62,0,52,52);
+        self.remuxSlider.frame=CGRectMake(68,5,panelWidth-136,42);
+    }
     if (self.danmuOn) [self layoutDanmu];
 }
 

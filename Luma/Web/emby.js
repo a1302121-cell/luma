@@ -299,7 +299,8 @@ function embyItemsPath(layer,start){
   ParentId:layer.parent||'',Recursive:layer.browseMode!=='folders'||!!layer.keyword||!!layer.type,
   IncludeItemTypes:layer.type||(layer.browseMode==='folders'&&!layer.keyword?'':'Movie,Series,Video,MusicVideo'),
   SearchTerm:layer.keyword||'',StartIndex:start,Limit:EMBY_PAGE_SIZE,EnableTotalRecordCount:true,
-  Fields:EMBY_FIELDS,EnableUserData:true,ImageTypeLimit:1,EnableImageTypes:'Primary,Backdrop',SortBy:'SortName',SortOrder:'Ascending'});
+  Fields:EMBY_FIELDS,EnableUserData:true,ImageTypeLimit:1,EnableImageTypes:'Primary,Backdrop',
+  SortBy:layer.type==='Episode'?'ParentIndexNumber,IndexNumber':'SortName',SortOrder:'Ascending'});
 }
 function embyApplyPage(target,body,start,more,size,key='items'){
  const raw=Array.isArray(body?.Items)?body.Items:[],rows=embyRows(raw);
@@ -432,7 +433,9 @@ function embySeriesPath(layer,kind,start,limit){
  const user=embyUserId();if(!user||!layer.seriesId)throw new Error('缺少 Emby 剧集资料');
  return `Shows/${encodeURIComponent(layer.seriesId)}/${kind}?`+embyQuery({UserId:user,
   SeasonId:kind==='Episodes'?layer.seasonId:'',StartIndex:start,Limit:limit,EnableTotalRecordCount:true,
-  Fields:EMBY_FIELDS,EnableUserData:true,ImageTypeLimit:1,EnableImageTypes:'Primary,Backdrop',SortBy:'SortName',SortOrder:'Ascending'});
+  Fields:EMBY_FIELDS,EnableUserData:true,ImageTypeLimit:1,EnableImageTypes:'Primary,Backdrop',
+  // 分集必须按集号排；按名称排会把「第 10 集」排到「第 2 集」前面，看起来就是乱序。
+  SortBy:kind==='Episodes'?'ParentIndexNumber,IndexNumber':'SortName',SortOrder:'Ascending'});
 }
 async function embyLoadSeasons(layer,more=false){
  if(!embyCurrent(layer)||!layer.seriesId)return;
