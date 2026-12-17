@@ -169,6 +169,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,strong) WKWebView *web;
 @property(nonatomic,strong) NSURL *indexFile;
 @property(nonatomic,strong) LumaScreen *screen;
+@property(nonatomic) UIEdgeInsets pushedInsets;
 @property(nonatomic,strong) id tick;
 @property(nonatomic,strong) id failed;
 @property(nonatomic,strong) NSURL *scoped;

@@ -458,3 +458,19 @@ main.td{padding:18px 16px 118px}
 /* v0.10.6 detail: restore prototype pieces the scoper missed */
 #overlay .detail.td{position:relative;margin-top:8px}
 .td .back-fab{position:absolute;top:18px;left:16px;z-index:5;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(10,14,26,.5);border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#fff}
+
+/* v0.10.7 全局对齐修正：原型外壳泄漏 / 底部安全区 / 内容宽度 */
+/* proto.css 的 .tabbar 未加 .td 作用域，把固定导航推到左侧，这里用 ID 权重拉回居中 */
+nav#nav{position:fixed;left:50%;right:auto;bottom:calc(16px + var(--b));transform:translateX(-50%)}
+/* toast 应贴合底部安全区，不能借用顶部状态栏高度 */
+#toast{bottom:calc(96px + var(--b))}
+/* 原型 .app 宽度约 430px，宽屏上不再拉满 */
+#main,#overlay,#watch{max-width:430px;margin-left:auto;margin-right:auto}
+main#main.td{padding-bottom:calc(118px + var(--b))}
+/* 详情标签在原型里是 .tag 胶囊，当前模板输出裸 span */
+.td .d-tags > span{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:999px;font-size:10.5px;font-weight:600;color:#cfe0ff;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12)}
+
+/* v0.10.7: 我的页设置行高与原型 .row 一致（30px 图标 + 13px 上下内边距 = 56px） */
+.td .row{box-sizing:border-box;height:56px;padding-top:0;padding-bottom:0}
+/* v0.10.7: 背景沿用原型 .app 的三层径向光晕 + 纵向渐变 */
+body,#main,#overlay{background:radial-gradient(620px 420px at 92% -6%,rgba(143,140,255,.38),transparent 62%),radial-gradient(520px 380px at -14% 22%,rgba(255,126,107,.24),transparent 62%),radial-gradient(560px 420px at 50% 108%,rgba(95,227,192,.13),transparent 65%),linear-gradient(180deg,#0a1122 0%,#070c18 48%,#060a14 100%);background-attachment:fixed}
