@@ -413,7 +413,7 @@ nav{width:min(408px,calc(100vw - 32px));height:62px;padding:0;border-radius:24px
 nav button{width:58px}
 
 /* v0.10.4 原型内边距：对应 .screen{padding:18px 16px 118px} */
-main.td{padding:18px 16px 118px}
+main.td{padding:calc(18px + var(--safe)) 16px 118px}
 
 /* v0.10.4 页内边距交给 main.td（原型 .screen），页面容器不再重复 */
 .page.td{padding:0}
