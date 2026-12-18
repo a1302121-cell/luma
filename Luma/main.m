@@ -108,6 +108,13 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @interface LumaScreen : UIViewController
 @property(nonatomic,strong) AVPlayer *player;
 @property(nonatomic,assign) UIInterfaceOrientationMask lastLandscape;
+@property(nonatomic,copy) void (^onCancelLoading)(void);
+@property(nonatomic,strong) UIView *loadingView;
+@property(nonatomic,strong) UIActivityIndicatorView *loadingSpinner;
+@property(nonatomic,strong) UILabel *loadingLabel;
+- (void)showLoading:(NSString *)text;
+- (void)hideLoading;
+- (BOOL)isLoadingVisible;
 @end
 @implementation LumaScreen
 - (void)loadView {
@@ -135,6 +142,61 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(lumaDeviceTurned:)
         name:UIDeviceOrientationDidChangeNotification object:nil];
 }
+- (void)showLoading:(NSString *)text {
+    if(!self.loadingView){
+        UIView *v=[UIView new];
+        v.backgroundColor=UIColor.blackColor;
+        v.translatesAutoresizingMaskIntoConstraints=NO;
+        UIActivityIndicatorView *sp=[[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];
+        sp.color=UIColor.whiteColor;
+        UILabel *lab=[UILabel new];
+        lab.textColor=[UIColor colorWithWhite:1 alpha:0.9];
+        lab.font=[UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+        lab.textAlignment=NSTextAlignmentCenter;
+        UIStackView *stack=[[UIStackView alloc] initWithArrangedSubviews:@[sp,lab]];
+        stack.axis=UILayoutConstraintAxisVertical;
+        stack.alignment=UIStackViewAlignmentCenter;
+        stack.spacing=14;
+        stack.translatesAutoresizingMaskIntoConstraints=NO;
+        [v addSubview:stack];
+        UIButton *cancel=[UIButton buttonWithType:UIButtonTypeCustom];
+        cancel.translatesAutoresizingMaskIntoConstraints=NO;
+        [cancel setTitle:@"取消" forState:UIControlStateNormal];
+        [cancel setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+        cancel.titleLabel.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+        cancel.backgroundColor=[UIColor colorWithWhite:1 alpha:0.14];
+        cancel.layer.cornerRadius=18;
+        cancel.clipsToBounds=YES;
+        [cancel addTarget:self action:@selector(cancelLoadingTapped) forControlEvents:UIControlEventTouchUpInside];
+        [v addSubview:cancel];
+        [self.view addSubview:v];
+        [NSLayoutConstraint activateConstraints:@[
+            [v.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+            [v.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+            [v.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+            [v.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+            [stack.centerXAnchor constraintEqualToAnchor:v.centerXAnchor],
+            [stack.centerYAnchor constraintEqualToAnchor:v.centerYAnchor],
+            [cancel.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:24],
+            [cancel.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:14],
+            [cancel.widthAnchor constraintEqualToConstant:72],
+            [cancel.heightAnchor constraintEqualToConstant:36]
+        ]];
+        self.loadingView=v;
+        self.loadingSpinner=sp;
+        self.loadingLabel=lab;
+    }
+    self.loadingLabel.text=(text.length?text:@"正在加载…");
+    self.loadingView.hidden=NO;
+    [self.view bringSubviewToFront:self.loadingView];
+    [self.loadingSpinner startAnimating];
+}
+- (void)hideLoading {
+    [self.loadingSpinner stopAnimating];
+    self.loadingView.hidden=YES;
+}
+- (BOOL)isLoadingVisible {return self.loadingView && !self.loadingView.hidden;}
+- (void)cancelLoadingTapped {if(self.onCancelLoading)self.onCancelLoading();}
 - (void)dealloc {[NSNotificationCenter.defaultCenter removeObserver:self];}
 - (void)lumaDeviceTurned:(NSNotification *)note {
     if(!self.player||self.isBeingDismissed||self.isBeingPresented)return;
@@ -201,6 +263,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,assign) NSUInteger remuxSeekSerial;
 @property(nonatomic,assign) NSUInteger playerSeekSerial;
 @property(nonatomic,assign) BOOL preparingRemux;
+@property(nonatomic,assign) BOOL loadingScreen;
 @property(nonatomic,assign) double remuxOffset;
 @property(nonatomic,strong) LumaOverlay *overlay;
 @property(nonatomic,strong) AVPlayerItem *sessionItem;
@@ -1040,8 +1103,47 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         [task resume];
     }
 }
+- (void)presentLoadingScreen:(NSString *)text {
+    if(self.screen)return;
+    UIInterfaceOrientationMask side=lumaDeviceLandscapeMask();
+    if(!side)side=UIInterfaceOrientationMaskLandscapeRight;
+    lumaSetOrient(UIInterfaceOrientationMaskLandscape);
+    LumaScreen *screen=[LumaScreen new];
+    screen.modalPresentationStyle=UIModalPresentationFullScreen;
+    screen.modalInPresentation=YES;
+    screen.lastLandscape=side;
+    screen.player=[AVPlayer new];
+    __weak typeof(self) weakSelf=self;
+    screen.onCancelLoading=^{[weakSelf cancelLoadingPlayback];};
+    self.screen=screen;
+    self.loadingScreen=YES;
+    self.stopping=NO;
+    [screen showLoading:text];
+    [self presentViewController:screen animated:YES completion:nil];
+}
+- (void)discardLoadingScreen {
+    if(!self.loadingScreen || !self.screen)return;
+    self.loadingScreen=NO;
+    UIViewController *vc=self.screen;
+    self.screen=nil;
+    lumaSetOrient(UIInterfaceOrientationMaskPortrait);
+    [vc dismissViewControllerAnimated:NO completion:nil];
+}
+- (void)cancelLoadingPlayback {
+    if(!self.screen || self.stopping)return;
+    self.stopping=YES;
+    self.loadingScreen=NO;
+    self.preparingRemux=NO;
+    [self.screen.player pause];
+    [self.remux stop];self.remux=nil;
+    [self.proxy stop];self.proxy=nil;
+    [self rejectSource:@"cancelled"];
+    UIViewController *vc=self.screen;
+    [vc dismissViewControllerAnimated:YES completion:^{[self finish:NO];}];
+}
 - (void)startProxy:(NSDictionary *)prepared {
     self.preparingRemux=YES;
+    [self presentLoadingScreen:@"正在准备播放…"];
     LumaMp4Proxy *proxy=[LumaMp4Proxy new];self.proxy=proxy;
     double resume=[prepared[@"resume"] doubleValue];
     __weak typeof(self) weakSelf=self;
@@ -1051,6 +1153,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         root.preparingRemux=NO;
         if(!url || error) {
             [proxy stop];root.proxy=nil;
+            [root discardLoadingScreen];
             [root.emby reportPlaybackAt:resume paused:YES stopped:YES failed:YES];
             [root rejectSource:@"remux" detail:error];return;
         }
@@ -1062,6 +1165,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 }
 - (void)startRemux:(NSDictionary *)prepared {
     self.preparingRemux=YES;
+    [self presentLoadingScreen:@"正在准备本机兼容播放…"];
     self.remuxSource=prepared;
     self.remuxDuration=[prepared[@"duration"] doubleValue];
     self.remuxSeekSerial=0;
@@ -1075,6 +1179,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         root.preparingRemux=NO;
         if(!url || error) {
             [remux stop];root.remux=nil;
+            [root discardLoadingScreen];
             [root.emby reportPlaybackAt:resume paused:YES stopped:YES failed:YES];
             [root rejectSource:@"remux" detail:error];return;
         }
@@ -1155,13 +1260,15 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 }
 - (void)start:(NSURL *)url clip:(NSString *)clip at:(double)seconds headers:(NSDictionary *)headers
      subtitles:(NSArray *)tracks danmu:(NSArray *)danmu session:(NSString *)session {
-    if(self.screen)return;
+    BOOL reuse=self.loadingScreen && self.screen;
+    if(self.screen && !reuse)return;
+    self.loadingScreen=NO;
     self.sessionToken=session;
     self.embyReportedAt=0;self.embyStarted=NO;self.embyPaused=NO;
     self.embyPosition=(isfinite(seconds)&&seconds>0?seconds:0)+self.remuxOffset;
     self.jellyfinReportedAt=0;self.jellyfinStarted=NO;
     self.jellyfinPaused=NO;self.jellyfinPosition=isfinite(seconds)&&seconds>0?seconds:0;
-    self.reason=nil;self.seekingStart=NO;
+    self.reason=nil;self.seekingStart=NO;self.clip=clip;
     AVURLAsset *asset=nil;
     if ([headers isKindOfClass:NSDictionary.class] && headers.count) {
         // 模块线路常带 Referer / Cookie。只复制字符串值，交给资源加载器按需附加。
@@ -1170,20 +1277,27 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         asset=[AVURLAsset URLAssetWithURL:url options:options];
     }
     AVPlayerItem *item=asset ? [AVPlayerItem playerItemWithAsset:asset] : [AVPlayerItem playerItemWithURL:url];
-    AVPlayer *player=[AVPlayer playerWithPlayerItem:item];
-    self.screen=[LumaScreen new];self.clip=clip;self.stopping=NO;
-    self.screen.modalPresentationStyle=UIModalPresentationFullScreen;
-    // 禁止交互式下拉退出，播放器只通过自绘关闭按钮或生命周期处理完成退出。
-    self.screen.modalInPresentation=YES;
-    // 起播前先放开横屏，present 时直接横屏进场；方向取手机当前横握的那一侧。
-    UIInterfaceOrientationMask side = lumaDeviceLandscapeMask();
-    if (!side) side = UIInterfaceOrientationMaskLandscapeRight;
-    self.screen.lastLandscape = side;
-    lumaSetOrient(UIInterfaceOrientationMaskLandscape);
-    self.screen.view.backgroundColor=UIColor.blackColor;
-    self.screen.player=player;
+    AVPlayer *player;
+    if(reuse){
+        player=self.screen.player;
+        [player replaceCurrentItemWithPlayerItem:item];
+    } else {
+        player=[AVPlayer playerWithPlayerItem:item];
+        self.screen=[LumaScreen new];self.clip=clip;self.stopping=NO;
+        self.screen.modalPresentationStyle=UIModalPresentationFullScreen;
+        // 禁止交互式下拉退出，播放器只通过自绘关闭按钮或生命周期处理完成退出。
+        self.screen.modalInPresentation=YES;
+        // 起播前先放开横屏，present 时直接横屏进场；方向取手机当前横握的那一侧。
+        UIInterfaceOrientationMask side = lumaDeviceLandscapeMask();
+        if (!side) side = UIInterfaceOrientationMaskLandscapeRight;
+        self.screen.lastLandscape = side;
+        lumaSetOrient(UIInterfaceOrientationMaskLandscape);
+        self.screen.view.backgroundColor=UIColor.blackColor;
+        self.screen.player=player;
+    }
     // 自有 AVPlayerLayer 不携带系统播放控制栏；所有控制由 LumaOverlay 统一处理。
     [self installOverlayWithTracks:tracks danmu:danmu];
+    if(reuse) [self.screen showLoading:@"正在加载…"];
     [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:nil];
     [[AVAudioSession sharedInstance] setActive:YES error:nil];
     __weak typeof(self) weakSelf=self;
@@ -1193,6 +1307,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         if(!root || root.stopping || root.screen.player.currentItem!=root.sessionItem) return;
         double now=CMTimeGetSeconds(t);
         double rate=root.screen.player.rate;
+        if([root.screen isLoadingVisible] && ((isfinite(now)&&now>0.05)||rate>0.01)) [root.screen hideLoading];
         [root.overlay updateTime:isfinite(now) ? now : 0 rate:isfinite(rate) ? rate : 0];
         if(root.remux) {
             if(root.remuxDuration<=0) {
@@ -1217,15 +1332,16 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         [weakSelf failItem:note.object error:note.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey]];
     }];
     [item addObserver:self forKeyPath:@"status" options:NSKeyValueObservingOptionNew context:playbackStatusKey];
-    [self presentViewController:self.screen animated:YES completion:^{
+    void (^begin)(void)=^{
         LumaRoot *root=weakSelf;
         if(!root || root.screen.player!=player || root.stopping)return;
         if(root.reason || item.status==AVPlayerItemStatusFailed){[root failItem:item error:item.error];return;}
         [root installOverlayWithTracks:nil danmu:nil];
+        if([root.screen isLoadingVisible]) [root.screen showLoading:nil];
         root.clockState=(LumaWatch){.lastTime=NSProcessInfo.processInfo.systemUptime, .position=NAN};
         root.watchdog=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer){ [weakSelf checkPlayer:timer]; }];
         // 内置短片只记几十秒内的进度；网络线路（Emby 等）可能续播到任意位置，放宽到 4 小时。
-        double limit = self.longResume ? 14400.0 : 25.0;
+        double limit = root.longResume ? 14400.0 : 25.0;
         if(isfinite(seconds)&&seconds>0&&seconds<limit) {
             root.seekingStart=YES;
             [player seekToTime:CMTimeMakeWithSeconds(seconds,600) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero completionHandler:^(BOOL ok){
@@ -1236,7 +1352,9 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
                 });
             }];
         } else [player play];
-    }];
+    };
+    if(reuse) begin();
+    else [self presentViewController:self.screen animated:YES completion:begin];
 }
 - (void)observeValueForKeyPath:(NSString *)path ofObject:(id)obj change:(NSDictionary *)change context:(void *)ctx {
     if(ctx!=&playbackStatusKey) {[super observeValueForKeyPath:path ofObject:obj change:change context:ctx];return;}
@@ -1303,6 +1421,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     return item.length ? item : nil;
 }
 - (void)finish:(BOOL)error {
+    self.loadingScreen=NO;
     if(!self.screen)return;
     self.stopping=YES;
     self.remuxSeekSerial++;
