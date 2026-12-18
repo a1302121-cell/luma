@@ -496,3 +496,7 @@ body,#main,#overlay{background:radial-gradient(620px 420px at 92% -6%,rgba(143,1
 .sub-head{display:flex;margin:2px 0 6px}
 .seg-row{margin:0 0 6px}
 .resume-page .chips .chip{font-size:12px}
+
+/* 应用界面不需要文字选择与长按放大镜；输入框保留可选择 */
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text}
