@@ -482,3 +482,15 @@ body,#main,#overlay{background:radial-gradient(620px 420px at 92% -6%,rgba(143,1
 .td .hero-dots{display:flex;justify-content:center;gap:6px;margin-top:12px}
 .td .hero-dot{width:6px;height:6px;padding:0;border:none;border-radius:99px;background:rgba(255,255,255,.22);transition:width .25s,background .25s}
 .td .hero-dot.on{width:20px;background:linear-gradient(90deg,var(--coral),#ffa06e)}
+/* 继续观看页 */
+.resume-page .page-sub{margin:-6px 2px 14px;color:var(--muted);font-size:12px}
+.resume-list{display:flex;flex-direction:column;gap:10px}
+.rw{width:100%;display:flex;align-items:center;gap:12px;padding:10px;border-radius:18px;text-align:left}
+.rw-thumb{flex:none;width:54px;height:76px;border-radius:12px;overflow:hidden;background:rgba(255,255,255,.08)}
+.rw-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.rw-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.rw-info strong{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw-info small{font-size:11px;color:var(--muted)}
+.rw-bar{display:block;height:4px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+.rw-bar b{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--coral),#ffa06e)}
+.rw svg{color:var(--muted);flex:none}
