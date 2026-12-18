@@ -27,7 +27,7 @@ const playBtn=(id,wide=false,group='')=>act('play:'+id+':'+group,icon('play',17)
 function info(f){return `<div class="meta"><span>${f.year}</span><span>${f.types.join(' · ')}</span><span>${f.duration}</span></div>`}
 const discover=()=>`<div class="brand">${brand}映屿</div>`;
 function shelf(title,items,more='',label='全部'){return `<section class="shelf"><div class="section-title"><h2>${title}</h2>${more?act(more,label+icon('next',14)):''}</div><div class="scroll">${items}</div></section>`}
-const foot='<div class="foot">映屿 0.11.1 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
+const foot='<div class="foot">映屿 0.11.2 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
 function home(){
  const cont=recent().filter(id=>progress(id)>0);
  const hour=new Date().getHours(),greet=hour<6?'夜深了':hour<12?'早上好':hour<18?'下午好':'晚上好';
@@ -56,8 +56,23 @@ function page(t,body,action=''){return `<div class="page td"><div class="head"><
 function lib(){let types=['全部',...new Set(films.flatMap(f=>f.types))];return screenPage(pageHead('Library','片库','按类型筛选，找到下一部要看的')+`<div class="chips">${types.map(t=>act('type:'+t,t,'chip '+(filter===t?'on':''))).join('')}</div><div class="lib-grid">${order.filter(id=>filter==='全部'||byId[id].types.includes(filter)).map(filmCard).join('')}</div>`)}
 function explore(){const hot=order.slice(0,5);return screenPage(pageHead('Discover','探索','搜索片名、演员，或看看大家在追什么')+`<div class="search-box glass">${icon('search',18)}<input id="query" type="search" enterkeyhint="search" placeholder="搜索片名、演员、类型" autocomplete="off" value="${query.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}"><button class="clearBtn" data-act="clear" hidden>清空</button></div><section class="sec"><div class="sec-head"><h3>热门搜索</h3><span>实时榜单</span></div><div class="idx-list">${hot.map((id,i)=>{const f=byId[id];return act('info:'+id,`<span class="idx-rank">${i+1}</span><span class="idx-thumb"><img src="media/${id}-p.jpg" alt="" draggable="false"></span><span class="idx-info"><b>${f.title}</b><span>${f.types[0]} · ${f.year}</span></span>${icon('next',16)}`,'idx-row')}).join('')}</div></section><section class="sec"><div class="sec-head"><h3>全部影片</h3><span>${films.length} 部</span></div><div class="search-grid" id="results">${films.map(f=>filmCard(f.id)).join('')}</div></section>`)}
 function playerPage(){return screenPage(pageHead('Player','播放','本地文件、网络直链与离线试播')+`<div class="group glass"><div class="group-title">本地</div>${rowLink('file','file','打开本地视频','从「文件」中选择视频')}</div><div class="group glass"><div class="group-title">网络播放</div><form id="urlform" class="inline"><label class="bar">${icon('link',19)}<input id="address" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="粘贴 HTTPS 视频直链" aria-label="视频地址" required></label><button class="btn gold">播放</button></form><small class="hint">使用自己的 MP4 或 HLS（m3u8）地址。地址不会加入历史记录。</small></div><div class="sec-head"><h2>离线试播</h2><span>${order.length} 部</span></div><div class="grid grid2">${order.map(filmCard).join('')}</div>`)}
-function resumePage(){const ids=recent();const rows=ids.map(id=>{const h=state.hist[id],p=h.done?100:(h.d?Math.min(100,Math.round(h.t/h.d*100)):0);return act('play:'+id,`<div class="rw-thumb"><img src="media/${id}-p.jpg" alt="" draggable="false"></div><div class="rw-info"><strong>${byId[id].title}</strong><small>${h.done?'已看完':'上次看到 '+time(h.t)+' · 已看 '+p+'%'}</small><i class="rw-bar"><b style="width:${p}%"></b></i></div>${icon('play',17)}`,'rw glass')}).join('');
- return `<div class="page td resume-page">${header('继续观看')}<p class="page-sub">从上次停下的地方接着看</p>${rows?`<div class="resume-list">${rows}</div>`:`<div class="empty">${icon('clock',35)}还没有观看记录${act('tab:home','回首页挑一部','btn')}</div>`}</div>`}
+function resumePage(l){
+ const seg=(l&&l.seg)||'resume';
+ const title={resume:'继续观看',history:'历史',fav:'收藏'}[seg];
+ const ids=(seg==='fav'?state.saved.slice():recent().filter(id=>seg==='history'||(progress(id)>0&&!state.hist[id].done)));
+ const grid=seg==='fav'&&ids.length?`<div class="film-grid">${ids.map(filmCard).join('')}</div>`:'';
+ const rows=seg==='fav'?'':ids.map(id=>{
+  const h=state.hist[id]||{},p=h.d?Math.min(100,Math.round((h.done?h.d:h.t)/h.d*100)):0;
+  return act('play:'+id,`<div class="rw-thumb"><img src="media/${id}-p.jpg" alt="" draggable="false"></div><div class="rw-info"><strong>${byId[id].title}</strong><small>${h.done?'已看完':progressLabel(id)}${h.done||!p?'':' · 已看 '+p+'%'}</small><i class="rw-bar"><b style="width:${p}%"></b></i></div>${icon('play',17)}`,'rw glass');
+ }).join('');
+ const empty={resume:'没有未看完的内容',history:'还没有观看记录',fav:'还没有收藏'}[seg];
+ return `<div class="page td resume-page">
+ <div class="sub-head">${circle('back','back','返回')}</div>
+ <div class="seg-row">${[['resume','继续'],['history','历史'],['fav','收藏']].map(([k,t])=>`<button class="seg ${k===seg?'on':''}" data-act="seg:${k}">${t}</button>`).join('')}</div>
+ <p class="page-sub">${title} · ${ids.length} 部</p>
+ ${grid||`<div class="resume-list">${rows||`<div class="empty">${icon('clock',35)}${empty}</div>`}</div>`}
+ </div>`;
+}
 function account(){const ids=me==='收藏'?state.saved:recent();const watched=recent().length,going=recent().filter(id=>progress(id)>0).length;
  const rows=(list,empty)=>list.length?list.slice(0,3).map(id=>act('info:'+id,`<span class="row-icon">${icon('clock',18)}</span><span class="row-info"><b>${byId[id].title}</b><span>${progressLabel(id)}</span></span>`+(progress(id)>0?'<span class="state">继续</span>':''),'row')).join(''):`<div class="row"><span class="row-info"><b>${empty}</b><span>去片库挑一部吧</span></span></div>`;
  return screenPage(pageHead('Profile','我的','播放记录、片单与连接的服务')
@@ -89,7 +104,7 @@ function details(id,moduleItem){let f=byId[id],i=groupIdx(id),c=collections[i];
 
 const header=t=>`<div class="head">${circle('back','back','返回')}<b>${t}</b>${circle('tab:home','home','回到首页')}</div>`;
 function results(){const q=query.trim(),r=films.filter(f=>[f.title,f.en,f.year,...f.types].join(' ').toLowerCase().includes(q.toLowerCase()));const g=$('#results');if(g)g.innerHTML=r.length?r.map(f=>filmCard(f.id)).join(''):`<div class="empty">${icon('search',30)}没有匹配的影片</div>`;const h=g&&g.closest('.sec')&&g.closest('.sec').querySelector('.sec-head');if(h)h.innerHTML=`<h3>${q?'搜索结果':'全部影片'}</h3><span>${r.length} 部</span>`;const c=document.querySelector('.clearBtn');if(c)c.hidden=!q}
-function about(){return screenPage(pageHead('About','关于映屿','版本、片源与许可')+`<div class="about">${discover()}<p>v0.11.1 · 个人试用版</p><p>内置 8 部开放电影的节选。片单中的每一集是独立短片。仅在此设备保存样片的收藏和播放记录。本地文件和网络直链不会加入历史。</p><p>${native?'iOS 系统播放器':'WebKit 网页预览'} · 播放格式取决于设备。内置离线片单可直接播放；导入 Rex 模块后可在模块中心启用，模块在独立沙箱中运行，仅能访问 HTTPS 公网地址。模块提供的外挂字幕与弹幕会在系统播放器上叠加显示。</p></div><div class="about license"><h3>影片与美术署名</h3><p>© Blender Foundation / Blender Studio，Spring 导演 Andy Goralczyk。视频选段通过 Wikimedia Commons 获取，封面和字标来自各影片项目页。为试播截取转码，配图有裁切、调色与排版。</p><p>《宇宙洗衣店》相关素材及改编采用 CC BY-SA 3.0，其他 7 部采用 CC BY 4.0。</p><p>https://creativecommons.org/licenses/by/4.0/<br>https://creativecommons.org/licenses/by-sa/3.0/</p>${films.map(f=>`<p>${f.en}<br><small>https://studio.blender.org/projects/${f.slug}/</small></p>`).join('')}</div>`)}
+function about(){return screenPage(pageHead('About','关于映屿','版本、片源与许可')+`<div class="about">${discover()}<p>v0.11.2 · 个人试用版</p><p>内置 8 部开放电影的节选。片单中的每一集是独立短片。仅在此设备保存样片的收藏和播放记录。本地文件和网络直链不会加入历史。</p><p>${native?'iOS 系统播放器':'WebKit 网页预览'} · 播放格式取决于设备。内置离线片单可直接播放；导入 Rex 模块后可在模块中心启用，模块在独立沙箱中运行，仅能访问 HTTPS 公网地址。模块提供的外挂字幕与弹幕会在系统播放器上叠加显示。</p></div><div class="about license"><h3>影片与美术署名</h3><p>© Blender Foundation / Blender Studio，Spring 导演 Andy Goralczyk。视频选段通过 Wikimedia Commons 获取，封面和字标来自各影片项目页。为试播截取转码，配图有裁切、调色与排版。</p><p>《宇宙洗衣店》相关素材及改编采用 CC BY-SA 3.0，其他 7 部采用 CC BY 4.0。</p><p>https://creativecommons.org/licenses/by/4.0/<br>https://creativecommons.org/licenses/by-sa/3.0/</p>${films.map(f=>`<p>${f.en}<br><small>https://studio.blender.org/projects/${f.slug}/</small></p>`).join('')}</div>`)}
 function lock(){document.body.classList.toggle('lock',!watch.hidden||!popup.hidden)}
 function showLayer(focus=false){let l=layers.at(-1);stopDiscovery();popup.hidden=!l;lock();if(!l){popup.innerHTML='';layerDepth=0;cancelExternal();return}
  // 层级变化时给一层轻量过渡：进入从右侧浮入，返回从左侧浮回，
@@ -120,7 +135,7 @@ function showLayer(focus=false){let l=layers.at(-1);stopDiscovery();popup.hidden
  if(kind==='info')popup.innerHTML=details(id,l.moduleItem);
  if(kind==='group'){let c=collections[id];popup.innerHTML=`<div class="page group td">${header('主题片单')}${montage(c)}${list(c.ids,id)}</div>`}
  if(kind==='about')popup.innerHTML=about();
- if(kind==='resume')popup.innerHTML=resumePage();
+ if(kind==='resume')popup.innerHTML=resumePage(layers.at(-1));
  popup.scrollTop=l.scroll||0;
 }
 function refresh(){
@@ -158,7 +173,8 @@ popup.addEventListener('animationend',e=>{
 function go(t){for(const l of layers)if(['embyHome','embyDetail'].includes(l.kind)&&typeof embyInvalidate==='function')embyInvalidate(l);tab=t;layers=[];showLayer();if(t==='library')filter='全部';paint()}
 document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b)return;let [a,x,y]=b.dataset.act.split(':');
  switch(a){case 'tab':go(x);break;
- case 'history':me='历史';go('me');break;case 'resume':if(layers.length)layers.at(-1).scroll=popup.scrollTop;layers.push({kind:'resume'});showLayer(true);break;
+ case 'history':me='历史';go('me');break;case 'resume':if(layers.length)layers.at(-1).scroll=popup.scrollTop;layers.push({kind:'resume'});showLayer(true);break
+ case 'seg':if(layers.length){layers.at(-1).seg=x;showLayer();}break;
  case 'notice':toast('暂无新通知');break;case 'info':case 'about':case 'group':case 'showcase':if(layers.length)layers.at(-1).scroll=popup.scrollTop;layers.push({kind:a,id:x});showLayer(true);break;
  case 'modules':if(layers.length)layers.at(-1).scroll=popup.scrollTop;layers.push({kind:'modules'});showLayer(true);loadModules().catch(()=>{});break;
  case 'moduleImport':moduleImport();break;

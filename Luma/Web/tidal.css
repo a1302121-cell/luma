@@ -494,3 +494,9 @@ body,#main,#overlay{background:radial-gradient(620px 420px at 92% -6%,rgba(143,1
 .rw-bar{display:block;height:4px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
 .rw-bar b{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--coral),#ffa06e)}
 .rw svg{color:var(--muted);flex:none}
+/* 继续观看页 v2：分类切换 + 顶部安全区 */
+#overlay .page{padding-top:calc(10px + var(--safe))}
+.sub-head{display:flex;margin:2px 0 6px}
+.seg-row{display:flex;gap:8px;margin:2px 0 8px}
+.seg{flex:1;padding:10px 0;border-radius:14px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);color:var(--muted);font-size:13px;font-weight:700}
+.seg.on{background:linear-gradient(135deg,#ff7e6b,#ffa06e);border-color:transparent;color:#1a0f0c}
