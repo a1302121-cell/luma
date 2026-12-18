@@ -5,7 +5,7 @@ const native=window.webkit?.messageHandlers?.luma;
 const key='luma-demo-01';let state={saved:[],hist:{}};
 try{const j=JSON.parse(localStorage.getItem(key));if(j&&Array.isArray(j.saved)&&j.hist){state.saved=j.saved.filter(x=>byId[x]);for(let f of films){let a=j.hist[f.id];if(a&&a.t>=0&&a.d>0&&a.t<=a.d&&Number.isFinite(a.when))state.hist[f.id]=a}}}catch(e){}
 function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch(e){}}
-let toastTimer,tab='home',filter='全部',slide=0,layers=[],playing=null,me='收藏',query='',layerDepth=0,suppressLayerAnim=false,layerAnimTimer=0;
+let toastTimer,tab='home',filter='全部',slide=0,layers=[],playing=null,query='',layerDepth=0,suppressLayerAnim=false,layerAnimTimer=0;
 const time=t=>Math.floor(t/60).toString().padStart(2,'0')+':'+Math.floor(t%60).toString().padStart(2,'0');
 const act=(a,b,c='',label='',extra='')=>`<button data-act="${a}" class="${c}" ${label?'aria-label="'+label+'"':''} ${extra}>${b}</button>`;
 const circle=(a,i,label)=>act(a,icon(i,21),'round',label);
@@ -27,7 +27,7 @@ const playBtn=(id,wide=false,group='')=>act('play:'+id+':'+group,icon('play',17)
 function info(f){return `<div class="meta"><span>${f.year}</span><span>${f.types.join(' · ')}</span><span>${f.duration}</span></div>`}
 const discover=()=>`<div class="brand">${brand}映屿</div>`;
 function shelf(title,items,more='',label='全部'){return `<section class="shelf"><div class="section-title"><h2>${title}</h2>${more?act(more,label+icon('next',14)):''}</div><div class="scroll">${items}</div></section>`}
-const foot='<div class="foot">映屿 0.11.5 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
+const foot='<div class="foot">映屿 0.11.6 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
 function home(){
  const cont=recent().filter(id=>progress(id)>0);
  const hour=new Date().getHours(),greet=hour<6?'夜深了':hour<12?'早上好':hour<18?'下午好':'晚上好';
@@ -72,13 +72,12 @@ function resumePage(l){
  ${grid||`<div class="resume-list">${rows||`<div class="empty">${icon('clock',35)}${empty}</div>`}</div>`}
  </div>`;
 }
-function account(){const ids=me==='收藏'?state.saved:recent();const watched=recent().length,going=recent().filter(id=>progress(id)>0).length;
+function account(){const watched=recent().length,going=recent().filter(id=>progress(id)>0).length;
  const rows=(list,empty)=>list.length?list.slice(0,3).map(id=>act('info:'+id,`<span class="row-icon">${icon('clock',18)}</span><span class="row-info"><b>${byId[id].title}</b><span>${progressLabel(id)}</span></span>`+(progress(id)>0?'<span class="state">继续</span>':''),'row')).join(''):`<div class="row"><span class="row-info"><b>${empty}</b><span>去片库挑一部吧</span></span></div>`;
  return screenPage(pageHead('Profile','我的','播放记录、片单与连接的服务')
  +`<div class="profile-card"><div class="profile-top"><div class="big-avatar">帅</div><div><h2>小帅</h2><p>已看 ${watched} 部短片</p></div><span class="pro">LUMA</span></div><div class="stats"><div class="stat"><b>${going}</b><span>正在观看</span></div><div class="stat"><b>${watched}</b><span>已看影片</span></div><div class="stat"><b>${state.saved.length}</b><span>片单收藏</span></div></div></div>`
  +`<div class="group glass"><div class="group-title">最近观看</div>${rows(recent().slice(0,2),'还没有观看记录')}</div>`
- +`<div class="group glass"><div class="group-title">服务与设置</div>${['收藏','历史'].map(t=>act('me:'+t,`<span class="row-icon">${icon(t==='收藏'?'saved':'clock',18)}</span><span class="row-info"><b>${t}</b><span>${t==='收藏'?'已收藏的影片':'最近看过'}</span></span><span class="state">${(t==='收藏'?state.saved:recent()).length}</span>`,'row'+(me===t?' on':''))).join('')}${typeof embyEntryLink==='function'?act('emby',`<span class="row-icon">${icon('link',18)}</span><span class="row-info"><b>Emby 媒体库</b><span>连接你的媒体服务器</span></span>`+icon('next',17),'row'):''}${act('modules',`<span class="row-icon">${icon('library',18)}</span><span class="row-info"><b>模块中心</b><span>导入和管理 Rex 模块</span></span>`+icon('next',17),'row')}${act('about',`<span class="row-icon">${icon('info',18)}</span><span class="row-info"><b>关于映屿</b><span>试播说明与片源版权</span></span>`+icon('next',17),'row')}</div>`
- +(ids.length?(me==='收藏'?`<div class="film-grid">${ids.map(filmCard).join('')}</div>`:`<div class="list">${ids.map(id=>act('info:'+id,preview(id)+`<span class="fill"><strong class="clip">${byId[id].title}</strong><small>${progressLabel(id)}</small></span>`+icon('next',17))).join('')}</div>`):`<div class="empty">${icon(me==='收藏'?'saved':'clock',35)}还没有${me==='收藏'?'收藏的影片':'观看记录'}${act('tab:library','去片库看看','btn')}</div>`))}
+ +`<div class="group glass"><div class="group-title">服务与设置</div>${typeof embyEntryLink==='function'?act('emby',`<span class="row-icon">${icon('link',18)}</span><span class="row-info"><b>Emby 媒体库</b><span>连接你的媒体服务器</span></span>`+icon('next',17),'row'):''}${act('modules',`<span class="row-icon">${icon('library',18)}</span><span class="row-info"><b>模块中心</b><span>导入和管理 Rex 模块</span></span>`+icon('next',17),'row')}${act('about',`<span class="row-icon">${icon('info',18)}</span><span class="row-info"><b>关于映屿</b><span>试播说明与片源版权</span></span>`+icon('next',17),'row')}</div>`);}
 
 let heroTimer=null;
 function mountHero(){const el=$('#heroCarousel');if(!el||!el.querySelector)return;const track=el.querySelector('.hero-track'),dots=[...el.querySelectorAll('.hero-dot')];if(!track||!track.scrollTo||!dots.length)return;const width=()=>track.clientWidth||1;let i=Math.min(Math.max(slide,0),dots.length-1);const mark=n=>dots.forEach((d,k)=>d.classList.toggle('on',k===n));const go=n=>{i=(n+dots.length)%dots.length;slide=i;track.scrollLeft=i*width();mark(i)};track.scrollTo({left:i*width(),behavior:'auto'});const start=()=>{clearInterval(heroTimer);heroTimer=setInterval(()=>go(i+1),5200)};dots.forEach((d,k)=>d.addEventListener('click',()=>{go(k);start()}));track.addEventListener('scroll',()=>{const n=Math.round(track.scrollLeft/width());if(n!==i){i=n;slide=n;mark(n)}},{passive:true});track.addEventListener('touchstart',()=>clearInterval(heroTimer),{passive:true});track.addEventListener('touchend',start,{passive:true});start()}
@@ -103,7 +102,7 @@ function details(id,moduleItem){let f=byId[id],i=groupIdx(id),c=collections[i];
 
 const header=t=>`<div class="head">${circle('back','back','返回')}<b>${t}</b>${circle('tab:home','home','回到首页')}</div>`;
 function results(){const q=query.trim(),r=films.filter(f=>[f.title,f.en,f.year,...f.types].join(' ').toLowerCase().includes(q.toLowerCase()));const g=$('#results');if(g)g.innerHTML=r.length?r.map(f=>filmCard(f.id)).join(''):`<div class="empty">${icon('search',30)}没有匹配的影片</div>`;const h=g&&g.closest('.sec')&&g.closest('.sec').querySelector('.sec-head');if(h)h.innerHTML=`<h3>${q?'搜索结果':'全部影片'}</h3><span>${r.length} 部</span>`;const c=document.querySelector('.clearBtn');if(c)c.hidden=!q}
-function about(){return screenPage(pageHead('About','关于映屿','版本、片源与许可')+`<div class="about">${discover()}<p>v0.11.5 · 个人试用版</p><p>内置 8 部开放电影的节选。片单中的每一集是独立短片。仅在此设备保存样片的收藏和播放记录。本地文件和网络直链不会加入历史。</p><p>${native?'iOS 系统播放器':'WebKit 网页预览'} · 播放格式取决于设备。内置离线片单可直接播放；导入 Rex 模块后可在模块中心启用，模块在独立沙箱中运行，仅能访问 HTTPS 公网地址。模块提供的外挂字幕与弹幕会在系统播放器上叠加显示。</p></div><div class="about license"><h3>影片与美术署名</h3><p>© Blender Foundation / Blender Studio，Spring 导演 Andy Goralczyk。视频选段通过 Wikimedia Commons 获取，封面和字标来自各影片项目页。为试播截取转码，配图有裁切、调色与排版。</p><p>《宇宙洗衣店》相关素材及改编采用 CC BY-SA 3.0，其他 7 部采用 CC BY 4.0。</p><p>https://creativecommons.org/licenses/by/4.0/<br>https://creativecommons.org/licenses/by-sa/3.0/</p>${films.map(f=>`<p>${f.en}<br><small>https://studio.blender.org/projects/${f.slug}/</small></p>`).join('')}</div>`)}
+function about(){return screenPage(pageHead('About','关于映屿','版本、片源与许可')+`<div class="about">${discover()}<p>v0.11.6 · 个人试用版</p><p>内置 8 部开放电影的节选。片单中的每一集是独立短片。仅在此设备保存样片的收藏和播放记录。本地文件和网络直链不会加入历史。</p><p>${native?'iOS 系统播放器':'WebKit 网页预览'} · 播放格式取决于设备。内置离线片单可直接播放；导入 Rex 模块后可在模块中心启用，模块在独立沙箱中运行，仅能访问 HTTPS 公网地址。模块提供的外挂字幕与弹幕会在系统播放器上叠加显示。</p></div><div class="about license"><h3>影片与美术署名</h3><p>© Blender Foundation / Blender Studio，Spring 导演 Andy Goralczyk。视频选段通过 Wikimedia Commons 获取，封面和字标来自各影片项目页。为试播截取转码，配图有裁切、调色与排版。</p><p>《宇宙洗衣店》相关素材及改编采用 CC BY-SA 3.0，其他 7 部采用 CC BY 4.0。</p><p>https://creativecommons.org/licenses/by/4.0/<br>https://creativecommons.org/licenses/by-sa/3.0/</p>${films.map(f=>`<p>${f.en}<br><small>https://studio.blender.org/projects/${f.slug}/</small></p>`).join('')}</div>`)}
 function lock(){document.body.classList.toggle('lock',!watch.hidden||!popup.hidden)}
 function showLayer(focus=false){let l=layers.at(-1);stopDiscovery();popup.hidden=!l;lock();if(!l){popup.innerHTML='';layerDepth=0;cancelExternal();return}
  // 层级变化时给一层轻量过渡：进入从右侧浮入，返回从左侧浮回，
@@ -172,7 +171,7 @@ popup.addEventListener('animationend',e=>{
 function go(t){for(const l of layers)if(['embyHome','embyDetail'].includes(l.kind)&&typeof embyInvalidate==='function')embyInvalidate(l);tab=t;layers=[];showLayer();if(t==='library')filter='全部';paint()}
 document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b)return;let [a,x,y]=b.dataset.act.split(':');
  switch(a){case 'tab':go(x);break;
- case 'history':me='历史';go('me');break;case 'resume':if(layers.length)layers.at(-1).scroll=popup.scrollTop;layers.push({kind:'resume'});showLayer(true);break
+ case 'resume':if(layers.length)layers.at(-1).scroll=popup.scrollTop;layers.push({kind:'resume'});showLayer(true);break
  case 'seg':if(layers.length){layers.at(-1).seg=x;showLayer();}break;
  case 'notice':toast('暂无新通知');break;case 'info':case 'about':case 'group':case 'showcase':if(layers.length)layers.at(-1).scroll=popup.scrollTop;layers.push({kind:a,id:x});showLayer(true);break;
  case 'modules':if(layers.length)layers.at(-1).scroll=popup.scrollTop;layers.push({kind:'modules'});showLayer(true);loadModules().catch(()=>{});break;
@@ -229,7 +228,7 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b
  case 'save':if(saved(x))state.saved=state.saved.filter(id=>id!==x);else state.saved.unshift(x);save();refresh();toast(saved(x)?'已加入收藏':'已取消收藏');break;
  break;
  case 'type':filter=x;paint(true);break;
- case 'me':me=x;paint();break;
+ 
  case 'play':openClip(x,y);break;
  case 'file':openSource({kind:'file'});break;
  case 'rate':if(playing){v.playbackRate=+x;document.querySelectorAll('#tools button').forEach(btn=>btn.classList.toggle('on',btn===b))}break;
