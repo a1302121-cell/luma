@@ -25,6 +25,14 @@
 #define MKV_E_UNSUPPORT (-6)  /* no usable track / unsupported codec   */
 
 #define NS_PER_SEC 1000000000LL
+/* 拖动跳转：距离超过 60 秒、且估算能省下 8MB 以上的顺序读取时才跳。
+   允许测试用 -D 覆盖。 */
+#ifndef MKV_SEEK_JUMP_MIN_NS
+#define MKV_SEEK_JUMP_MIN_NS (60LL * NS_PER_SEC)
+#endif
+#ifndef MKV_SEEK_JUMP_MIN_BYTES
+#define MKV_SEEK_JUMP_MIN_BYTES (8LL << 20)
+#endif
 #define NS_PER_MS  1000000LL
 
 static unsigned be16(const unsigned char *p)
@@ -565,7 +573,11 @@ typedef struct {
     int pendUnk;
 
     /* ---- header discovery ---- */
-    long long segmentDataStart; /* file offset of the first Segment child */
+    long long segmentDataStart;
+    /* 拖动跳转用的码率估计：最近窗口的字节/时间采样。 */
+    long long samplePos;
+    long long sampleTime;
+    double estBps; /* file offset of the first Segment child */
     long long cuesPos;          /* Cues position relative to the above    */
 
     /* ---- codec config (init.mp4 is built lazily) ---- */
@@ -2362,6 +2374,35 @@ static int read_cluster(Ctx *c, long long size, int unk)
     return handle_cluster(c, unk ? -1 : size, rd_tell(&c->rd));
 }
 
+/* 拖动跳转后从任意字节位置重新对齐到下一个 Cluster 边界。 */
+static int resync_cluster(Reader *r)
+{
+    unsigned char win[4];
+    int have = 0;
+    for (;;) {
+        unsigned char b;
+        if (rd_read(r, &b, 1) != 1) return -1;
+        if (have < 4) {
+            win[have++] = b;
+            if (have < 4) continue;
+        } else {
+            win[0] = win[1]; win[1] = win[2]; win[2] = win[3]; win[3] = b;
+        }
+        if (win[0] != 0x1F || win[1] != 0x43 || win[2] != 0xB6 || win[3] != 0x75) continue;
+        {
+            long long idPos = rd_tell(r) - 4;
+            long long size = 0;
+            int unk = 0;
+            if (rd_size(r, &size, &unk) != 0) return -1;
+            if (!unk && size > 0 && size < (1ULL << 31)) {
+                if (rd_seek(r, idPos) < 0) return -1;
+                return 0;
+            }
+            have = 0;
+        }
+    }
+}
+
 static int remux_run(Ctx *c, double startSeconds, int audioTrackNumber,
                      char *errorBuffer, long long errorBufferSize)
 {
@@ -2439,6 +2480,38 @@ static int remux_run(Ctx *c, double startSeconds, int audioTrackNumber,
                 if (rd_seek(&c->rd, clusterStart) < 0)
                     return MKV_E_IO;
                 if (cts >= 0 && (cts + 1) * c->tsScale < startNs) {
+                    /* 长距离拖动时按最近窗口的码率估算落点，直接 seek 过去再
+                       对齐到 Cluster 边界，避免把目标之前的内容全部下载一遍。 */
+                    if (cts >= 0) {
+                        long long t = cts * c->tsScale;
+                        if (c->sampleTime > 0 && t - c->sampleTime >= 5LL * NS_PER_SEC) {
+                            c->estBps = (double)(clusterStart - c->samplePos) / (double)(t - c->sampleTime);
+                            c->samplePos = clusterStart;
+                            c->sampleTime = t;
+                        } else if (c->sampleTime == 0 && t >= 10LL * NS_PER_SEC) {
+                            c->samplePos = clusterStart;
+                            c->sampleTime = t;
+                        }
+                    }
+                    if (cts > 0 && c->estBps > 0 && startNs - cts * c->tsScale > MKV_SEEK_JUMP_MIN_NS) {
+                        {
+                            long long remain = startNs - cts * c->tsScale;
+                            long long jump = clusterStart + (long long)((double)remain * c->estBps * 0.8);
+                            if (jump > clusterStart + MKV_SEEK_JUMP_MIN_BYTES) {
+                                if (c->nSkip < (int)(sizeof(c->skipPos) / sizeof(c->skipPos[0])))
+                                    c->skipPos[c->nSkip++] = clusterStart;
+                                c->fallbackPos = clusterStart;
+                                if (rd_seek(&c->rd, jump) < 0)
+                                    return MKV_E_IO;
+                                if (resync_cluster(&c->rd) == 0)
+                                    continue;
+                                c->rd.eof = 0;
+                                c->rd.err = 0;
+                                if (rd_seek(&c->rd, clusterStart) < 0)
+                                    return MKV_E_IO;
+                            }
+                        }
+                    }
                     if (unk || size < 0) {
                         wantStart = 0;              /* cannot jump forward */
                     } else {
