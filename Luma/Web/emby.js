@@ -27,7 +27,7 @@ function embyText(code){
 /* ---------- 通道 ---------- */
 function embyBridge(kind,extra={}){
  if(!native)return Promise.resolve({ok:false,error:'native'});
- try{return Promise.resolve(moduleBridge(kind,extra,kind==='embyPlay'?45000:25000)).catch(()=>({ok:false,error:'execution'}))}
+ try{return Promise.resolve(moduleBridge(kind,extra,kind==='embyPlay'?75000:25000)).catch(()=>({ok:false,error:'execution'}))}
  catch(_){return Promise.resolve({ok:false,error:'execution'})}
 }
 function embyBase(value){

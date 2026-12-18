@@ -12,9 +12,9 @@
 
 // 顺序读缓存：内核按字节流读，网络按 256KB Range 段拉取。
 // 实测：单次 Range 越大吞吐越高（1MB≈0.5、4MB≈1.4、8MB≈2.5 MB/s），
-// 但大块会增加起播等待与内存占用，所以在 512KB–4MB 之间自适应。
+// 在 512KB–2MB 之间自适应；4MB 块在移动网络下容易超出单次读取预算。
 #define LUMA_REMUX_CHUNK_MIN (512 * 1024)
-#define LUMA_REMUX_CHUNK_MAX (4 * 1024 * 1024)
+#define LUMA_REMUX_CHUNK_MAX (2 * 1024 * 1024)
 
 @interface LumaRemux ()
 @property(nonatomic,strong) NSURL *sourceURL;
@@ -63,6 +63,8 @@ static void remuxSend(int fd, const void *bytes, size_t length) {
     dispatch_queue_t _worker;
     NSURLSession *_session;
     long long _chunkSize;
+    double _lastChunkSpan;
+    NSURLSessionDataTask *_prefetchTask;
     NSData *_nextCache;
     long long _nextCacheOffset;
     BOOL _prefetching;
@@ -76,11 +78,12 @@ static void remuxSend(int fd, const void *bytes, size_t length) {
         _condition=[NSCondition new];
         _worker=dispatch_queue_create("studio.luma.remux",DISPATCH_QUEUE_SERIAL);
         NSURLSessionConfiguration *config=[NSURLSessionConfiguration ephemeralSessionConfiguration];
-        config.timeoutIntervalForRequest=15;
+        config.timeoutIntervalForRequest=30;
         config.timeoutIntervalForResource=120;
         config.HTTPMaximumConnectionsPerHost=2;
         _session=[NSURLSession sessionWithConfiguration:config];
         _chunkSize=1024*1024;
+        _lastChunkSpan=0;
     }
     return self;
 }
@@ -163,13 +166,13 @@ static void remuxSend(int fd, const void *bytes, size_t length) {
 
 - (NSMutableURLRequest *)rangeRequestAt:(long long)offset length:(long long)maxLength {
     NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:self.sourceURL];
-    req.timeoutInterval=15;
+    req.timeoutInterval=30;
     NSString *range=[NSString stringWithFormat:@"bytes=%lld-%lld",offset,offset+maxLength-1];
     [req setValue:range forHTTPHeaderField:@"Range"];
     for(NSString *key in self.requestHeaders)[req setValue:self.requestHeaders[key] forHTTPHeaderField:key];
     return req;
 }
-- (NSData *)fetchRangeAt:(long long)offset length:(long long)maxLength error:(NSString **)error {
+- (NSData *)fetchRangeAt:(long long)offset length:(long long)maxLength error:(NSString **)error statusOut:(long long *)statusOut {
     NSMutableURLRequest *req=[self rangeRequestAt:offset length:maxLength];
     __block NSData *result=nil;__block long long status=0;
     dispatch_semaphore_t gate=dispatch_semaphore_create(0);
@@ -179,13 +182,21 @@ static void remuxSend(int fd, const void *bytes, size_t length) {
         dispatch_semaphore_signal(gate);
     }];
     [task resume];
+    // 等待上限随请求大小伸缩：手机慢网下 4MB 块可能远超 15 秒，
+    // 上限写死会误杀慢速网络（旧版 256KB 块从没碰到过这个上限）。
+    long long budget=15000+maxLength/128;   // 按至少 128KB/s 估算
+    if(budget>45000)budget=45000;
     long long waited=0;
     while(dispatch_semaphore_wait(gate,dispatch_time(DISPATCH_TIME_NOW,100*NSEC_PER_MSEC))!=0) {
         waited+=100;
-        if([self cancelled]||waited>15000){[task cancel];NSLog(@"remux range timeout");break;}
+        if([self cancelled]||waited>budget){[task cancel];NSLog(@"remux range timeout");break;}
     }
+    if(statusOut)*statusOut=status;
     if(!result && !self.cancelled && error)*error=status?[NSString stringWithFormat:@"服务器不支持分段读取（HTTP %lld）",status]:@"读取 Emby 视频流超时";
     return result;
+}
+- (NSData *)fetchRangeAt:(long long)offset length:(long long)maxLength error:(NSString **)error {
+    return [self fetchRangeAt:offset length:maxLength error:error statusOut:NULL];
 }
 // 后台预取下一块：与解析/播放重叠，避免每次缓存耗尽都干等 TTFB。
 - (void)startPrefetchIfNeeded {
@@ -193,12 +204,15 @@ static void remuxSend(int fd, const void *bytes, size_t length) {
     long long offset=self.cacheOffset+(long long)self.cache.length;
     if(self.sourceLength>=0&&offset>=self.sourceLength)return;
     if(offset<self.sourceCursor)return;
-    _prefetching=YES;
-    int gen=_prefetchGen;
     long long size=_chunkSize;
+    if(self.sourceLength>=0&&offset+size>self.sourceLength)size=self.sourceLength-offset;
+    if(size<1024)return;
+    _prefetching=YES;
+    int gen=++_prefetchGen;
     NSMutableURLRequest *req=[self rangeRequestAt:offset length:size];
     _prefetchGate=dispatch_semaphore_create(0);
     dispatch_semaphore_t gate=_prefetchGate;
+    NSDate *start=[NSDate date];
     __weak LumaRemux *weakSelf=self;
     NSURLSessionDataTask *task=[_session dataTaskWithRequest:req completionHandler:^(NSData *data,NSURLResponse *response,NSError *err){
         LumaRemux *strong=weakSelf;
@@ -206,11 +220,24 @@ static void remuxSend(int fd, const void *bytes, size_t length) {
         long long status=0;
         if([response isKindOfClass:NSHTTPURLResponse.class])status=[(NSHTTPURLResponse *)response statusCode];
         @synchronized (strong) {
-            if(status==206&&data.length&&gen==strong->_prefetchGen){strong->_nextCache=data;strong->_nextCacheOffset=offset;}
-            strong->_prefetching=NO;
+            double span=-[start timeIntervalSinceNow];
+            if(status==206&&data.length&&gen==strong->_prefetchGen){
+                strong->_nextCache=data;strong->_nextCacheOffset=offset;strong->_lastChunkSpan=span;
+                // 按实测吞吐保守调块：吞吐充足才升到 2MB，低于 160KB/s 回落到 512KB。
+                // 块只升不降会在手机慢网下把每个请求都拖过读取等待上限。
+                double bps=(span>0)?data.length/span:0;
+                if(bps>=400*1024){
+                    long long next=strong->_chunkSize*2;
+                    strong->_chunkSize=next>LUMA_REMUX_CHUNK_MAX?LUMA_REMUX_CHUNK_MAX:next;
+                } else if(bps>0&&bps<160*1024){
+                    strong->_chunkSize=LUMA_REMUX_CHUNK_MIN;
+                }
+            }
+            if(gen==strong->_prefetchGen)strong->_prefetching=NO;
         }
         dispatch_semaphore_signal(gate);
     }];
+    _prefetchTask=task;
     [task resume];
 }
 - (BOOL)cacheCoversCursor {
@@ -218,17 +245,18 @@ static void remuxSend(int fd, const void *bytes, size_t length) {
 }
 - (void)fillCacheIfNeeded {
     if([self cacheCoversCursor])return;
-    // 预取块正好覆盖游标：直接换入，块大小翻倍（稳态很快到 4MB）。
+    // 预取块正好覆盖游标：直接换入，块大小按预取阶段已实测的吞吐调整。
     @synchronized (self) {
         if(_nextCache.length&&self.sourceCursor>=_nextCacheOffset&&self.sourceCursor<_nextCacheOffset+(long long)_nextCache.length) {
             self.cache=_nextCache;self.cacheOffset=_nextCacheOffset;_nextCache=nil;
-            _chunkSize=MIN(_chunkSize*2,LUMA_REMUX_CHUNK_MAX);
         }
     }
     if([self cacheCoversCursor]){[self startPrefetchIfNeeded];return;}
-    // 等正在进行的预取（最多 15 秒），成功就免掉一次同步请求。
+    // 数据是解析器眼下就需要的：只给正在跑的预取很短的宽限（准备阶段 1.5s，播放中 4s）。
+    // 慢网下预取大块可能十几秒才回来，不能为了省一次小请求先干等再报超时。
     if(_prefetching&&_prefetchGate) {
-        dispatch_semaphore_wait(_prefetchGate,dispatch_time(DISPATCH_TIME_NOW,15*NSEC_PER_SEC));
+        long long grace=self.prepared?4000:1500;
+        dispatch_semaphore_wait(_prefetchGate,dispatch_time(DISPATCH_TIME_NOW,grace*NSEC_PER_MSEC));
         @synchronized (self) {
             if(_nextCache.length&&self.sourceCursor>=_nextCacheOffset&&self.sourceCursor<_nextCacheOffset+(long long)_nextCache.length) {
                 self.cache=_nextCache;self.cacheOffset=_nextCacheOffset;_nextCache=nil;
@@ -236,14 +264,33 @@ static void remuxSend(int fd, const void *bytes, size_t length) {
         }
         if([self cacheCoversCursor]){[self startPrefetchIfNeeded];return;}
     }
+    if(_prefetching) {
+        // 预取宽限内没回来：取消它再发同步请求，避免两个请求抢带宽互相拖死。
+        @synchronized (self) {
+            [_prefetchTask cancel];
+            _prefetching=NO;
+            _prefetchGen++;
+        }
+    }
     NSString *error=nil;
-    NSData *data=[self fetchRangeAt:self.sourceCursor length:MAX(_chunkSize,1024) error:&error];
+    // 同步请求先降到最小块，保证慢网下尽快拿到数据。
+    long long need=MAX(MIN(_chunkSize,LUMA_REMUX_CHUNK_MIN),1024);
+    if(self.sourceLength>=0&&self.sourceCursor+need>self.sourceLength)need=self.sourceLength-self.sourceCursor;
+    if(need<1)need=1;
+    NSData *data=[self fetchRangeAt:self.sourceCursor length:need error:&error];
     if(!data.length) {
-        _chunkSize=MAX(_chunkSize/2,LUMA_REMUX_CHUNK_MIN);
+        // 关键改进：同步读失败不再直接判死刑，先用最小块重试一次
+        // （服务器可能只是暂时没响应 4MB 大块）。
+        if([self cancelled])return;
+        error=nil;
+        NSData *retry=[self fetchRangeAt:self.sourceCursor length:MIN(need,256*1024) error:&error];
+        if(retry.length){self.cache=retry;self.cacheOffset=self.sourceCursor;_chunkSize=LUMA_REMUX_CHUNK_MIN;return;}
         self.readError=error.length?error:@"读取视频数据失败";
         return;
     }
     self.cache=data;self.cacheOffset=self.sourceCursor;
+    // 走了同步兜底说明网络偏慢，后续预取回到 512KB，等吞吐恢复再自动升块。
+    _chunkSize=LUMA_REMUX_CHUNK_MIN;
 }
 - (long long)readBytes:(void *)buffer length:(long long)length {
     char *out=buffer;long long total=0;
@@ -278,6 +325,9 @@ static void remuxSend(int fd, const void *bytes, size_t length) {
     if(position<0)return -1;
     self.sourceCursor=position;
     _prefetchGen++;
+    // 放弃旧位置的预取：不取消的话它会继续占着连接和带宽。
+    [_prefetchTask cancel];
+    _prefetching=NO;
     @synchronized (self) { _nextCache=nil; }
     return 0;
 }
@@ -331,7 +381,7 @@ static void remuxSend(int fd, const void *bytes, size_t length) {
             if(r.cancelled)[NSFileManager.defaultManager removeItemAtURL:r.directory error:nil];
         }
     });
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,45*NSEC_PER_SEC),dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,60*NSEC_PER_SEC),dispatch_get_main_queue(), ^{
         LumaRemux *r=weakSelf;
         if(!r||!r.ready)return;
         void (^done)(NSURL *,double,NSString *)=r.ready;r.ready=nil;
