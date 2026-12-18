@@ -514,3 +514,7 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .embyPage .embyTabs{padding-top:0;padding-bottom:12px}
 .embyPage .embyTypes{padding-top:12px;padding-bottom:12px}
 .embyPage .embyModes .pill:last-child{margin-left:auto;padding:6px 4px;border:0;background:none;color:var(--muted);font-weight:600}
+/* v0.11.11 继续观看页：数量移到分段行右侧 */
+.resume-filters{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 8px}
+.resume-filters .seg-row{margin:0}
+.resume-count{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap;letter-spacing:.3px;padding-right:2px}
