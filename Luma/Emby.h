@@ -41,4 +41,6 @@
 - (NSDictionary *)activatePlaybackHandle:(NSString *)handle;
 // 真正起播后记录 Playing，关闭写 Stopped；失败不把原续播位置覆盖成 0。
 - (void)reportPlaybackAt:(double)seconds paused:(BOOL)paused stopped:(BOOL)stopped failed:(BOOL)failed;
+// 起播失败/取消时结束当前会话（用会话起始位置写 Stopped），防止下一次播放被「请先关闭当前播放器」拦住。
+- (void)abandonPlayback;
 @end

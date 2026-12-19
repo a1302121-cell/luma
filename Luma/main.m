@@ -489,9 +489,12 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
                          inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
 }
 - (void)rejectSource:(NSString *)reason {
+    // 起播失败或被取消时也要结束 Emby 播放会话，否则下一次点播放会被「请先关闭当前播放器」拦住。
+    [self.emby abandonPlayback];
     [self notifyWeb:@{@"close":@YES, @"error":@YES, @"reason":reason}];
 }
 - (void)rejectSource:(NSString *)reason detail:(NSString *)detail {
+    [self.emby abandonPlayback];
     NSMutableDictionary *message=[NSMutableDictionary dictionaryWithDictionary:@{@"close":@YES, @"error":@YES, @"reason":reason}];
     // 原生侧知道具体原因（例如「服务器不支持分段读取」），带到界面上比笼统提示有用。
     if(detail.length)message[@"detail"]=detail;
@@ -710,6 +713,8 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
             [self replyExternal:token reply:@{@"ok":@NO, @"error":@"Emby 条目无效"}];return;
         }
         __weak typeof(self) weakSelf=self;
+        // 没有播放页在前台时，上一会话若残留（起播失败、关闭竞态）先结束，避免「请先关闭当前播放器」把新播放拦死。
+        if(!self.presentedViewController && !self.screen && !self.preparingRemux) [self.emby abandonPlayback];
         [self.emby preparePlaybackFor:itemId forceTranscode:[msg[@"forceTranscode"] isEqual:@YES] aether:[msg[@"aether"] isEqual:@YES] completion:^(NSDictionary *reply) {
             [weakSelf replyExternal:token reply:reply];
         }];

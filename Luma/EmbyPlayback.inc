@@ -257,3 +257,7 @@
     _playStarted = YES;
     [self queuePlaybackEvent:event context:context body:body];
 }
+- (void)abandonPlayback {
+    // 起播失败或被取消时结束会话：没有真实播放位置，就用会话起始位置，避免把服务器进度覆盖成 0。
+    [self reportPlaybackAt:[_activePlayback[@"resume"] doubleValue] paused:YES stopped:YES failed:NO];
+}
