@@ -1175,12 +1175,16 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     LumaAetherScreen *screen=[[LumaAetherScreen alloc] initWithURL:url headers:headers startAt:MAX(0,[prepared[@"resume"] doubleValue]) title:title];
     if(!screen) {[self rejectSource:@"format"];return;}
     self.longResume=YES;
+    // 播放页只支持横屏：先放开应用级方向，否则 present 时方向无交集会抛
+    // UIApplicationInvalidInterfaceOrientation 异常直接闪退（系统内核路径同样先 lumaSetOrient）。
+    lumaSetOrient(UIInterfaceOrientationMaskLandscape);
     __weak typeof(self) weakSelf=self;
     screen.onClose=^(double position){
         LumaRoot *root=weakSelf;
         if(!root)return;
         // 关闭内核播放页时回写进度并结束 Emby 播放会话，否则下一次播放会被「请先关闭当前播放器」拦住。
         [root.emby reportPlaybackAt:MAX(0,position) paused:YES stopped:YES failed:NO];
+        lumaSetOrient(UIInterfaceOrientationMaskPortrait);
     };
     screen.modalPresentationStyle=UIModalPresentationFullScreen;
     [self presentViewController:screen animated:YES completion:nil];
