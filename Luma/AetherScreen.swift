@@ -1,5 +1,7 @@
 import AVFoundation
 import UIKit
+import MediaPlayer
+import UniformTypeIdentifiers
 import AetherEngine
 
 /// 用 AetherEngine 内核播放媒体直链的播放页。
@@ -31,6 +33,12 @@ public final class LumaAetherScreen: UIViewController {
     private var didReportClose = false
     // 最近一次播放/暂停状态：引擎在 loading/seeking 时不代表真实意图，用它做按钮切换依据。
     private var lastPlaying = false
+    /// 一集播完时回调：返回 true 表示由外部接手（自动下一集），否则关闭播放页。
+    @objc public var onFinished: (() -> Bool)?
+    private var episodesAvailable = false
+    private var onEpisodes: (() -> Void)?
+    private var onPreviousEpisode: (() -> Void)?
+    private var onNextEpisode: (() -> Void)?
 
     /// - Parameters:
     ///   - url: 媒体直链（Emby/Jellyfin PlaybackInfo 给出的地址）。
@@ -96,6 +104,9 @@ public final class LumaAetherScreen: UIViewController {
         // 先用条目元数据里的总时长把进度条解锁，否则滑块一直处于禁用态，用户根本拖不动。
         let seedDuration = initialDuration.isFinite ? max(0, initialDuration) : 0
         overlay.prepareForSession()
+        overlay.mediaSelectionBlock = { [weak self] in
+            self?.presentTrackSelection()
+        }
         overlay.configureRemuxControls(
             withDuration: seedDuration,
             position: startAt,
@@ -127,6 +138,73 @@ public final class LumaAetherScreen: UIViewController {
             self.playbackRate = rate
             self.kernel?.setRate(Float(rate))
         }
+        applyEpisodeControls()
+    }
+
+    /// 把选集动作接到播放控件；剧集列表是异步取的，可重复调用。
+    @objc public func updateEpisodeControls(available: Bool,
+                                            onEpisodes: (() -> Void)?,
+                                            onPrevious: (() -> Void)?,
+                                            onNext: (() -> Void)?) {
+        episodesAvailable = available
+        self.onEpisodes = onEpisodes
+        self.onPreviousEpisode = onPrevious
+        self.onNextEpisode = onNext
+        applyEpisodeControls()
+    }
+
+    private func applyEpisodeControls() {
+        guard let overlay else { return }
+        overlay.episodesBlock = episodesAvailable ? { [weak self] in self?.onEpisodes?() } : nil
+        overlay.previousEpisodeBlock = episodesAvailable ? { [weak self] in self?.onPreviousEpisode?() } : nil
+        overlay.nextEpisodeBlock = episodesAvailable ? { [weak self] in self?.onNextEpisode?() } : nil
+    }
+
+    // MARK: - 音轨 / 字幕
+
+    /// 播放控件里的「音轨 / 字幕」入口：列出内核当前可选的轨道。
+    private func presentTrackSelection() {
+        guard let kernel, presentedViewController == nil else { return }
+        let sheet = UIAlertController(title: "音轨与字幕", message: nil, preferredStyle: .actionSheet)
+        for (index, option) in kernel.audioTrackOptions().enumerated() {
+            let title = option["title"] as? String ?? "音轨 \(index + 1)"
+            let codec = (option["codec"] as? String ?? "").uppercased()
+            let label = codec.isEmpty ? "音轨 · \(title)" : "音轨 · \(title)（\(codec)）"
+            sheet.addAction(UIAlertAction(title: label, style: .default) { _ in
+                kernel.selectAudioTrack(at: index)
+            })
+        }
+        let subtitles = kernel.subtitleTrackOptions()
+        for (index, option) in subtitles.enumerated() {
+            let title = option["title"] as? String ?? "字幕 \(index + 1)"
+            let suffix = (option["isExternal"] as? Bool) == true ? " · 外挂" : ""
+            sheet.addAction(UIAlertAction(title: "字幕 · \(title)\(suffix)", style: .default) { _ in
+                kernel.selectSubtitleTrack(at: index)
+            })
+        }
+        if !subtitles.isEmpty {
+            sheet.addAction(UIAlertAction(title: "关闭字幕", style: .default) { _ in
+                kernel.clearSubtitle()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "从文件导入字幕…", style: .default) { [weak self] _ in
+            self?.presentSubtitlePicker()
+        })
+        sheet.addAction(UIAlertAction(title: "取消", style: .cancel))
+        if let popover = sheet.popoverPresentationController, let overlay {
+            popover.sourceView = overlay
+            popover.sourceRect = overlay.bounds
+        }
+        present(sheet, animated: true)
+    }
+
+    private func presentSubtitlePicker() {
+        let types = ["srt", "ass", "ssa", "vtt", "sub", "txt"].compactMap { UTType(filenameExtension: $0) }
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types.isEmpty ? [.plainText] : types,
+                                                   asCopy: true)
+        picker.delegate = self
+        picker.allowsMultipleSelection = false
+        present(picker, animated: true)
     }
 
     /// 同步播放键图标与内部状态，保证点按立即有反馈，再以引擎回报校正。
@@ -138,6 +216,41 @@ public final class LumaAetherScreen: UIViewController {
     private func closePlayer() {
         kernel?.stop()
         dismiss(animated: true)
+    }
+
+    /// 锁屏/控制中心的播放或暂停。
+    @objc public func remoteSetPlaying(_ playing: Bool) {
+        guard let kernel else { return }
+        guard playing != lastPlaying else { return }
+        setPlaying(playing)
+        if playing {
+            kernel.play()
+            if playbackRate != 1 { kernel.setRate(Float(playbackRate)) }
+        } else {
+            kernel.pause()
+        }
+    }
+
+    /// 锁屏/控制中心的远程播放暂停。
+    @objc public func remoteTogglePlayPause() {
+        guard let kernel else { return }
+        let wantsPause = lastPlaying
+        setPlaying(!wantsPause)
+        if wantsPause {
+            kernel.pause()
+        } else {
+            kernel.play()
+            if playbackRate != 1 { kernel.setRate(Float(playbackRate)) }
+        }
+    }
+
+    /// 锁屏/控制中心的 ±N 秒跳转。
+    @objc public func remoteSeek(by delta: Double) {
+        guard let kernel else { return }
+        let upper = lastDuration > 0 ? lastDuration - 0.5 : Double.greatestFiniteMagnitude
+        let target = max(0, min(upper, lastPosition + delta))
+        beginSeek()
+        kernel.seek(to: target)
     }
 
     /// 引擎 seek 是异步的：先锁住进度条，等状态回报或超时再解锁，避免拖动一次后永久禁用。
@@ -178,11 +291,24 @@ extension LumaAetherScreen: LumaAetherKernelDelegate {
             overlay.setRemuxSeekEnabled(true)
         }
         overlay.updateRemuxPosition(position)
+        updateNowPlaying()
+    }
+
+    // Aether 页播放时主窗口不再更新锁屏信息（main.m 里提前返回），这里自己维护，
+    // 否则锁屏/控制中心只显示旧标题和停住的进度。
+    private func updateNowPlaying() {
+        var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
+        info[MPMediaItemPropertyTitle] = itemTitle ?? "映屿 Luma"
+        info[MPMediaItemPropertyArtist] = "映屿 Luma"
+        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = lastPosition
+        info[MPNowPlayingInfoPropertyPlaybackRate] = lastPlaying ? playbackRate : 0
+        if lastDuration > 0 { info[MPMediaItemPropertyPlaybackDuration] = lastDuration }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
     public func aetherKernel(_ kernel: LumaAetherKernel, didChangeState state: String, playing: Bool) {
         if state == "ended" {
-            closePlayer()
+            if onFinished?() != true { closePlayer() }
             return
         }
         if state != "seeking" { endSeek() }
@@ -193,10 +319,20 @@ extension LumaAetherScreen: LumaAetherKernelDelegate {
     }
 
     public func aetherKernelTracksDidChange(_ kernel: LumaAetherKernel) {
-        // 轨道菜单在后续接入 MediaSelection。
+        // 轨道菜单每次打开时重新读取内核选项，这里无需刷新。
     }
 
     public func aetherKernel(_ kernel: LumaAetherKernel, didFailWith message: String) {
         showFailure(message)
+    }
+}
+
+extension LumaAetherScreen: UIDocumentPickerDelegate {
+    public nonisolated func documentPicker(_ controller: UIDocumentPickerViewController,
+                                           didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return }
+        Task { @MainActor [weak self] in
+            self?.kernel?.selectSidecarSubtitle(url: url, headers: nil)
+        }
     }
 }

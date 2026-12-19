@@ -11,6 +11,11 @@ NS_ASSUME_NONNULL_BEGIN
 // 倍速入口：设置后右上角出现倍速按钮，点击循环 1× → 1.25× → 1.5× → 2×。
 @property (nonatomic, copy, nullable) void (^speedBlock)(double rate);
 
+// 选集入口：设置后显示上一集 / 下一集 / 选集按钮。
+@property (nonatomic, copy, nullable) void (^previousEpisodeBlock)(void);
+@property (nonatomic, copy, nullable) void (^nextEpisodeBlock)(void);
+@property (nonatomic, copy, nullable) void (^episodesBlock)(void);
+
 // 装载一条字幕轨道（SRT / WebVTT / ASS 文本）。成功返回 YES，最多保留 4 条。
 - (BOOL)addSubtitleTrack:(NSString *)text title:(NSString *)title isDefault:(BOOL)isDefault;
 // 清空所有字幕轨道。

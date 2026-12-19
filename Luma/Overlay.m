@@ -3,6 +3,7 @@
 #import <CoreFoundation/CoreFoundation.h>
 #import <QuartzCore/QuartzCore.h>
 #import <AVKit/AVKit.h>
+#import <MediaPlayer/MediaPlayer.h>
 
 // 叠加层只做展示。除右上角按钮外，命中测试一律穿透，避免挡住系统播放控件。
 
@@ -11,6 +12,14 @@ static const CGFloat kDanmuLineHeight = 24;
 static const NSTimeInterval kDanmuScroll = 8.0;
 static const NSTimeInterval kDanmuFixed = 4.0;
 static const NSUInteger kMaxSubtitleTracks = 4;
+
+static NSString *LumaClockString(double seconds) {
+    if(!isfinite(seconds)||seconds<0) seconds=0;
+    int total=(int)lround(seconds);
+    int h=total/3600, m=(total%3600)/60, s=total%60;
+    if(h>0) return [NSString stringWithFormat:@"%d:%02d:%02d",h,m,s];
+    return [NSString stringWithFormat:@"%02d:%02d",m,s];
+}
 
 @interface LumaDanmuItem : NSObject
 @property (nonatomic) double time;
@@ -54,6 +63,9 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 @property (nonatomic, strong) UIButton *remuxCloseButton;
 @property (nonatomic, strong) UIButton *mediaSelectionButton;
 @property (nonatomic, strong) UIButton *speedButton;
+@property (nonatomic, strong) UIButton *prevEpisodeButton;
+@property (nonatomic, strong) UIButton *nextEpisodeButton;
+@property (nonatomic, strong) UIButton *episodesButton;
 @property (nonatomic) double playbackRate;
 @property (nonatomic, strong) UILabel *seekHintLabel;
 @property (nonatomic, strong) UIButton *remuxPlayPauseButton;
@@ -90,6 +102,20 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 @property (nonatomic) double lastTime;
 @property (nonatomic) BOOL danmuOn;
 @property (nonatomic) NSInteger pausedTick;
+// 防误触、长按倍速与亮度/音量手势。
+@property (nonatomic, strong) UIButton *lockButton;
+@property (nonatomic) BOOL controlsLocked;
+@property (nonatomic) BOOL speedBoosting;
+@property (nonatomic, strong) UILabel *gestureHintLabel;
+@property (nonatomic, strong) MPVolumeView *volumeView;
+@property (nonatomic, strong) UISlider *volumeSlider;
+@property (nonatomic) BOOL panAdjustsBrightness;
+@property (nonatomic) double brightnessStart;
+@property (nonatomic) float volumeStart;
+@property (nonatomic) NSInteger panAxis;
+@property (nonatomic) double panSeekStart;
+@property (nonatomic) double panSeekTarget;
+@property (nonatomic) CFTimeInterval tapSuppressedUntil;
 @end
 
 @implementation LumaOverlay
@@ -157,6 +183,19 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     _remuxRoutePicker.activeTintColor=[UIColor colorWithRed:1 green:0.68 blue:0.18 alpha:1];
     _remuxRoutePicker.hidden=YES;
     [self addSubview:_remuxRoutePicker];
+    _lockButton=[UIButton buttonWithType:UIButtonTypeSystem];
+    _lockButton.tintColor=UIColor.whiteColor;
+    _lockButton.backgroundColor=[UIColor colorWithWhite:0 alpha:0.42];
+    _lockButton.layer.cornerRadius=18;
+    _lockButton.hidden=YES;
+    [_lockButton setImage:[UIImage systemImageNamed:@"lock.open"] forState:UIControlStateNormal];
+    [_lockButton addTarget:self action:@selector(lockPressed) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_lockButton];
+    _volumeView=[[MPVolumeView alloc] initWithFrame:CGRectMake(-1000, -1000, 40, 40)];
+    [self addSubview:_volumeView];
+    for (UIView *view in _volumeView.subviews) {
+        if ([view isKindOfClass:UISlider.class]) { _volumeSlider=(UISlider *)view; break; }
+    }
 
     UIButtonConfiguration *playConfig=[UIButtonConfiguration filledButtonConfiguration];
     playConfig.cornerStyle=UIButtonConfigurationCornerStyleCapsule;
@@ -189,6 +228,26 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     _seekForwardButton.hidden=YES;
     [_seekForwardButton addTarget:self action:@selector(seekForwardPressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_seekForwardButton];
+
+    UIButtonConfiguration *prevConfig=[seekConfig copy];
+    prevConfig.image=[UIImage systemImageNamed:@"backward.end.fill"];
+    prevConfig.contentInsets=NSDirectionalEdgeInsetsMake(10, 10, 10, 10);
+    _prevEpisodeButton=[UIButton buttonWithType:UIButtonTypeSystem];
+    _prevEpisodeButton.configuration=prevConfig;
+    _prevEpisodeButton.hidden=YES;
+    [_prevEpisodeButton addTarget:self action:@selector(previousEpisodePressed) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_prevEpisodeButton];
+    UIButtonConfiguration *nextConfig=[seekConfig copy];
+    nextConfig.image=[UIImage systemImageNamed:@"forward.end.fill"];
+    nextConfig.contentInsets=NSDirectionalEdgeInsetsMake(10, 10, 10, 10);
+    _nextEpisodeButton=[UIButton buttonWithType:UIButtonTypeSystem];
+    _nextEpisodeButton.configuration=nextConfig;
+    _nextEpisodeButton.hidden=YES;
+    [_nextEpisodeButton addTarget:self action:@selector(nextEpisodePressed) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_nextEpisodeButton];
+    _episodesButton=[self makeButton:@"选集"];
+    [_episodesButton addTarget:self action:@selector(episodesPressed) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_episodesButton];
 
     _remuxTimeline=[UIView new];
     _remuxTimeline.userInteractionEnabled=YES;
@@ -229,6 +288,15 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     doubleTap.delegate=self;
     [self addGestureRecognizer:doubleTap];
     [tap requireGestureRecognizerToFail:doubleTap];
+    UILongPressGestureRecognizer *longPress=[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPressed:)];
+    longPress.minimumPressDuration=0.55;
+    longPress.cancelsTouchesInView=NO;
+    longPress.delegate=self;
+    [self addGestureRecognizer:longPress];
+    UIPanGestureRecognizer *pan=[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(verticalPan:)];
+    pan.cancelsTouchesInView=NO;
+    pan.delegate=self;
+    [self addGestureRecognizer:pan];
     _seekHintLabel=[[UILabel alloc] initWithFrame:CGRectZero];
     _seekHintLabel.font=[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     _seekHintLabel.textColor=UIColor.whiteColor;
@@ -239,6 +307,16 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     _seekHintLabel.alpha=0;
     _seekHintLabel.userInteractionEnabled=NO;
     [self addSubview:_seekHintLabel];
+    _gestureHintLabel=[[UILabel alloc] initWithFrame:CGRectZero];
+    _gestureHintLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    _gestureHintLabel.textColor=UIColor.whiteColor;
+    _gestureHintLabel.backgroundColor=[UIColor colorWithWhite:0 alpha:0.55];
+    _gestureHintLabel.textAlignment=NSTextAlignmentCenter;
+    _gestureHintLabel.layer.cornerRadius=18;
+    _gestureHintLabel.clipsToBounds=YES;
+    _gestureHintLabel.alpha=0;
+    _gestureHintLabel.userInteractionEnabled=NO;
+    [self addSubview:_gestureHintLabel];
     return self;
 }
 
@@ -261,6 +339,14 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 // 只让按钮接收触摸，其它区域穿透给系统播放控件。
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     if (self.hidden || !self.userInteractionEnabled) return nil;
+    // 锁定后只保留锁按钮可点，其余触摸全部穿透，避免误触进度条与按钮。
+    if (self.controlsLocked) {
+        if (!self.lockButton.hidden) {
+            CGPoint local=[self.lockButton convertPoint:point fromView:self];
+            if ([self.lockButton pointInside:local withEvent:event]) return self.lockButton;
+        }
+        return nil;
+    }
     if (!self.remuxCloseButton.hidden) {
         CGPoint local=[self.remuxCloseButton convertPoint:point fromView:self];
         if([self.remuxCloseButton pointInside:local withEvent:event])return self.remuxCloseButton;
@@ -282,6 +368,11 @@ static const NSUInteger kMaxSubtitleTracks = 4;
         CGPoint local = [button convertPoint:point fromView:self];
         if ([button pointInside:local withEvent:event]) return button;
     }
+    for (UIButton *button in @[self.prevEpisodeButton, self.nextEpisodeButton, self.episodesButton]) {
+        if (button.hidden || !button.enabled) continue;
+        CGPoint local = [button convertPoint:point fromView:self];
+        if ([button pointInside:local withEvent:event]) return button;
+    }
     if (!self.remuxTimeline.hidden && self.remuxSlider.enabled) {
         CGPoint local=[self.remuxSlider convertPoint:point fromView:self];
         if(CGRectContainsPoint(CGRectInset(self.remuxSlider.bounds, -12, -18), local))return self.remuxSlider;
@@ -299,14 +390,18 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 #pragma mark - 控件显隐
 
 - (void)applyControlsVisibility {
-    BOOL hidden=!self.controlsConfigured || !self.controlsVisible;
+    BOOL hidden=!self.controlsConfigured || !self.controlsVisible || self.controlsLocked;
     self.remuxCloseButton.hidden=hidden;
     self.mediaSelectionButton.hidden=hidden;
     self.remuxRoutePicker.hidden=hidden;
     self.remuxPlayPauseButton.hidden=hidden;
     self.seekBackButton.hidden=hidden;
     self.seekForwardButton.hidden=hidden;
+    self.prevEpisodeButton.hidden=hidden || !self.previousEpisodeBlock;
+    self.nextEpisodeButton.hidden=hidden || !self.nextEpisodeBlock;
+    self.episodesButton.hidden=hidden || !self.episodesBlock;
     self.remuxTimeline.hidden=hidden;
+    self.lockButton.hidden=!self.controlsConfigured || (!self.controlsLocked && !self.controlsVisible);
     [self refreshButtonsVisibility];
     [self setNeedsLayout];
 }
@@ -339,6 +434,7 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
+    if(self.controlsLocked)return NO;
     // 按钮、slider 和路由选择器由其自身处理，手势只观察交互以重置隐藏计时。
     if(touch.view!=self) {
         [self controlsInteracted];
@@ -349,6 +445,7 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 
 - (void)blankTapped:(UITapGestureRecognizer *)gesture {
     if(gesture.state!=UIGestureRecognizerStateRecognized)return;
+    if(CACurrentMediaTime()<self.tapSuppressedUntil)return;
     if(!self.controlsPlaying || self.remuxScrubbing || self.remuxSeekPending) {
         [self controlsInteracted];
         return;
@@ -356,6 +453,117 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     self.controlsVisible=!self.controlsVisible;
     [self applyControlsVisibility];
     [self scheduleControlsHide];
+}
+
+#pragma mark - 锁定与手势
+
+- (void)lockPressed {
+    self.controlsLocked=!self.controlsLocked;
+    [self.lockButton setImage:[UIImage systemImageNamed:self.controlsLocked?@"lock.fill":@"lock.open"] forState:UIControlStateNormal];
+    [self applyControlsVisibility];
+    [self controlsInteracted];
+    if(self.controlsLocked) {
+        [self cancelControlsHide];
+        [self showGestureHint:@"已锁定，点锁图标解锁" duration:1.4];
+    }
+}
+
+- (void)longPressed:(UILongPressGestureRecognizer *)gesture {
+    if(gesture.state==UIGestureRecognizerStateBegan) {
+        if(!self.controlsPlaying || !self.speedBlock || self.remuxScrubbing)return;
+        self.speedBoosting=YES;
+        self.speedBlock(2.0);
+        [self showGestureHint:@"2× 快进中" duration:0];
+    } else if(gesture.state==UIGestureRecognizerStateEnded || gesture.state==UIGestureRecognizerStateCancelled) {
+        if(!self.speedBoosting)return;
+        self.speedBoosting=NO;
+        self.tapSuppressedUntil=CACurrentMediaTime()+0.4;
+        if(self.speedBlock)self.speedBlock(self.playbackRate);
+        [self hideGestureHint];
+    }
+}
+
+- (UISlider *)volumeSlider {
+    if(_volumeSlider)return _volumeSlider;
+    // MPVolumeView 的音量滑块是延迟创建的，不能只在 init 里抓一次。
+    [self.volumeView layoutIfNeeded];
+    NSMutableArray<UIView *> *stack=[NSMutableArray arrayWithArray:self.volumeView.subviews];
+    while(stack.count) {
+        UIView *view=stack.firstObject;
+        [stack removeObjectAtIndex:0];
+        if([view isKindOfClass:UISlider.class]) { _volumeSlider=(UISlider *)view; break; }
+        [stack addObjectsFromArray:view.subviews];
+    }
+    return _volumeSlider;
+}
+
+- (void)verticalPan:(UIPanGestureRecognizer *)gesture {
+    CGPoint translation=[gesture translationInView:self];
+    if(gesture.state==UIGestureRecognizerStateBegan) {
+        CGPoint point=[gesture locationInView:self];
+        self.panAxis=0;
+        self.panAdjustsBrightness=point.x<CGRectGetWidth(self.bounds)/2;
+        self.brightnessStart=UIScreen.mainScreen.brightness;
+        self.volumeStart=self.volumeSlider?self.volumeSlider.value:0;
+        self.panSeekStart=self.remuxSlider.value;
+        self.panSeekTarget=self.panSeekStart;
+    } else if(gesture.state==UIGestureRecognizerStateChanged) {
+        if(self.speedBoosting)return;
+        if(self.panAxis==0) {
+            CGFloat dx=fabs(translation.x), dy=fabs(translation.y);
+            if(dx>14 && dx>dy*1.2) {
+                BOOL canSeek=self.remuxSeekBlock && self.remuxSlider.enabled && self.remuxDuration>0;
+                self.panAxis=canSeek?2:1;
+                if(canSeek) self.panSeekStart=self.remuxSlider.value;
+            } else if(dy>14) {
+                self.panAxis=1;
+            }
+        }
+        if(self.panAxis==2) {
+            CGFloat width=MAX(1,CGRectGetWidth(self.bounds));
+            double span=MIN(MAX(self.remuxDuration,60),180);
+            double target=self.panSeekStart+translation.x/width*span;
+            double upper=self.remuxDuration>0?self.remuxDuration-0.5:target;
+            target=MAX(0,MIN(upper,target));
+            self.panSeekTarget=target;
+            double delta=target-self.panSeekStart;
+            [self showGestureHint:[NSString stringWithFormat:@"%@ %@  %+d 秒",delta<0?@"«":@"»",LumaClockString(target),(int)lround(delta)] duration:0];
+            return;
+        }
+        if(self.panAxis!=1)return;
+        CGFloat height=MAX(1,CGRectGetHeight(self.bounds));
+        double delta=-translation.y/height;
+        if(self.panAdjustsBrightness) {
+            double value=MAX(0,MIN(1,self.brightnessStart+delta));
+            UIScreen.mainScreen.brightness=value;
+            [self showGestureHint:[NSString stringWithFormat:@"亮度 %d%%",(int)lround(value*100)] duration:0];
+        } else if(self.volumeSlider) {
+            float value=(float)MAX(0,MIN(1,self.volumeStart+delta));
+            self.volumeSlider.value=value;
+            [self showGestureHint:[NSString stringWithFormat:@"音量 %d%%",(int)lround(value*100)] duration:0];
+        }
+    } else if(gesture.state==UIGestureRecognizerStateEnded || gesture.state==UIGestureRecognizerStateCancelled) {
+        if(self.panAxis==2 && self.remuxSeekBlock && fabs(self.panSeekTarget-self.panSeekStart)>0.5) {
+            self.remuxSeekBlock(self.panSeekTarget);
+        }
+        self.panAxis=0;
+        [self hideGestureHint];
+    }
+}
+
+- (void)showGestureHint:(NSString *)text duration:(NSTimeInterval)duration {
+    self.gestureHintLabel.text=text;
+    CGSize size=[text sizeWithAttributes:@{NSFontAttributeName:self.gestureHintLabel.font}];
+    CGFloat width=MIN(CGRectGetWidth(self.bounds)-80,MAX(96,size.width+32));
+    self.gestureHintLabel.frame=CGRectMake((CGRectGetWidth(self.bounds)-width)/2,CGRectGetHeight(self.bounds)/2-130,width,36);
+    [UIView animateWithDuration:0.15 animations:^{ self.gestureHintLabel.alpha=1; }];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideGestureHint) object:nil];
+    if(duration>0)[self performSelector:@selector(hideGestureHint) withObject:nil afterDelay:duration];
+}
+
+- (void)hideGestureHint {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideGestureHint) object:nil];
+    [UIView animateWithDuration:0.2 animations:^{ self.gestureHintLabel.alpha=0; }];
 }
 
 #pragma mark - 时间轴
@@ -466,6 +674,33 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 
 - (void)seekForwardPressed {
     [self seekBySeconds:10];
+}
+
+- (void)previousEpisodePressed {
+    if(self.previousEpisodeBlock)self.previousEpisodeBlock();
+}
+
+- (void)nextEpisodePressed {
+    if(self.nextEpisodeBlock)self.nextEpisodeBlock();
+}
+
+- (void)episodesPressed {
+    if(self.episodesBlock)self.episodesBlock();
+}
+
+- (void)setPreviousEpisodeBlock:(void (^)(void))block {
+    _previousEpisodeBlock=[block copy];
+    [self applyControlsVisibility];
+}
+
+- (void)setNextEpisodeBlock:(void (^)(void))block {
+    _nextEpisodeBlock=[block copy];
+    [self applyControlsVisibility];
+}
+
+- (void)setEpisodesBlock:(void (^)(void))block {
+    _episodesBlock=[block copy];
+    [self applyControlsVisibility];
 }
 
 - (void)seekBySeconds:(double)delta {
@@ -582,11 +817,21 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     if(!self.remuxCloseButton.hidden)self.remuxCloseButton.frame=CGRectMake(self.safeAreaInsets.left+14, top+8, 52, 52);
     if(!self.mediaSelectionButton.hidden)self.mediaSelectionButton.frame=CGRectMake(self.safeAreaInsets.left+10, top+66, 112, 40);
     if(!self.remuxRoutePicker.hidden)self.remuxRoutePicker.frame=CGRectMake(width-self.safeAreaInsets.right-58, top+12, 42, 42);
+    if(!self.lockButton.hidden)self.lockButton.frame=CGRectMake(width-self.safeAreaInsets.right-56, top+62, 36, 36);
     if(!self.remuxPlayPauseButton.hidden)self.remuxPlayPauseButton.frame=CGRectMake((width-68)/2, (height-68)/2, 68, 68);
     if(!self.seekBackButton.hidden) {
         CGFloat cy=(height-56)/2;
         self.seekBackButton.frame=CGRectMake((width-68)/2-16-56, cy, 56, 56);
         self.seekForwardButton.frame=CGRectMake((width+68)/2+16, cy, 56, 56);
+    }
+    if(!self.prevEpisodeButton.hidden) {
+        CGFloat cy=(height-44)/2;
+        self.prevEpisodeButton.frame=CGRectMake((width-68)/2-16-56-10-44, cy, 44, 44);
+        self.nextEpisodeButton.frame=CGRectMake((width+68)/2+16+56+10, cy, 44, 44);
+    }
+    if(!self.episodesButton.hidden) {
+        CGFloat x=self.mediaSelectionButton.hidden?self.safeAreaInsets.left+10:CGRectGetMaxX(self.mediaSelectionButton.frame)+8;
+        self.episodesButton.frame=CGRectMake(x, top+66, 70, 40);
     }
     if(!self.remuxTimeline.hidden) {
         CGFloat panelWidth=MAX(280,width-self.safeAreaInsets.left-self.safeAreaInsets.right-40);
@@ -668,7 +913,7 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 
 - (void)refreshButtonsVisibility {
     self.buttons.hidden = !self.externalButtonsRequestedVisible ||
-        (self.controlsConfigured && !self.controlsVisible) ||
+        (self.controlsConfigured && (!self.controlsVisible || self.controlsLocked)) ||
         (self.subtitleButton.hidden && self.danmuButton.hidden && self.speedButton.hidden);
 }
 
@@ -925,6 +1170,10 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     self.seekHintLabel.alpha = 0;
     self.playbackRate = 1;
     [self refreshSpeedTitle];
+    self.controlsLocked = NO;
+    self.speedBoosting = NO;
+    [self.lockButton setImage:[UIImage systemImageNamed:@"lock.open"] forState:UIControlStateNormal];
+    self.gestureHintLabel.alpha = 0;
     self.anchorTime = 0;
     self.anchorHost = CACurrentMediaTime();
     self.rate = 0;

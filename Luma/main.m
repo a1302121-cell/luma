@@ -16,6 +16,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <AVKit/AVKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <MediaPlayer/MediaPlayer.h>
 #import <math.h>
 
 static UIColor *backdrop(void) {
@@ -273,6 +274,14 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,strong) AVPlayerItem *sessionItem;
 @property(nonatomic,copy) NSDictionary *sessionContext;
 @property(nonatomic,assign) double playbackRate;
+// 同一剧集的其它集数（按季/集排序）与所属剧集标识：选集面板、上一集/下一集与自动连播共用。
+@property(nonatomic,copy) NSArray *episodeItems;
+@property(nonatomic,copy) NSString *episodeSeriesId;
+// 正在切换剧集：关闭旧播放页时保持横屏、不把方向切回竖屏。
+@property(nonatomic,assign) BOOL episodeSwitching;
+// 本次播放是否已按「播完」处理过（防止周期回调与结束通知重复触发自动连播）。
+@property(nonatomic,assign) BOOL endHandled;
+@property(nonatomic,strong) id ended;
 // 当前 Emby/Jellyfin 播放的完整准备结果：内核切换时复用其中的地址、头与时长。
 @property(nonatomic,copy) NSDictionary *playbackContext;
 // 正在把播放从系统内核换到内置内核：关闭播放页时不结束 Emby 会话、不通知前端。
@@ -282,6 +291,16 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,copy) NSArray *pendingDanmu;
 @property(nonatomic,assign) BOOL pickingModule;
 @property(nonatomic,strong) NSNumber *pickingToken;
+// 锁屏与控制中心：系统内核直接操作 AVPlayer，内置内核转发给 Aether 播放页。
+@property(nonatomic,strong) LumaAetherScreen *aetherScreen;
+@property(nonatomic,copy) NSString *nowPlayingTitle;
+@property(nonatomic,assign) NSTimeInterval nowPlayingUpdatedAt;
+- (void)setupRemoteCommands;
+- (void)updateNowPlaying;
+- (void)clearNowPlaying;
+- (void)remoteSetPlaying:(BOOL)playing;
+- (void)remoteTogglePlaying;
+- (void)remoteSeekBy:(double)delta;
 - (void)seekRemuxTo:(double)target;
 - (void)seekPlayerTo:(double)target;
 - (void)closeRemuxPlayer;
@@ -295,6 +314,55 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @implementation LumaBridge
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
     [self.target userContentController:c didReceiveScriptMessage:m];
+}
+@end
+
+// 原生选集面板：深色列表、当前集高亮，点选后回调条目标识。
+@interface LumaEpisodesController : UITableViewController
+@property(nonatomic,copy) NSArray<NSDictionary *> *episodes;
+@property(nonatomic,copy) NSString *currentId;
+@property(nonatomic,copy) void (^onPick)(NSString *itemId);
+@end
+@implementation LumaEpisodesController
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title=@"选集";
+    self.tableView.backgroundColor=[UIColor colorWithWhite:0.05 alpha:1];
+    self.tableView.separatorColor=[UIColor colorWithWhite:0.18 alpha:1];
+    self.tableView.rowHeight=60;
+    self.navigationController.navigationBar.barStyle=UIBarStyleBlack;
+    self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:@"关闭" style:UIBarButtonItemStyleDone target:self action:@selector(closePressed)];
+}
+- (void)closePressed {[self dismissViewControllerAnimated:YES completion:nil];}
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {return (NSInteger)self.episodes.count;}
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    static NSString *reuse = @"episode";
+    UITableViewCell *cell=[tableView dequeueReusableCellWithIdentifier:reuse];
+    if(!cell) cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:reuse];
+    NSDictionary *ep=indexPath.row < (NSInteger)self.episodes.count ? self.episodes[indexPath.row] : @{};
+    BOOL current=[ep[@"Id"] isKindOfClass:NSString.class] && [ep[@"Id"] isEqual:self.currentId];
+    NSInteger season=[ep[@"ParentIndexNumber"] integerValue];
+    NSInteger number=[ep[@"IndexNumber"] integerValue];
+    cell.textLabel.text = season > 1 ? [NSString stringWithFormat:@"第 %ld 季 第 %ld 集", (long)season, (long)number] : [NSString stringWithFormat:@"第 %ld 集", (long)number];
+    cell.textLabel.font=[UIFont systemFontOfSize:15 weight:current ? UIFontWeightBold : UIFontWeightRegular];
+    cell.textLabel.textColor = current ? UIColor.systemOrangeColor : UIColor.whiteColor;
+    NSString *subtitle=[ep[@"Name"] isKindOfClass:NSString.class] ? ep[@"Name"] : @"";
+    double ticks=[ep[@"RunTimeTicks"] doubleValue];
+    if(ticks > 0) subtitle=[subtitle stringByAppendingFormat:@"  ·  %ld 分钟", (long)llround(ticks / 600000000.0)];
+    cell.detailTextLabel.text=subtitle;
+    cell.detailTextLabel.textColor=UIColor.secondaryLabelColor;
+    cell.backgroundColor=UIColor.clearColor;
+    cell.accessoryType = current ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    cell.selectionStyle=UITableViewCellSelectionStyleNone;
+    return cell;
+}
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:NO];
+    NSDictionary *ep=indexPath.row < (NSInteger)self.episodes.count ? self.episodes[indexPath.row] : @{};
+    NSString *itemId=ep[@"Id"];
+    if(![itemId isKindOfClass:NSString.class] || !itemId.length || [itemId isEqual:self.currentId]) return;
+    void (^pick)(NSString *)=self.onPick;
+    [self dismissViewControllerAnimated:YES completion:^{if(pick) pick(itemId);}];
 }
 @end
 
@@ -825,18 +893,11 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         // 条目总时长：HLS 转码流的 AVPlayer duration 在结束前一直是 indefinite，靠它才能拖动。
         self.knownDuration=[prepared[@"duration"] doubleValue];
         self.playbackRate=1;
-        if([msg[@"aether"] boolValue]) {
-            [self startAether:prepared];return;
-        }
-        if([prepared[@"method"] isEqual:@"LocalRemux"]) {
-            [self startRemux:prepared];return;
-        }
-        if([prepared[@"method"] isEqual:@"LocalProxy"]) {
-            [self startProxy:prepared];return;
-        }
-        self.remuxOffset=0;
-        url=prepared[@"url"];headers=prepared[@"headers"];seek=[prepared[@"resume"] doubleValue];
-        session=[@"emby:" stringByAppendingString:prepared[@"itemId"]];longResume=YES;
+        self.nowPlayingTitle=prepared[@"title"];
+        // 预先取回整部剧的集数列表，供选集面板与自动连播使用。
+        if([prepared[@"seriesId"] isKindOfClass:NSString.class]) [self loadEpisodesForSeries:prepared[@"seriesId"]];
+        [self updateNowPlaying];
+        [self openPreparedPlayback:prepared aether:[msg[@"aether"] boolValue]];return;
     } else if([kind isEqualToString:@"stream"] && [msg[@"origin"] isEqual:@"jellyfin"]) {
         // 网页只有一次性句柄；取流 URL 与访问令牌在这里才交给 AVPlayer。
         NSDictionary *prepared=[self.jellyfin activatePlaybackHandle:msg[@"playbackId"]];
@@ -1081,7 +1142,115 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
             }
         }
         closeBlock:^{[weakSelf closeRemuxPlayer];}];
+    // 倍速：切换后记住速率，播放在进行中时立即生效。
+    overlay.speedBlock=^(double rate){
+        LumaRoot *root=weakSelf;
+        if(!root || root.stopping)return;
+        root.playbackRate=rate>0.01?rate:1;
+        AVPlayer *p=root.screen.player;
+        if(p && p.rate>0.01) p.rate=root.playbackRate;
+    };
+    // 选集：上一集 / 下一集 / 选集面板，列表未就绪时按钮隐藏。
+    [self applyEpisodeControlsToOverlay:overlay];
 }
+
+- (void)applyEpisodeControlsToOverlay:(LumaOverlay *)overlay {
+    if(!overlay) return;
+    BOOL hasEpisodes=self.episodeItems.count>1;
+    __weak LumaRoot *weakSelf=self;
+    overlay.previousEpisodeBlock = hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:-1];} : nil;
+    overlay.nextEpisodeBlock = hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:1];} : nil;
+    overlay.episodesBlock = hasEpisodes ? ^{[weakSelf showEpisodesPicker];} : nil;
+}
+#pragma mark - 锁屏与控制中心
+
+- (void)setupRemoteCommands {
+    MPRemoteCommandCenter *center = MPRemoteCommandCenter.sharedCommandCenter;
+    __weak LumaRoot *weakSelf = self;
+    [center.playCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
+        [weakSelf remoteSetPlaying:YES];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+    [center.pauseCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
+        [weakSelf remoteSetPlaying:NO];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+    [center.togglePlayPauseCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
+        [weakSelf remoteTogglePlaying];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+    center.skipBackwardCommand.preferredIntervals = @[@10];
+    [center.skipBackwardCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
+        [weakSelf remoteSeekBy:-10];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+    center.skipForwardCommand.preferredIntervals = @[@10];
+    [center.skipForwardCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
+        [weakSelf remoteSeekBy:10];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+    // 锁屏上的上一集/下一集：只在已有播放页时响应，避免从锁屏误起播。
+    [center.nextTrackCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
+        if(!weakSelf.screen && !weakSelf.aetherScreen) return MPRemoteCommandHandlerStatusCommandFailed;
+        [weakSelf playEpisodeAtOffset:1];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+    [center.previousTrackCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
+        if(!weakSelf.screen && !weakSelf.aetherScreen) return MPRemoteCommandHandlerStatusCommandFailed;
+        [weakSelf playEpisodeAtOffset:-1];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+}
+
+- (void)remoteSetPlaying:(BOOL)playing {
+    if(self.aetherScreen){ [self.aetherScreen remoteSetPlaying:playing]; return; }
+    AVPlayer *player = self.screen.player;
+    if(!player.currentItem) return;
+    if(playing) [player play]; else [player pause];
+}
+
+- (void)remoteTogglePlaying {
+    if(self.aetherScreen){ [self.aetherScreen remoteTogglePlayPause]; return; }
+    AVPlayer *player = self.screen.player;
+    if(!player.currentItem) return;
+    if(player.rate > 0) [player pause]; else [player play];
+}
+
+- (void)remoteSeekBy:(double)delta {
+    if(self.aetherScreen){ [self.aetherScreen remoteSeekBy:delta]; return; }
+    AVPlayer *player = self.screen.player;
+    if(!player.currentItem) return;
+    double now = CMTimeGetSeconds(player.currentTime);
+    if(!isfinite(now) || now < 0) now = 0;
+    double target = MAX(0, now + self.remuxOffset + delta);
+    if(self.remux)[self seekRemuxTo:target];
+    else [self seekPlayerTo:target];
+}
+
+- (void)updateNowPlaying {
+    NSTimeInterval stamp = CACurrentMediaTime();
+    if(stamp - self.nowPlayingUpdatedAt < 1) return;
+    self.nowPlayingUpdatedAt = stamp;
+    AVPlayer *player = self.screen.player;
+    if(!player.currentItem || self.aetherScreen) return;
+    double position = CMTimeGetSeconds(player.currentTime);
+    if(!isfinite(position) || position < 0) position = 0;
+    double duration = CMTimeGetSeconds(player.currentItem.duration);
+    if(!(isfinite(duration) && duration > 0)) duration = self.knownDuration;
+    NSMutableDictionary *info = [NSMutableDictionary dictionary];
+    info[MPMediaItemPropertyTitle] = self.nowPlayingTitle.length ? self.nowPlayingTitle : @"映屿";
+    info[MPMediaItemPropertyArtist] = @"映屿 Luma";
+    info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(position + self.remuxOffset);
+    info[MPNowPlayingInfoPropertyPlaybackRate] = @(player.rate > 0 ? player.rate : 0);
+    if(duration > 0) info[MPMediaItemPropertyPlaybackDuration] = @(duration);
+    MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo = info;
+}
+
+- (void)clearNowPlaying {
+    MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo = nil;
+    self.nowPlayingUpdatedAt = 0;
+}
+
 - (void)seekPlayerTo:(double)target {
     AVPlayer *player=self.screen.player;
     AVPlayerItem *item=player.currentItem;
@@ -1174,6 +1343,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     UIInterfaceOrientationMask side=lumaDeviceLandscapeMask();
     if(!side)side=UIInterfaceOrientationMaskLandscapeRight;
     lumaSetOrient(UIInterfaceOrientationMaskLandscape);
+    [UIApplication sharedApplication].idleTimerDisabled=YES;
     LumaScreen *screen=[LumaScreen new];
     screen.modalPresentationStyle=UIModalPresentationFullScreen;
     screen.modalInPresentation=YES;
@@ -1192,6 +1362,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     self.loadingScreen=NO;
     UIViewController *vc=self.screen;
     self.screen=nil;
+    [UIApplication sharedApplication].idleTimerDisabled=NO;
     lumaSetOrient(UIInterfaceOrientationMaskPortrait);
     [vc dismissViewControllerAnimated:NO completion:nil];
 }
@@ -1206,6 +1377,137 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     [self rejectSource:@"cancelled"];
     UIViewController *vc=self.screen;
     [vc dismissViewControllerAnimated:YES completion:^{[self finish:NO];}];
+}
+#pragma mark - 选集与连播
+
+- (NSInteger)episodeIndex {
+    NSString *itemId=self.playbackContext[@"itemId"];
+    if(![itemId isKindOfClass:NSString.class] || !itemId.length) return NSNotFound;
+    for(NSUInteger i=0;i<self.episodeItems.count;i++)
+        if([self.episodeItems[i][@"Id"] isEqual:itemId]) return (NSInteger)i;
+    return NSNotFound;
+}
+- (NSString *)episodeIdAtOffset:(NSInteger)offset {
+    NSInteger index=[self episodeIndex];
+    if(index==NSNotFound) return nil;
+    NSInteger target=index+offset;
+    if(target<0 || target>=(NSInteger)self.episodeItems.count) return nil;
+    NSString *itemId=self.episodeItems[target][@"Id"];
+    return [itemId isKindOfClass:NSString.class] ? itemId : nil;
+}
+
+// 取回整部剧的集数列表（按季/集排序）：选集面板、上一集/下一集与自动连播共用。
+- (void)loadEpisodesForSeries:(NSString *)seriesId {
+    if(![seriesId isKindOfClass:NSString.class] || !seriesId.length || !self.emby.configured) return;
+    if([self.episodeSeriesId isEqual:seriesId] && self.episodeItems.count) return;
+    NSString *uid=[self.emby profile][@"userId"];
+    if(![uid isKindOfClass:NSString.class] || !uid.length) return;
+    self.episodeSeriesId=seriesId;
+    self.episodeItems=@[];
+    NSString *path=[NSString stringWithFormat:@"Shows/%@/Episodes?UserId=%@&Fields=Name,IndexNumber,ParentIndexNumber,RunTimeTicks&SortBy=ParentIndexNumber,IndexNumber&EnableImages=false", seriesId, uid];
+    __weak LumaRoot *weakSelf=self;
+    [self.emby fetchPath:path completion:^(NSDictionary *reply) {
+        LumaRoot *root=weakSelf;
+        if(!root || ![root.episodeSeriesId isEqual:seriesId]) return;
+        NSArray *items=[reply[@"body"][@"Items"] isKindOfClass:NSArray.class] ? reply[@"body"][@"Items"] : nil;
+        if(![reply[@"ok"] boolValue] || !items) return;
+        root.episodeItems=items;
+        // 列表是异步到的：刷新当前播放器上的选集按钮。
+        [root applyEpisodeControlsToOverlay:root.overlay];
+        [root applyEpisodeControlsToAether:root.aetherScreen];
+    }];
+}
+
+- (void)applyEpisodeControlsToAether:(LumaAetherScreen *)screen {
+    if(!screen) return;
+    BOOL hasEpisodes=self.episodeItems.count>1;
+    __weak LumaRoot *weakSelf=self;
+    [screen updateEpisodeControls:hasEpisodes
+                       onEpisodes:hasEpisodes ? ^{[weakSelf showEpisodesPicker];} : nil
+                       onPrevious:hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:-1];} : nil
+                           onNext:hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:1];} : nil];
+}
+
+// 切换到另一集：关闭当前播放页（结束旧会话），再按原内核重新准备并起播。
+- (void)switchToEpisode:(NSString *)itemId {
+    if(![itemId isKindOfClass:NSString.class] || !itemId.length || self.stopping) return;
+    if([itemId isEqual:self.playbackContext[@"itemId"]]) return;
+    BOOL aether=(self.aetherScreen != nil);
+    self.episodeSwitching=YES;
+    __weak LumaRoot *weakSelf=self;
+    void (^go)(void)=^{
+        LumaRoot *root=weakSelf;
+        if(!root) return;
+        root.stopping=NO;
+        [root.emby preparePlaybackFor:itemId forceTranscode:NO aether:aether completion:^(NSDictionary *reply) {
+            LumaRoot *r=weakSelf;
+            if(!r) return;
+            NSDictionary *prepared=[reply[@"ok"] boolValue] ? [r.emby activatePlaybackHandle:reply[@"playbackId"]] : nil;
+            r.episodeSwitching=NO;
+            if(!prepared) {
+                [r notifyWeb:@{@"close":@YES,@"error":@YES,@"reason":reply[@"error"] ?: @"切换剧集失败"}];
+                lumaSetOrient(UIInterfaceOrientationMaskPortrait);
+                return;
+            }
+            r.playbackContext=prepared;
+            r.knownDuration=[prepared[@"duration"] doubleValue];
+            r.playbackRate=1;
+            r.nowPlayingTitle=prepared[@"title"];
+            [r openPreparedPlayback:prepared aether:aether || [reply[@"method"] isEqual:@"Aether"]];
+        }];
+    };
+    if(self.aetherScreen) {
+        [self.aetherScreen dismissViewControllerAnimated:NO completion:go];
+        self.aetherScreen=nil;
+    } else if(self.screen) {
+        [self.screen.player pause];
+        [self.screen dismissViewControllerAnimated:NO completion:^{[self finish:NO]; go();}];
+    } else go();
+}
+
+- (void)playEpisodeAtOffset:(NSInteger)offset {
+    [self switchToEpisode:[self episodeIdAtOffset:offset]];
+}
+
+- (void)showEpisodesPicker {
+    if(!self.episodeItems.count) return;
+    LumaEpisodesController *list=[LumaEpisodesController new];
+    list.episodes=self.episodeItems;
+    list.currentId=self.playbackContext[@"itemId"];
+    __weak LumaRoot *weakSelf=self;
+    list.onPick=^(NSString *itemId){[weakSelf switchToEpisode:itemId];};
+    UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:list];
+    nav.modalPresentationStyle=UIModalPresentationPageSheet;
+    UIViewController *host=self.aetherScreen ?: self.screen;
+    if(!host) return;
+    [host presentViewController:nav animated:YES completion:nil];
+}
+
+// 播放自然结束：同一剧集还有下一集就自动连播。
+- (void)playbackDidFinish {
+    if(self.stopping || self.endHandled) return;
+    self.endHandled=YES;
+    NSString *next=[self episodeIdAtOffset:1];
+    if(next.length) [self switchToEpisode:next];
+}
+- (void)playerItemDidReachEnd:(NSNotification *)note {
+    if(self.stopping || self.aetherScreen) return;
+    if(note.object && ![note.object isEqual:self.screen.player.currentItem]) return;
+    [self playbackDidFinish];
+}
+
+// 统一的 Emby 起播分发：系统内核、本机重封装、HEVC 代理与内置 Aether 内核共用。
+- (void)openPreparedPlayback:(NSDictionary *)prepared aether:(BOOL)aether {
+    if(![prepared isKindOfClass:NSDictionary.class]) {[self rejectSource:@"access"];return;}
+    self.endHandled=NO;
+    if(aether) {[self startAether:prepared];return;}
+    if([prepared[@"method"] isEqual:@"LocalRemux"]) {[self startRemux:prepared];return;}
+    if([prepared[@"method"] isEqual:@"LocalProxy"]) {[self startProxy:prepared];return;}
+    NSURL *url=prepared[@"url"];
+    if(![url isKindOfClass:NSURL.class]) {[self rejectSource:@"address"];return;}
+    self.remuxOffset=0;self.longResume=YES;
+    [self start:url clip:@"" at:MAX(0,[prepared[@"resume"] doubleValue]) headers:prepared[@"headers"]
+      subtitles:nil danmu:nil session:[@"emby:" stringByAppendingString:prepared[@"itemId"]]];
 }
 - (void)startProxy:(NSDictionary *)prepared {
     self.preparingRemux=YES;
@@ -1263,6 +1565,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     if(!screen) {[self rejectSource:@"format"];return;}
     // Emby 条目自带总时长：引擎还没回报时长时先用它解锁进度条，否则滑块一直禁用、拖不动。
     screen.initialDuration=MAX(0,[prepared[@"duration"] doubleValue]);
+    self.aetherScreen=screen;
+    self.nowPlayingTitle=title;
     self.longResume=YES;
     // 播放页只支持横屏：先放开应用级方向，否则 present 时方向无交集会抛
     // UIApplicationInvalidInterfaceOrientation 异常直接闪退（系统内核路径同样先 lumaSetOrient）。
@@ -1272,13 +1576,30 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     screen.onClose=^(double position,double duration){
         LumaRoot *root=weakSelf;
         if(!root)return;
+        root.aetherScreen=nil;
+        BOOL switching=root.episodeSwitching;
+        if(!switching) {
+            root.nowPlayingTitle=nil;
+            [root clearNowPlaying];
+        }
         // 关闭内核播放页时回写进度并结束 Emby 播放会话，否则下一次播放会被「请先关闭当前播放器」拦住。
         [root.emby reportPlaybackAt:MAX(0,position) paused:YES stopped:YES failed:NO];
-        lumaSetOrient(UIInterfaceOrientationMaskPortrait);
+        if(!switching) lumaSetOrient(UIInterfaceOrientationMaskPortrait);
         // 前端靠这条消息清掉 nativeSource，不发的话下一次点播放会被当成「已有播放在进行」而毫无反应。
         BOOL done=duration>0&&position>=duration-0.4;
         [root notifyWeb:@{@"id":itemId,@"t":@(MAX(0,position)),@"d":@(MAX(0,duration)),@"done":@(done),@"close":@YES,@"error":@NO,@"reason":@"",@"switch":@NO}];
     };
+    // 播完自动下一集：由 LumaRoot 决定是否连播，返回 YES 表示已接手。
+    screen.onFinished=^BOOL{
+        LumaRoot *root=weakSelf;
+        if(!root) return NO;
+        if(root.episodeSwitching) return YES;
+        NSString *next=[root episodeIdAtOffset:1];
+        if(!next.length) return NO;
+        [root switchToEpisode:next];
+        return YES;
+    };
+    [self applyEpisodeControlsToAether:screen];
     screen.modalPresentationStyle=UIModalPresentationFullScreen;
     [self presentViewController:screen animated:YES completion:nil];
 }
@@ -1446,7 +1767,19 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
             }
         }
         [root.overlay setRemuxSeekEnabled:!root.seekingStart && !root.preparingRemux];
+        // 锁屏/控制中心的进度与标题跟播放同步（Aether 内核自己更新，这里早返回）。
+        [root updateNowPlaying];
+        // 本机重封装的 HLS 没有结束标记，不会发 AVPlayerItemDidPlayToEndTimeNotification，
+        // 靠「接近结尾且仍在推进」判断播完，用于自动连播下一集。
+        if(root.episodeItems.count>1 && !root.endHandled && rate>0.01) {
+            double total=CMTimeGetSeconds(root.screen.player.currentItem.duration);
+            if(!(isfinite(total)&&total>0)) total = root.remux ? root.remuxDuration : root.knownDuration;
+            if(isfinite(total) && total>0 && now>=total-0.75) [root playbackDidFinish];
+        }
         if(root.clip.length || [root embyItemForSession] || [root.sessionToken hasPrefix:@"jellyfin:"]) [root report:NO error:NO];
+    }];
+    self.ended=[NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:item queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
+        [weakSelf playbackDidFinish];
     }];
     self.failed=[NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification object:item queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
         [weakSelf failItem:note.object error:note.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey]];
@@ -1473,6 +1806,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
             }];
         } else [player play];
     };
+    [UIApplication sharedApplication].idleTimerDisabled=YES;
     if(reuse) begin();
     else [self presentViewController:self.screen animated:YES completion:begin];
 }
@@ -1555,9 +1889,11 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     if(error&&!self.reason)self.reason=failureReason(p.currentItem.error ?: p.error, ((AVURLAsset *)p.currentItem.asset).URL.isFileURL);
     [p pause];[p.currentItem cancelPendingSeeks];
     if(!keepSession)[self report:YES error:error];
+    if(!keepSession)[UIApplication sharedApplication].idleTimerDisabled=NO;
     if(self.tick)[p removeTimeObserver:self.tick];self.tick=nil;
     [p.currentItem removeObserver:self forKeyPath:@"status" context:&playbackStatusKey];
     if(self.failed)[NSNotificationCenter.defaultCenter removeObserver:self.failed];self.failed=nil;
+    if(self.ended)[NSNotificationCenter.defaultCenter removeObserver:self.ended];self.ended=nil;
     [self.overlay removeFromSuperview];self.overlay=nil;
     // AVPlayerLayer 会强持有 player；关闭时显式断开，避免离屏播放器与媒体资源残留。
     if([self.screen.view.layer isKindOfClass:AVPlayerLayer.class])
@@ -1572,9 +1908,10 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     [self.scoped stopAccessingSecurityScopedResource];self.scoped=nil;
     if(keepSession)return;
     self.playbackContext=nil;
+    [self clearNowPlaying];
     [[AVAudioSession sharedInstance] setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
-    // 播放结束立刻锁回竖屏，浏览界面不会卡在横屏。
-    lumaSetOrient(UIInterfaceOrientationMaskPortrait);
+    // 播放结束立刻锁回竖屏，浏览界面不会卡在横屏；切集时保持横屏，由新一集接手。
+    if(!self.episodeSwitching) lumaSetOrient(UIInterfaceOrientationMaskPortrait);
 }
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
@@ -1598,6 +1935,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     self.window=[[UIWindow alloc]initWithWindowScene:(UIWindowScene *)scene];
     self.window.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
     self.window.rootViewController=[LumaRoot new];
+    // 锁屏/控制中心的播放、暂停、快进快退与上一集/下一集：之前只实现没注册，等于没有。
+    [(LumaRoot *)self.window.rootViewController setupRemoteCommands];
     [self.window makeKeyAndVisible];
 }
 @end

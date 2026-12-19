@@ -194,6 +194,10 @@
                 @"url": streamURL, @"headers": headers, @"account": account, @"itemId": itemId,
                 @"mediaSourceId": selected[@"Id"], @"playSessionId": session, @"method": method,
                 @"resume": @(resume), @"title": embyString(item[@"Name"]),
+                // 剧集信息：原生选集面板与上一集/下一集用它定位同一季的其它集数。
+                @"seriesId": embyString(item[@"SeriesId"]), @"seasonId": embyString(item[@"SeasonId"]),
+                @"seriesName": embyString(item[@"SeriesName"]),
+                @"indexNumber": item[@"IndexNumber"] ?: @(0), @"parentIndexNumber": item[@"ParentIndexNumber"] ?: @(0),
                 @"audioIndex": @(-1), // Emby 的 MediaStream.Index 不是 Matroska TrackNumber，交给内核取默认音轨。
                 @"duration": @(durationTicks / (double)kTicksPerSecond)};
             completion(@{@"ok": @YES, @"playbackId": handle, @"resume": @(resume), @"method": method, @"title": embyString(item[@"Name"])});
