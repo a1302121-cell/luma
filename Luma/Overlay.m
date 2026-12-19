@@ -53,7 +53,6 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 @property (nonatomic, strong) UIButton *danmuButton;
 @property (nonatomic, strong) UIButton *remuxCloseButton;
 @property (nonatomic, strong) UIButton *mediaSelectionButton;
-@property (nonatomic, strong) UIButton *kernelButton;
 @property (nonatomic, strong) UIButton *speedButton;
 @property (nonatomic) double playbackRate;
 @property (nonatomic, strong) UILabel *seekHintLabel;
@@ -127,13 +126,10 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     [_subtitleButton addTarget:self action:@selector(cycleSubtitle) forControlEvents:UIControlEventTouchUpInside];
     _danmuButton = [self makeButton:@"弹幕"];
     [_danmuButton addTarget:self action:@selector(toggleDanmu) forControlEvents:UIControlEventTouchUpInside];
-    _kernelButton = [self makeButton:@"内核"];
-    _kernelButton.hidden = YES;
-    [_kernelButton addTarget:self action:@selector(kernelSwitchPressed) forControlEvents:UIControlEventTouchUpInside];
     _speedButton = [self makeButton:@"1×"];
     _speedButton.hidden = YES;
     [_speedButton addTarget:self action:@selector(speedPressed) forControlEvents:UIControlEventTouchUpInside];
-    _buttons = [[UIStackView alloc] initWithArrangedSubviews:@[_subtitleButton, _danmuButton, _kernelButton, _speedButton]];
+    _buttons = [[UIStackView alloc] initWithArrangedSubviews:@[_subtitleButton, _danmuButton, _speedButton]];
     _buttons.axis = UILayoutConstraintAxisHorizontal;
     _buttons.spacing = 8;
     _buttons.hidden = YES;
@@ -291,7 +287,7 @@ static const NSUInteger kMaxSubtitleTracks = 4;
         if(CGRectContainsPoint(CGRectInset(self.remuxSlider.bounds, -12, -18), local))return self.remuxSlider;
     }
     if (!self.buttons.hidden) {
-        for (UIButton *button in @[self.subtitleButton, self.danmuButton, self.kernelButton, self.speedButton]) {
+        for (UIButton *button in @[self.subtitleButton, self.danmuButton, self.speedButton]) {
             if (button.hidden || !button.enabled) continue;
             CGPoint local = [button convertPoint:point fromView:self];
             if ([button pointInside:local withEvent:event]) return button;
@@ -423,28 +419,6 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     self.seekBackButton.alpha=enabled?1.0:0.55;
     self.seekForwardButton.alpha=enabled?1.0:0.55;
     if(wasPending!=self.remuxSeekPending)[self controlsInteracted];
-}
-
-- (void)setKernelSwitchBlock:(void (^)(void))kernelSwitchBlock {
-    _kernelSwitchBlock = [kernelSwitchBlock copy];
-    self.kernelButton.hidden = _kernelSwitchBlock == nil;
-    [self refreshButtonsVisibility];
-}
-
-- (void)setKernelSwitchTitle:(NSString *)kernelSwitchTitle {
-    _kernelSwitchTitle = [kernelSwitchTitle copy];
-    NSString *title = kernelSwitchTitle.length ? kernelSwitchTitle : @"内核";
-    UIButtonConfiguration *config = self.kernelButton.configuration;
-    if (config) {
-        config.title = title;
-        self.kernelButton.configuration = config;
-    } else {
-        [self.kernelButton setTitle:title forState:UIControlStateNormal];
-    }
-}
-
-- (void)kernelSwitchPressed {
-    if (self.kernelSwitchBlock) self.kernelSwitchBlock();
 }
 
 - (void)setSpeedBlock:(void (^)(double))speedBlock {
@@ -695,7 +669,7 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 - (void)refreshButtonsVisibility {
     self.buttons.hidden = !self.externalButtonsRequestedVisible ||
         (self.controlsConfigured && !self.controlsVisible) ||
-        (self.subtitleButton.hidden && self.danmuButton.hidden && self.kernelButton.hidden && self.speedButton.hidden);
+        (self.subtitleButton.hidden && self.danmuButton.hidden && self.speedButton.hidden);
 }
 
 - (void)refreshSubtitleButton {

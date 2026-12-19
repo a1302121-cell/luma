@@ -277,8 +277,6 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,copy) NSDictionary *playbackContext;
 // 正在把播放从系统内核换到内置内核：关闭播放页时不结束 Emby 会话、不通知前端。
 @property(nonatomic,assign) BOOL kernelSwitching;
-// 内置内核里点了「系统内核」：关闭时让前端按当前位置重新起播。
-@property(nonatomic,assign) BOOL aetherSwitchPending;
 @property(nonatomic,copy) NSString *sessionToken;
 @property(nonatomic,copy) NSArray *pendingTracks;
 @property(nonatomic,copy) NSArray *pendingDanmu;
@@ -1067,14 +1065,6 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         if(!root || root.stopping || root.overlay!=weakOverlay || !root.screen.player)return;
         [LumaMediaSelection presentForPlayer:root.screen.player fromController:root.screen];
     };
-    if(self.playbackContext) {
-        overlay.kernelSwitchTitle=@"Aether";
-        overlay.kernelSwitchBlock=^{
-            LumaRoot *root=weakSelf;
-            if(!root || root.stopping || root.overlay!=weakOverlay)return;
-            [root switchToAetherFromPlayer];
-        };
-    }
     [overlay configureRemuxControlsWithDuration:duration position:position
         seekBlock:^(double target){
             LumaRoot *root=weakSelf;
@@ -1279,27 +1269,15 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     lumaSetOrient(UIInterfaceOrientationMaskLandscape);
     __weak typeof(self) weakSelf=self;
     NSString *itemId=[prepared[@"itemId"] isKindOfClass:NSString.class]?prepared[@"itemId"]:@"";
-    // 内置内核里可一键换回系统内核：关闭本页后由前端按当前位置重新起播。
-    __weak LumaAetherScreen *weakScreen=screen;
-    if([prepared[@"origin"] isEqual:@"emby"]) {
-        screen.onKernelSwitch=^{
-            LumaRoot *root=weakSelf;LumaAetherScreen *s=weakScreen;
-            if(!root || !s)return;
-            root.aetherSwitchPending=YES;
-            [s dismissViewControllerAnimated:YES completion:nil];
-        };
-    }
     screen.onClose=^(double position,double duration){
         LumaRoot *root=weakSelf;
         if(!root)return;
-        BOOL sw=root.aetherSwitchPending;
-        root.aetherSwitchPending=NO;
         // 关闭内核播放页时回写进度并结束 Emby 播放会话，否则下一次播放会被「请先关闭当前播放器」拦住。
         [root.emby reportPlaybackAt:MAX(0,position) paused:YES stopped:YES failed:NO];
-        if(!sw)lumaSetOrient(UIInterfaceOrientationMaskPortrait);
+        lumaSetOrient(UIInterfaceOrientationMaskPortrait);
         // 前端靠这条消息清掉 nativeSource，不发的话下一次点播放会被当成「已有播放在进行」而毫无反应。
         BOOL done=duration>0&&position>=duration-0.4;
-        [root notifyWeb:@{@"id":itemId,@"t":@(MAX(0,position)),@"d":@(MAX(0,duration)),@"done":@(done),@"close":@YES,@"error":@NO,@"reason":@"",@"switch":@(sw)}];
+        [root notifyWeb:@{@"id":itemId,@"t":@(MAX(0,position)),@"d":@(MAX(0,duration)),@"done":@(done),@"close":@YES,@"error":@NO,@"reason":@"",@"switch":@NO}];
     };
     screen.modalPresentationStyle=UIModalPresentationFullScreen;
     [self presentViewController:screen animated:YES completion:nil];

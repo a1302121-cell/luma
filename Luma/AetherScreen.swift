@@ -25,8 +25,6 @@ public final class LumaAetherScreen: UIViewController {
     @objc public var onClose: ((Double, Double) -> Void)?
     /// 条目元数据里的总时长（秒）。引擎还没回报时长时用它先把进度条解锁，0 表示未知。
     @objc public var initialDuration: Double = 0
-    /// 点「系统内核」时回调：由 ObjC 侧收起本页并换回系统播放器继续播。
-    @objc public var onKernelSwitch: (() -> Void)?
     private var lastPosition: Double = 0
     private var lastDuration: Double = 0
     private var playbackRate: Double = 1
@@ -119,13 +117,6 @@ public final class LumaAetherScreen: UIViewController {
         )
         if seedDuration <= 0 {
             overlay.setRemuxSeekEnabled(false)
-        }
-        if onKernelSwitch != nil {
-            overlay.kernelSwitchTitle = "系统"
-            overlay.kernelSwitchBlock = { [weak self] in
-                self?.kernel?.pause()
-                self?.onKernelSwitch?()
-            }
         }
         overlay.speedBlock = { [weak self] rate in
             guard let self else { return }
