@@ -79,7 +79,7 @@
     return parts.URL;
 }
 // 起播失败时把片源格式与服务器转码能力转成可执行的中文提示。
-- (NSString *)playbackUnavailableMessageForSources:(NSArray *)sources force:(BOOL)force {
+- (NSString *)playbackUnavailableMessageForSources:(NSArray *)sources force:(BOOL)force aether:(BOOL)aether {
     NSDictionary *source = nil;
     for (id row in sources) if ([row isKindOfClass:NSDictionary.class]) { source = row; break; }
     if (!source) return @"无法播放：Emby 没有返回可用的媒体源。";
@@ -98,6 +98,7 @@
     if (audio.length) [parts addObject:audio];
     NSString *label = parts.count ? [parts componentsJoinedByString:@" / "] : @"未知格式";
     NSString *prefix = [NSString stringWithFormat:@"无法播放：片源为 %@，本机系统播放器不支持该编码。", label];
+    if (!aether) prefix = [prefix stringByAppendingString:@"可点「Aether 内核」用内置解码播放。"];
     if (![source[@"SupportsTranscoding"] boolValue])
         return [prefix stringByAppendingString:@"Emby 服务器未开启转码（当前账号可能没有转码权限），请让管理员开启视频/音频转码或重封装后再试。"];
     if (!embyString(source[@"TranscodingUrl"]).length)
@@ -109,6 +110,9 @@
     [self preparePlaybackFor:itemId forceTranscode:NO completion:completion];
 }
 - (void)preparePlaybackFor:(NSString *)itemId forceTranscode:(BOOL)force completion:(void (^)(NSDictionary *))completion {
+    [self preparePlaybackFor:itemId forceTranscode:force aether:NO completion:completion];
+}
+- (void)preparePlaybackFor:(NSString *)itemId forceTranscode:(BOOL)force aether:(BOOL)aether completion:(void (^)(NSDictionary *))completion {
     NSDictionary *account = [self loadConfig];
     if (!account) { completion(@{@"ok": @NO, @"error": @"尚未登录 Emby"}); return; }
     if (!embyIdentifier(itemId)) { completion(@{@"ok": @NO, @"error": @"Emby 条目无效"}); return; }
@@ -146,7 +150,12 @@
                 if (![source isKindOfClass:NSDictionary.class] || !embyIdentifier(embyString(source[@"Id"]))) continue;
                 if ([source[@"RequiresOpening"] isEqual:@YES] || [source[@"RequiresClosing"] isEqual:@YES]) continue;
                 NSString *path = nil;
-                if (pass == 0 && LumaEmbyAllowStatic(force, [source[@"SupportsDirectPlay"] boolValue], [self nativeVideoSource:source requireMP4:YES] && ![self hev1VideoSource:source])) {
+                if (aether) {
+                    // Aether 内核自带解封装与解码，不受系统播放器的容器/编码限制：
+                    // 直接给原始文件的静态直链，由内核自己解析。
+                    path = [NSString stringWithFormat:@"Videos/%@/stream?Static=true&MediaSourceId=%@&PlaySessionId=%@&DeviceId=%@", itemId, source[@"Id"], session, [self deviceId]];
+                    method = @"Aether";
+                } else if (pass == 0 && LumaEmbyAllowStatic(force, [source[@"SupportsDirectPlay"] boolValue], [self nativeVideoSource:source requireMP4:YES] && ![self hev1VideoSource:source])) {
                     path = embyString(source[@"DirectStreamUrl"]);
                     if (!path.length) path = [NSString stringWithFormat:@"Videos/%@/stream?Static=true&MediaSourceId=%@&PlaySessionId=%@&DeviceId=%@", itemId, source[@"Id"], session, [self deviceId]];
                     method = @"DirectStream";
@@ -167,7 +176,7 @@
                 if (streamURL) { selected = source; break; }
             }
             if (!selected || !streamURL || !session.length) {
-                NSString *error = session.length ? [self playbackUnavailableMessageForSources:sources force:force] : @"无法播放：Emby 没有返回播放会话（PlaySessionId），请稍后重试。";
+                NSString *error = session.length ? [self playbackUnavailableMessageForSources:sources force:force aether:aether] : @"无法播放：Emby 没有返回播放会话（PlaySessionId），请稍后重试。";
                 completion(@{@"ok": @NO, @"error": error}); return;
             }
             NSString *handle = NSUUID.UUID.UUIDString;

@@ -18,6 +18,10 @@ public final class LumaAetherScreen: UIViewController {
     private let overlay = LumaOverlay(frame: .zero)
     private var didApplyDuration = false
     private var didReportFailure = false
+    /// 关闭时回传最后播放位置（秒），供 ObjC 侧回写 Emby 进度并释放播放会话。
+    @objc public var onClose: ((Double) -> Void)?
+    private var lastPosition: Double = 0
+    private var didReportClose = false
 
     /// - Parameters:
     ///   - url: 媒体直链（Emby/Jellyfin PlaybackInfo 给出的地址）。
@@ -45,6 +49,7 @@ public final class LumaAetherScreen: UIViewController {
     public override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        lastPosition = startAt
         UIApplication.shared.isIdleTimerDisabled = true
         let audioSession = AVAudioSession.sharedInstance()
         try? audioSession.setCategory(.playback, mode: .moviePlayback)
@@ -67,6 +72,10 @@ public final class LumaAetherScreen: UIViewController {
 
     public override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        if !didReportClose {
+            didReportClose = true
+            onClose?(lastPosition)
+        }
         UIApplication.shared.isIdleTimerDisabled = false
         kernel?.delegate = nil
         kernel?.dispose()
@@ -118,6 +127,7 @@ public final class LumaAetherScreen: UIViewController {
 
 extension LumaAetherScreen: LumaAetherKernelDelegate {
     public func aetherKernel(_ kernel: LumaAetherKernel, didUpdatePosition position: Double, duration: Double) {
+        if position.isFinite, position >= 0 { lastPosition = position }
         if duration > 0, !didApplyDuration {
             didApplyDuration = true
             overlay.setRemuxDurationIfNeeded(duration)

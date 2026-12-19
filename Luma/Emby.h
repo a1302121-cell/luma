@@ -34,6 +34,9 @@
 - (void)playbackFor:(NSString *)itemId completion:(void (^)(NSDictionary *reply))completion;
 - (void)preparePlaybackFor:(NSString *)itemId forceTranscode:(BOOL)force
                 completion:(void (^)(NSDictionary *reply))completion;
+// Aether 内核自带解封装与解码：aether 为 YES 时不按系统播放器的编码能力过滤片源。
+- (void)preparePlaybackFor:(NSString *)itemId forceTranscode:(BOOL)force aether:(BOOL)aether
+                completion:(void (^)(NSDictionary *reply))completion;
 // 句柄只能在原生播放分支消费一次；结果包含原生私有 URL、headers、resume。
 - (NSDictionary *)activatePlaybackHandle:(NSString *)handle;
 // 真正起播后记录 Playing，关闭写 Stopped；失败不把原续播位置覆盖成 0。

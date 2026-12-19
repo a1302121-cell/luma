@@ -652,13 +652,13 @@ async function embyPlay(layer,itemId,forceTranscode=false,aether=false){
  layer.playingId=itemId;layer.playError=null;layer.scroll=popup.scrollTop;embyRender(layer);
  toast(aether?'正在准备 Aether 内核播放…':forceTranscode?'正在准备 Emby 兼容播放…':'正在准备 Emby 播放…');
  try{
-  const reply=await embyBridge('embyPlay',{itemId,forceTranscode:!!forceTranscode});
+  const reply=await embyBridge('embyPlay',{itemId,forceTranscode:!!forceTranscode,aether:!!aether});
   if(!embyValid(layer,seq,auth)||layer.playSeq!==playSeq||layer.signingOut)return;
   if(!reply?.ok)throw new Error(embyText(reply?.error));
   if(typeof reply.playbackId!=='string'||!reply.playbackId.trim())throw new Error('Emby 没有返回有效的播放句柄');
   const resume=Number(reply.resume),start=Number.isFinite(resume)&&resume>0?resume:0;
-  const method=['Transcode','LocalRemux','LocalProxy'].includes(reply.method)?reply.method:'DirectStream';
-  toast(method==='LocalRemux'?'Emby 已响应，正在准备本机兼容播放窗口…':method==='LocalProxy'?'Emby 已响应，正在修正视频编码标记…':'Emby 已响应，正在打开系统播放器…');
+  const method=['Transcode','LocalRemux','LocalProxy','Aether'].includes(reply.method)?reply.method:'DirectStream';
+  toast(method==='LocalRemux'?'Emby 已响应，正在准备本机兼容播放窗口…':method==='LocalProxy'?'Emby 已响应，正在修正视频编码标记…':method==='Aether'?'Emby 已响应，正在打开 Aether 内核…':'Emby 已响应，正在打开系统播放器…');
   openSource({kind:'stream',origin:'emby',playbackId:reply.playbackId,start,session:`emby:${itemId}`,
    itemId,forceTranscode:!!forceTranscode,method,title:typeof reply.title==='string'&&reply.title?reply.title:item.Name||'Emby',aether:!!aether});
  }catch(error){

@@ -710,7 +710,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
             [self replyExternal:token reply:@{@"ok":@NO, @"error":@"Emby 条目无效"}];return;
         }
         __weak typeof(self) weakSelf=self;
-        [self.emby preparePlaybackFor:itemId forceTranscode:[msg[@"forceTranscode"] isEqual:@YES] completion:^(NSDictionary *reply) {
+        [self.emby preparePlaybackFor:itemId forceTranscode:[msg[@"forceTranscode"] isEqual:@YES] aether:[msg[@"aether"] isEqual:@YES] completion:^(NSDictionary *reply) {
             [weakSelf replyExternal:token reply:reply];
         }];
         return;
@@ -1175,6 +1175,13 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     LumaAetherScreen *screen=[[LumaAetherScreen alloc] initWithURL:url headers:headers startAt:MAX(0,[prepared[@"resume"] doubleValue]) title:title];
     if(!screen) {[self rejectSource:@"format"];return;}
     self.longResume=YES;
+    __weak typeof(self) weakSelf=self;
+    screen.onClose=^(double position){
+        LumaRoot *root=weakSelf;
+        if(!root)return;
+        // 关闭内核播放页时回写进度并结束 Emby 播放会话，否则下一次播放会被「请先关闭当前播放器」拦住。
+        [root.emby reportPlaybackAt:MAX(0,position) paused:YES stopped:YES failed:NO];
+    };
     screen.modalPresentationStyle=UIModalPresentationFullScreen;
     [self presentViewController:screen animated:YES completion:nil];
 }
