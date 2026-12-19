@@ -70,7 +70,7 @@ function openSource(source){
   nativeSource=source;
   // 播放消息按需携带会话令牌、外挂字幕与弹幕，未声明的来源保持原样。
   const msg=source.kind==='clip'?{kind:'clip',id:source.id,start:progress(source.id)}:
-   ['jellyfin','emby'].includes(source.origin)?{kind:'stream',origin:source.origin,playbackId:source.playbackId}:
+   ['jellyfin','emby'].includes(source.origin)?{kind:'stream',origin:source.origin,playbackId:source.playbackId,aether:source.aether}:
    source.kind==='stream'?{kind:'stream',url:source.url,headers:source.headers||{},start:source.start||0,
     session:source.session,subtitles:source.subtitles,danmu:source.danmu,
     // origin 让原生侧知道这是网络线路（Emby 等可以续播到任意位置）。

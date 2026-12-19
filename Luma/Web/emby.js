@@ -601,7 +601,7 @@ function embyDetailLayer(layer){
  const episodePage=embyPageControls(layer,'episodes',EMBY_PAGE_SIZE,'集');
  const seasonInfo=seasons.items?.find(row=>row.Id===layer.seasonId);
  const playText=playable?(embyResumeSeconds(playable)>0?'继续观看':'播放')+(playable.Type==='Episode'?' · 第 '+(playable.IndexNumber??'')+' 集':''):'请先选择一集';
- const controls=playable?`<div class="actions embyPlayActions">${act('embyPlay:'+encodeURIComponent(playable.Id),icon('play',17)+escapeText(layer.playingId?'正在准备…':playText),'btn gold','',layer.playingId?'disabled':'')}${act('embyCompat:'+encodeURIComponent(playable.Id),'兼容播放（HLS）','btn','',layer.playingId?'disabled':'')}</div>`:'';
+ const controls=playable?`<div class="actions embyPlayActions">${act('embyPlay:'+encodeURIComponent(playable.Id),icon('play',17)+escapeText(layer.playingId?'正在准备…':playText),'btn gold','',layer.playingId?'disabled':'')}${act('embyCompat:'+encodeURIComponent(playable.Id),'兼容播放（HLS）','btn','',layer.playingId?'disabled':'')}${act('embyAether:'+encodeURIComponent(playable.Id),'Aether 内核','btn','',layer.playingId?'disabled':'')}</div>`:'';
  const playError=playable&&layer.playError&&layer.playError.id===playable.Id?`<div class="embyNotice embyPlayError" role="alert">${escapeText(layer.playError.text)}</div>`:'';
  const standaloneMedia=!layer.seriesId&&embyIsPlayable(item)?`<details class="embyFold"><summary>媒体信息</summary>${embyMediaInfoMarkup(layer,item)}</details>`:'';
  const seasonRows=layer.seriesId?`<section class="embySeasonSection"><div class="section-title"><h2>季</h2><small>${seasons.total!=null?'共 '+seasons.total+' 季':''}</small></div>
@@ -643,14 +643,14 @@ function embyDetailLayer(layer){
 
 /* ---------- 播放 ---------- */
 // 每次起播都重新协商一次性句柄；不接收、不保留、不转发 url / headers。
-async function embyPlay(layer,itemId,forceTranscode=false){
+async function embyPlay(layer,itemId,forceTranscode=false,aether=false){
  if(!embyCurrent(layer)||!['embyHome','embyDetail'].includes(layer.kind)||!native||!embyProfile?.configured||layer.signingOut)return;
  if(layer.playingId||(typeof nativeSource!=='undefined'&&nativeSource))return;
  const item=embyFindItem(layer,itemId);
  if(!item||!embyIsPlayable(item)){toast('此内容暂不支持播放');return}
  const seq=layer.seq||0,auth=embyAuthSeq,playSeq=layer.playSeq=(layer.playSeq||0)+1;
  layer.playingId=itemId;layer.playError=null;layer.scroll=popup.scrollTop;embyRender(layer);
- toast(forceTranscode?'正在准备 Emby 兼容播放…':'正在准备 Emby 播放…');
+ toast(aether?'正在准备 Aether 内核播放…':forceTranscode?'正在准备 Emby 兼容播放…':'正在准备 Emby 播放…');
  try{
   const reply=await embyBridge('embyPlay',{itemId,forceTranscode:!!forceTranscode});
   if(!embyValid(layer,seq,auth)||layer.playSeq!==playSeq||layer.signingOut)return;
@@ -660,7 +660,7 @@ async function embyPlay(layer,itemId,forceTranscode=false){
   const method=['Transcode','LocalRemux','LocalProxy'].includes(reply.method)?reply.method:'DirectStream';
   toast(method==='LocalRemux'?'Emby 已响应，正在准备本机兼容播放窗口…':method==='LocalProxy'?'Emby 已响应，正在修正视频编码标记…':'Emby 已响应，正在打开系统播放器…');
   openSource({kind:'stream',origin:'emby',playbackId:reply.playbackId,start,session:`emby:${itemId}`,
-   itemId,forceTranscode:!!forceTranscode,method,title:typeof reply.title==='string'&&reply.title?reply.title:item.Name||'Emby'});
+   itemId,forceTranscode:!!forceTranscode,method,title:typeof reply.title==='string'&&reply.title?reply.title:item.Name||'Emby',aether:!!aether});
  }catch(error){
   if(embyValid(layer,seq,auth)&&layer.playSeq===playSeq){const message=error.message||'无法播放 Emby 内容';layer.playError={id:itemId,text:message};toast(message)}
  }finally{if(layer.playSeq===playSeq){layer.playingId='';layer.scroll=popup.scrollTop;embyRender(layer)}}

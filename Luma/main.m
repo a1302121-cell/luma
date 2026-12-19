@@ -10,6 +10,7 @@
 #import "MediaSelection.h"
 #import "Remux.h"
 #import "Mp4Proxy.h"
+#import "Luma-Swift.h"
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import <AVFoundation/AVFoundation.h>
@@ -785,6 +786,9 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     } else if([kind isEqualToString:@"stream"] && [msg[@"origin"] isEqual:@"emby"]) {
         NSDictionary *prepared=[self.emby activatePlaybackHandle:msg[@"playbackId"]];
         if(!prepared) {[self rejectSource:@"access"];return;}
+        if([msg[@"aether"] boolValue]) {
+            [self startAether:prepared];return;
+        }
         if([prepared[@"method"] isEqual:@"LocalRemux"]) {
             [self startRemux:prepared];return;
         }
@@ -1162,6 +1166,17 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         [root start:url clip:@"" at:MAX(0,resume) headers:nil subtitles:nil danmu:nil session:session];
         root.embyPosition=resume;
     }];
+}
+- (void)startAether:(NSDictionary *)prepared {
+    NSURL *url=prepared[@"url"];
+    if(![url isKindOfClass:NSURL.class]) {[self rejectSource:@"address"];return;}
+    NSDictionary *headers=[prepared[@"headers"] isKindOfClass:NSDictionary.class]?prepared[@"headers"]:nil;
+    NSString *title=[prepared[@"title"] isKindOfClass:NSString.class]?prepared[@"title"]:nil;
+    LumaAetherScreen *screen=[[LumaAetherScreen alloc] initWithURL:url headers:headers startAt:MAX(0,[prepared[@"resume"] doubleValue]) title:title];
+    if(!screen) {[self rejectSource:@"format"];return;}
+    self.longResume=YES;
+    screen.modalPresentationStyle=UIModalPresentationFullScreen;
+    [self presentViewController:screen animated:YES completion:nil];
 }
 - (void)startRemux:(NSDictionary *)prepared {
     self.preparingRemux=YES;

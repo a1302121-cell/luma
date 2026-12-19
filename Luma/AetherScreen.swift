@@ -24,7 +24,7 @@ public final class LumaAetherScreen: UIViewController {
     ///   - headers: 鉴权等 HTTP 头，原样交给引擎。
     ///   - seconds: 起始播放位置。
     ///   - title: 可选的显示标题，仅用于错误提示。
-    @objc public init(url: URL, headers: [String: String]?, startAt seconds: Double, title: String?) {
+    @objc(initWithURL:headers:startAt:title:) public init(url: URL, headers: [String: String]?, startAt seconds: Double, title: String?) {
         self.mediaURL = url
         self.httpHeaders = headers ?? [:]
         self.startAt = seconds.isFinite ? max(0, seconds) : 0
@@ -46,6 +46,9 @@ public final class LumaAetherScreen: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .black
         UIApplication.shared.isIdleTimerDisabled = true
+        let audioSession = AVAudioSession.sharedInstance()
+        try? audioSession.setCategory(.playback, mode: .moviePlayback)
+        try? audioSession.setActive(true)
 
         guard let kernel = LumaAetherKernel(parentView: view) else {
             showFailure("Aether 播放内核初始化失败")

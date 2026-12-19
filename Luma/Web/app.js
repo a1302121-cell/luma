@@ -191,7 +191,7 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b
  case 'jellyfinSignOutPage':{const l=layers.at(-1);if(l?.kind==='jellyfinHome')jellyfinSignOut(l);break}
  case 'emby':openEmbyHome();break;
  case 'embyItem':{const l=layers.at(-1);if(l?.kind==='embyHome')embyOpenItem(l,embyActionValue(x));break}
- case 'embyPlay':case 'embyCompat':{const l=layers.at(-1);if(['embyHome','embyDetail'].includes(l?.kind))embyPlay(l,embyActionValue(x),a==='embyCompat');break}
+ case 'embyPlay':case 'embyCompat':case 'embyAether':{const l=layers.at(-1);if(['embyHome','embyDetail'].includes(l?.kind))embyPlay(l,embyActionValue(x),a==='embyCompat',a==='embyAether');break}
  case 'embyLibrary':{const l=layers.at(-1);if(l?.kind==='embyHome')embyChooseLibrary(l,embyActionValue(x));break}
  case 'embyMode':{const l=layers.at(-1);if(l?.kind==='embyHome')embySetMode(l,x);break}
  case 'embyType':{const l=layers.at(-1);if(l?.kind==='embyHome')embySetType(l,x||'');break}
