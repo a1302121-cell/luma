@@ -71,7 +71,6 @@ static NSString *LumaClockString(double seconds) {
 @property (nonatomic, strong) UIButton *remuxPlayPauseButton;
 @property (nonatomic, strong) UIButton *seekBackButton;
 @property (nonatomic, strong) UIButton *seekForwardButton;
-@property (nonatomic, strong) AVRoutePickerView *remuxRoutePicker;
 @property (nonatomic, strong) UIView *remuxTimeline;
 @property (nonatomic, strong) UISlider *remuxSlider;
 @property (nonatomic, strong) UILabel *remuxCurrentLabel;
@@ -178,11 +177,6 @@ static NSString *LumaClockString(double seconds) {
     _mediaSelectionButton.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
     [_mediaSelectionButton addTarget:self action:@selector(mediaSelectionPressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_mediaSelectionButton];
-    _remuxRoutePicker=[AVRoutePickerView new];
-    _remuxRoutePicker.tintColor=UIColor.whiteColor;
-    _remuxRoutePicker.activeTintColor=[UIColor colorWithRed:1 green:0.68 blue:0.18 alpha:1];
-    _remuxRoutePicker.hidden=YES;
-    [self addSubview:_remuxRoutePicker];
     _lockButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _lockButton.tintColor=UIColor.whiteColor;
     _lockButton.backgroundColor=[UIColor colorWithWhite:0 alpha:0.42];
@@ -351,9 +345,10 @@ static NSString *LumaClockString(double seconds) {
         CGPoint local=[self.remuxCloseButton convertPoint:point fromView:self];
         if([self.remuxCloseButton pointInside:local withEvent:event])return self.remuxCloseButton;
     }
-    if (!self.remuxRoutePicker.hidden) {
-        CGPoint local=[self.remuxRoutePicker convertPoint:point fromView:self];
-        if([self.remuxRoutePicker pointInside:local withEvent:event])return [self.remuxRoutePicker hitTest:local withEvent:event];
+    // 未锁定时锁按钮也要能点到，否则点击会穿透给系统播放器。
+    if (!self.lockButton.hidden) {
+        CGPoint local=[self.lockButton convertPoint:point fromView:self];
+        if([self.lockButton pointInside:local withEvent:event])return self.lockButton;
     }
     if (!self.mediaSelectionButton.hidden && self.mediaSelectionButton.enabled) {
         CGPoint local=[self.mediaSelectionButton convertPoint:point fromView:self];
@@ -393,7 +388,6 @@ static NSString *LumaClockString(double seconds) {
     BOOL hidden=!self.controlsConfigured || !self.controlsVisible || self.controlsLocked;
     self.remuxCloseButton.hidden=hidden;
     self.mediaSelectionButton.hidden=hidden;
-    self.remuxRoutePicker.hidden=hidden;
     self.remuxPlayPauseButton.hidden=hidden;
     self.seekBackButton.hidden=hidden;
     self.seekForwardButton.hidden=hidden;
@@ -830,12 +824,10 @@ static NSString *LumaClockString(double seconds) {
     self.subtitle.frame = CGRectMake(20, height - bottom - 108, width - 40, 90);
     if(!self.remuxCloseButton.hidden)self.remuxCloseButton.frame=CGRectMake(self.safeAreaInsets.left+14, top+8, 52, 52);
     if(!self.mediaSelectionButton.hidden)self.mediaSelectionButton.frame=CGRectMake(self.safeAreaInsets.left+10, top+66, 112, 40);
-    if(!self.remuxRoutePicker.hidden)self.remuxRoutePicker.frame=CGRectMake(width-self.safeAreaInsets.right-58, top+12, 42, 42);
     if(!self.lockButton.hidden) {
-        // 与 AirPlay 同一行，避免压到下方的倍速/字幕/弹幕按钮组
+        // 锁按钮独占右上角，避免压到下方的倍速/字幕/弹幕按钮组
         CGFloat right = width - self.safeAreaInsets.right;
-        CGFloat x = self.remuxRoutePicker.hidden ? right - 56 : right - 102;
-        self.lockButton.frame = CGRectMake(x, top + 14, 36, 36);
+        self.lockButton.frame = CGRectMake(right - 14, top + 14, 36, 36);
     }
     if(!self.remuxPlayPauseButton.hidden)self.remuxPlayPauseButton.frame=CGRectMake((width-68)/2, (height-68)/2, 68, 68);
     if(!self.seekBackButton.hidden) {

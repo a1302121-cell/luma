@@ -279,8 +279,10 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,copy) NSString *episodeSeriesId;
 // 正在切换剧集：关闭旧播放页时保持横屏、不把方向切回竖屏。
 @property(nonatomic,assign) BOOL episodeSwitching;
+@property(nonatomic,assign) NSTimeInterval episodeSwitchStarted;
 // 系统内核选集：沿用现有播放页，只替换播放项与控件。
 @property(nonatomic,assign) BOOL switchingInPlace;
+@property(nonatomic,assign) NSUInteger switchSerial;
 // 本次播放是否已按「播完」处理过（防止周期回调与结束通知重复触发自动连播）。
 @property(nonatomic,assign) BOOL endHandled;
 @property(nonatomic,strong) id ended;
@@ -1432,10 +1434,12 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 
 // 切换到另一集：Aether 内核在原播放页内无感换源；系统内核关闭后重新起播。
 - (void)switchToEpisode:(NSString *)itemId {
-    if(![itemId isKindOfClass:NSString.class] || !itemId.length || self.stopping || self.episodeSwitching) return;
+    if(![itemId isKindOfClass:NSString.class] || !itemId.length || self.stopping || self.switchingInPlace) return;
+    if(self.episodeSwitching && [NSDate timeIntervalSinceReferenceDate]-self.episodeSwitchStarted < 45) return;
     if([itemId isEqual:self.playbackContext[@"itemId"]]) return;
     BOOL aether=(self.aetherScreen != nil);
     self.episodeSwitching=YES;
+    self.episodeSwitchStarted=[NSDate timeIntervalSinceReferenceDate];
     __weak LumaRoot *weakSelf=self;
     if(self.aetherScreen) {
         // Aether 内核：在同一个播放页里换片源，不关闭页面、不重建控件。
@@ -1472,7 +1476,13 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         return;
     }
     // 系统内核且当前是直链播放：可以在原播放页里换 item，不弹新的播放器。
-    self.switchingInPlace = self.screen && !self.remux && !self.proxy && !self.loadingScreen;
+    // 只要播放页还在，换集就留在当前页面内完成，不再 dismiss 后重新 present。
+    self.switchingInPlace = self.screen && !self.loadingScreen;
+    if(self.switchingInPlace) {
+        [self.screen.player pause];
+        // 先按当前位置结束旧集会话（进度不丢），否则新集准备会被「请先关闭当前播放器」拦住。
+        [self.emby reportPlaybackAt:MAX(0,self.embyPosition) paused:YES stopped:YES failed:NO];
+    }
     void (^go)(void)=^{
         LumaRoot *root=weakSelf;
         if(!root) return;
@@ -1484,8 +1494,10 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
             r.episodeSwitching=NO;
             if(!prepared) {
                 if(r.switchingInPlace) {
-                    // 原地换集失败：旧集还在播放页里，不关闭也不转屏，只提示。
+                    // 原地换集失败：旧集还在播放页里，不关闭也不转屏，恢复会话后继续播放。
                     r.switchingInPlace=NO;
+                    [r restoreSessionAfterFailedSwitch];
+                    [r.screen.player play];
                     [r showPlayerAlert:reply[@"error"] ?: @"切换剧集失败"];
                     return;
                 }
@@ -1500,8 +1512,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
             [r openPreparedPlayback:prepared aether:aether || [reply[@"method"] isEqual:@"Aether"]];
         }];
     };
-    if(self.screen) {
-        [self.screen.player pause];
+    if(self.screen && !self.switchingInPlace) {
         [self.screen dismissViewControllerAnimated:NO completion:^{[self finish:NO]; go();}];
     } else go();
 }
@@ -1514,6 +1525,18 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     [self.emby preparePlaybackFor:oldId forceTranscode:NO aether:YES completion:^(NSDictionary *reply) {
         LumaRoot *r=weakSelf;
         if(!r || !r.aetherScreen) return;
+        if([reply[@"ok"] boolValue]) [r.emby activatePlaybackHandle:reply[@"playbackId"]];
+    }];
+}
+
+// 系统内核换集失败后：重新激活旧集的 Emby 会话，旧画面继续播放，进度才能继续回写。
+- (void)restoreSessionAfterFailedSwitch {
+    NSString *oldId=self.playbackContext[@"itemId"];
+    if(![oldId isKindOfClass:NSString.class] || !oldId.length || !self.screen) return;
+    __weak LumaRoot *weakSelf=self;
+    [self.emby preparePlaybackFor:oldId forceTranscode:NO aether:NO completion:^(NSDictionary *reply) {
+        LumaRoot *r=weakSelf;
+        if(!r || !r.screen) return;
         if([reply[@"ok"] boolValue]) [r.emby activatePlaybackHandle:reply[@"playbackId"]];
     }];
 }
@@ -1566,25 +1589,80 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 }
 
 // 统一的 Emby 起播分发：系统内核、本机重封装、HEVC 代理与内置 Aether 内核共用。
+// 原地换集：新的本机重封装准备好后再替换播放项；旧画面在新流就绪前一直保留。
+- (void)switchRemuxInPlaceTo:(NSDictionary *)prepared {
+    NSUInteger serial=++self.switchSerial;
+    LumaRemux *previous=self.remux;
+    LumaRemux *remux=[LumaRemux new];
+    double resume=[prepared[@"resume"] doubleValue];
+    __weak typeof(self) weakSelf=self;
+    [remux prepareURL:prepared[@"url"] headers:prepared[@"headers"] start:resume
+        audioIndex:[prepared[@"audioIndex"] intValue] completion:^(NSURL *url, double offset, NSString *error) {
+        LumaRoot *root=weakSelf;
+        if(!root || root.switchSerial!=serial) {[remux stop];return;}
+        if(!url || error) {[remux stop];[root inPlaceSwitchFailed:error];return;}
+        root.remux=remux;
+        root.remuxSource=prepared;
+        root.remuxDuration=[prepared[@"duration"] doubleValue];
+        root.remuxSeekSerial=0;
+        [previous stop];
+        [root reuseScreenForURL:url at:MAX(0,resume-offset) headers:nil prepared:prepared];
+        root.remuxOffset=offset;
+        root.embyPosition=resume;
+    }];
+}
+
+// 原地换集：HEVC hev1 修正代理，同样等新代理就绪后再替换。
+- (void)switchProxyInPlaceTo:(NSDictionary *)prepared {
+    NSUInteger serial=++self.switchSerial;
+    LumaMp4Proxy *previous=self.proxy;
+    LumaMp4Proxy *proxy=[LumaMp4Proxy new];
+    double resume=[prepared[@"resume"] doubleValue];
+    __weak typeof(self) weakSelf=self;
+    [proxy startWithURL:prepared[@"url"] headers:prepared[@"headers"] completion:^(NSURL *url, NSString *error) {
+        LumaRoot *root=weakSelf;
+        if(!root || root.switchSerial!=serial) {[proxy stop];return;}
+        if(!url || error) {[proxy stop];[root inPlaceSwitchFailed:error];return;}
+        root.proxy=proxy;
+        root.remuxSource=prepared;
+        root.remuxDuration=[prepared[@"duration"] doubleValue];
+        [previous stop];
+        [root reuseScreenForURL:url at:MAX(0,resume) headers:nil prepared:prepared];
+        root.embyPosition=resume;
+    }];
+}
+
+// 原地换集失败：保留旧画面，恢复旧集会话并提示。
+- (void)inPlaceSwitchFailed:(NSString *)error {
+    self.switchSerial++;
+    self.episodeSwitching=NO;
+    [self restoreSessionAfterFailedSwitch];
+    if(self.screen) [self.screen.player play];
+    [self showPlayerAlert:error.length ? error : @"换集失败，已回到当前集"];
+}
+
 - (void)openPreparedPlayback:(NSDictionary *)prepared aether:(BOOL)aether {
     if(![prepared isKindOfClass:NSDictionary.class]) {[self rejectSource:@"access"];return;}
-    self.endHandled=NO;
-    BOOL inPlaceSwitch=self.switchingInPlace && self.screen && !self.remux && !self.proxy && !self.loadingScreen;
+    BOOL inPlaceSwitch=self.switchingInPlace && (self.screen || self.aetherScreen) && !self.loadingScreen;
     self.switchingInPlace=NO;
-    if(inPlaceSwitch) {
-        // 新集不能原地换流（Aether / 本机重封装 / 代理）：先撤掉旧播放页，再走原流程。
-        BOOL remux=[prepared[@"method"] isEqual:@"LocalRemux"];
-        BOOL proxy=[prepared[@"method"] isEqual:@"LocalProxy"];
-        if(aether || remux || proxy) {
-            [self.screen.player pause];
-            [self.screen dismissViewControllerAnimated:NO completion:^{
-                [self finish:NO];
-                if(aether) [self startAether:prepared];
-                else if(remux) [self startRemux:prepared];
-                else [self startProxy:prepared];
-            }];
+    self.endHandled=NO;
+    if(inPlaceSwitch && aether) {
+        // 已经在 Aether 页：直接换源；还在系统页：只能换页（内核不同），保留原有行为。
+        if(!self.screen) {
+            [self.aetherScreen switchToURL:prepared[@"url"] headers:prepared[@"headers"] startAt:MAX(0,[prepared[@"resume"] doubleValue]) title:prepared[@"title"]];
             return;
         }
+        [self.screen.player pause];
+        [self.screen dismissViewControllerAnimated:NO completion:^{
+            [self finish:NO];
+            [self startAether:prepared];
+        }];
+        return;
+    }
+    if(inPlaceSwitch && self.screen) {
+        // 本机重封装 / 代理：旧画面先留着，新流准备好后原地替换；失败则恢复旧集。
+        if([prepared[@"method"] isEqual:@"LocalRemux"]) {[self switchRemuxInPlaceTo:prepared];return;}
+        if([prepared[@"method"] isEqual:@"LocalProxy"]) {[self switchProxyInPlaceTo:prepared];return;}
     }
     if(aether) {[self startAether:prepared];return;}
     if([prepared[@"method"] isEqual:@"LocalRemux"]) {[self startRemux:prepared];return;}
@@ -1593,6 +1671,9 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     if(![url isKindOfClass:NSURL.class]) {[self rejectSource:@"address"];return;}
     self.remuxOffset=0;self.longResume=YES;
     if(inPlaceSwitch) {
+        // 直链换集：旧的本地重封装/代理已经没用了，先停掉再换播放项。
+        [self.remux stop];self.remux=nil;self.preparingRemux=NO;
+        [self.proxy stop];self.proxy=nil;
         [self reuseScreenForURL:url at:MAX(0,[prepared[@"resume"] doubleValue]) headers:prepared[@"headers"] prepared:prepared];
         return;
     }

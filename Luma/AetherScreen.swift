@@ -20,6 +20,8 @@ public final class LumaAetherScreen: UIViewController {
     private let overlay = LumaOverlay(frame: .zero)
     private var didApplyDuration = false
     private var didReportFailure = false
+    // 换集时旧片源的 ended 可能晚到：在换源窗口内忽略它，避免被当成播完而关页或自动连播。
+    private var switchingSource = false
     /// 拖动后到引擎完成 seek 之前锁住进度条；引擎回报离开 seeking 或 1.5 秒超时后解锁。
     private var seekPending = false
     private var seekDeadline: TimeInterval = 0
@@ -261,6 +263,7 @@ public final class LumaAetherScreen: UIViewController {
         guard let kernel else { return }
         let start = (seconds.isFinite && seconds > 0) ? seconds : 0
         itemTitle = title
+        switchingSource = true
         didApplyDuration = false
         didReportFailure = false
         seekPending = false
@@ -271,6 +274,7 @@ public final class LumaAetherScreen: UIViewController {
         overlay.resetRemuxDuration(max(0, initialDuration))
         overlay.updateRemuxPosition(start)
         overlay.setRemuxPlaying(true)
+        kernel.pause()
         kernel.load(url: url, headers: headers ?? [:], startAt: start, autoplay: true)
         // 倍速按钮的标题不会随换集重置，把当前倍速重新应用到新片源上保持一致。
         if playbackRate != 1 { kernel.setRate(Float(playbackRate)) }
@@ -332,9 +336,12 @@ extension LumaAetherScreen: LumaAetherKernelDelegate {
 
     public func aetherKernel(_ kernel: LumaAetherKernel, didChangeState state: String, playing: Bool) {
         if state == "ended" {
+            // 换集瞬间旧源可能刚好播完，这个 ended 属于上一集，不能触发关页或连播。
+            if switchingSource { return }
             if onFinished?() != true { closePlayer() }
             return
         }
+        if state == "playing" || state == "paused" { switchingSource = false }
         if state != "seeking" { endSeek() }
         // seeking/loading 期间 playing 不代表用户意图，只在确定的播放态同步图标。
         if state == "playing" || state == "paused" || state == "idle" {
@@ -347,6 +354,7 @@ extension LumaAetherScreen: LumaAetherKernelDelegate {
     }
 
     public func aetherKernel(_ kernel: LumaAetherKernel, didFailWith message: String) {
+        switchingSource = false
         showFailure(message)
     }
 }
