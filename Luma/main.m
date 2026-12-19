@@ -272,6 +272,13 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,strong) LumaOverlay *overlay;
 @property(nonatomic,strong) AVPlayerItem *sessionItem;
 @property(nonatomic,copy) NSDictionary *sessionContext;
+@property(nonatomic,assign) double playbackRate;
+// 当前 Emby/Jellyfin 播放的完整准备结果：内核切换时复用其中的地址、头与时长。
+@property(nonatomic,copy) NSDictionary *playbackContext;
+// 正在把播放从系统内核换到内置内核：关闭播放页时不结束 Emby 会话、不通知前端。
+@property(nonatomic,assign) BOOL kernelSwitching;
+// 内置内核里点了「系统内核」：关闭时让前端按当前位置重新起播。
+@property(nonatomic,assign) BOOL aetherSwitchPending;
 @property(nonatomic,copy) NSString *sessionToken;
 @property(nonatomic,copy) NSArray *pendingTracks;
 @property(nonatomic,copy) NSArray *pendingDanmu;
@@ -795,8 +802,18 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     } else if([kind isEqualToString:@"stream"] && [msg[@"origin"] isEqual:@"emby"]) {
         NSDictionary *prepared=[self.emby activatePlaybackHandle:msg[@"playbackId"]];
         if(!prepared) {[self rejectSource:@"access"];return;}
+        // 内核切换时前端带回精确播放位置：覆盖服务端记录的进度，避免切换后跳回旧位置。
+        NSMutableDictionary *context=[prepared mutableCopy];
+        context[@"origin"]=msg[@"origin"] ?: @"";
+        if([msg[@"resume"] isKindOfClass:NSNumber.class]) {
+            double resume=[msg[@"resume"] doubleValue];
+            if(isfinite(resume) && resume>0) context[@"resume"]=@(resume);
+        }
+        prepared=context;
+        self.playbackContext=prepared;
         // 条目总时长：HLS 转码流的 AVPlayer duration 在结束前一直是 indefinite，靠它才能拖动。
         self.knownDuration=[prepared[@"duration"] doubleValue];
+        self.playbackRate=1;
         if([msg[@"aether"] boolValue]) {
             [self startAether:prepared];return;
         }
@@ -1037,6 +1054,14 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         if(!root || root.stopping || root.overlay!=weakOverlay || !root.screen.player)return;
         [LumaMediaSelection presentForPlayer:root.screen.player fromController:root.screen];
     };
+    if(self.playbackContext) {
+        overlay.kernelSwitchTitle=@"Aether";
+        overlay.kernelSwitchBlock=^{
+            LumaRoot *root=weakSelf;
+            if(!root || root.stopping || root.overlay!=weakOverlay)return;
+            [root switchToAetherFromPlayer];
+        };
+    }
     [overlay configureRemuxControlsWithDuration:duration position:position
         seekBlock:^(double target){
             LumaRoot *root=weakSelf;
@@ -1047,7 +1072,10 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
             LumaRoot *root=weakSelf;AVPlayer *p=root.screen.player;
             if(!p || root.stopping)return;
             if(p.rate>0.01 || p.timeControlStatus==AVPlayerTimeControlStatusPlaying)[p pause];
-            else [p play];
+            else {
+                [p play];
+                if(root.playbackRate>0.01 && root.playbackRate!=1) p.rate=root.playbackRate;
+            }
         }
         closeBlock:^{[weakSelf closeRemuxPlayer];}];
 }
@@ -1092,7 +1120,10 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
             double now=CMTimeGetSeconds(player.currentTime);
             if(isfinite(now)&&now>=0)[root.overlay updateRemuxPosition:now];
             root.clockState=(LumaWatch){.lastTime=NSProcessInfo.processInfo.systemUptime,.position=NAN};
-            if(resume && item.status!=AVPlayerItemStatusFailed)[player play];
+            if(resume && item.status!=AVPlayerItemStatusFailed) {
+                [player play];
+                if(root.playbackRate>0.01 && root.playbackRate!=1) player.rate=root.playbackRate;
+            }
         });
     }];
 }
@@ -1195,6 +1226,31 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         root.embyPosition=resume;
     }];
 }
+// 保留 Emby 会话，把播放从系统内核换到内置内核，并从当前精确位置继续。
+- (BOOL)switchToAetherFromPlayer {
+    if(!self.screen || self.stopping || !self.playbackContext)return NO;
+    double position=self.embyPosition;
+    if(!(isfinite(position) && position>0)) {
+        double t=CMTimeGetSeconds(self.screen.player.currentTime)+self.remuxOffset;
+        position=isfinite(t) && t>0 ? t : 0;
+    }
+    NSMutableDictionary *prepared=[self.playbackContext mutableCopy];
+    prepared[@"resume"]=@(MAX(0,position));
+    if(!prepared[@"duration"] && self.knownDuration>0) prepared[@"duration"]=@(self.knownDuration);
+    self.kernelSwitching=YES;
+    self.reason=nil;
+    self.stopping=YES;
+    [self.screen.player pause];
+    __weak typeof(self) weakSelf=self;
+    [self.screen dismissViewControllerAnimated:NO completion:^{
+        LumaRoot *root=weakSelf;
+        if(!root)return;
+        [root finish:NO];
+        root.stopping=NO;
+        [root startAether:prepared];
+    }];
+    return YES;
+}
 - (void)startAether:(NSDictionary *)prepared {
     NSURL *url=prepared[@"url"];
     if(![url isKindOfClass:NSURL.class]) {[self rejectSource:@"address"];return;}
@@ -1210,15 +1266,27 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     lumaSetOrient(UIInterfaceOrientationMaskLandscape);
     __weak typeof(self) weakSelf=self;
     NSString *itemId=[prepared[@"itemId"] isKindOfClass:NSString.class]?prepared[@"itemId"]:@"";
+    // 内置内核里可一键换回系统内核：关闭本页后由前端按当前位置重新起播。
+    __weak LumaAetherScreen *weakScreen=screen;
+    if([prepared[@"origin"] isEqual:@"emby"]) {
+        screen.onKernelSwitch=^{
+            LumaRoot *root=weakSelf;LumaAetherScreen *s=weakScreen;
+            if(!root || !s)return;
+            root.aetherSwitchPending=YES;
+            [s dismissViewControllerAnimated:YES completion:nil];
+        };
+    }
     screen.onClose=^(double position,double duration){
         LumaRoot *root=weakSelf;
         if(!root)return;
+        BOOL sw=root.aetherSwitchPending;
+        root.aetherSwitchPending=NO;
         // 关闭内核播放页时回写进度并结束 Emby 播放会话，否则下一次播放会被「请先关闭当前播放器」拦住。
         [root.emby reportPlaybackAt:MAX(0,position) paused:YES stopped:YES failed:NO];
-        lumaSetOrient(UIInterfaceOrientationMaskPortrait);
+        if(!sw)lumaSetOrient(UIInterfaceOrientationMaskPortrait);
         // 前端靠这条消息清掉 nativeSource，不发的话下一次点播放会被当成「已有播放在进行」而毫无反应。
         BOOL done=duration>0&&position>=duration-0.4;
-        [root notifyWeb:@{@"id":itemId,@"t":@(MAX(0,position)),@"d":@(MAX(0,duration)),@"done":@(done),@"close":@YES,@"error":@NO,@"reason":@""}];
+        [root notifyWeb:@{@"id":itemId,@"t":@(MAX(0,position)),@"d":@(MAX(0,duration)),@"done":@(done),@"close":@YES,@"error":@NO,@"reason":@"",@"switch":@(sw)}];
     };
     screen.modalPresentationStyle=UIModalPresentationFullScreen;
     [self presentViewController:screen animated:YES completion:nil];
@@ -1425,6 +1493,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     if(!self.screen || self.stopping || self.screen.player.currentItem!=item)return;
     if(!self.reason)self.reason=failureReason(error ?: item.error, ((AVURLAsset *)item.asset).URL.isFileURL);
     if(self.screen.isBeingPresented || self.screen.isBeingDismissed)return;
+    // 系统内核解不了这个文件：自动换内置内核，从当前位置继续，不让用户看到失败提示。
+    if([self switchToAetherFromPlayer])return;
     self.stopping=YES;
     [self.screen.player pause];
     [self.screen dismissViewControllerAnimated:YES completion:^{[self finish:YES];}];
@@ -1484,12 +1554,16 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 - (void)finish:(BOOL)error {
     self.loadingScreen=NO;
     if(!self.screen)return;
+    // 内核切换：保留 Emby 会话与播放上下文，关闭播放页后立刻用新内核续播同一位置。
+    BOOL keepSession=self.kernelSwitching;
+    self.kernelSwitching=NO;
     self.stopping=YES;
     self.remuxSeekSerial++;
     [self.watchdog invalidate];self.watchdog=nil;
     AVPlayer *p=self.screen.player;
     if(error&&!self.reason)self.reason=failureReason(p.currentItem.error ?: p.error, ((AVURLAsset *)p.currentItem.asset).URL.isFileURL);
-    [p pause];[p.currentItem cancelPendingSeeks];[self report:YES error:error];
+    [p pause];[p.currentItem cancelPendingSeeks];
+    if(!keepSession)[self report:YES error:error];
     if(self.tick)[p removeTimeObserver:self.tick];self.tick=nil;
     [p.currentItem removeObserver:self forKeyPath:@"status" context:&playbackStatusKey];
     if(self.failed)[NSNotificationCenter.defaultCenter removeObserver:self.failed];self.failed=nil;
@@ -1499,12 +1573,14 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         ((AVPlayerLayer *)self.screen.view.layer).player=nil;
     self.screen.player=nil;
     self.pendingTracks=nil;self.pendingDanmu=nil;
-    self.sessionToken=nil;
+    if(!keepSession)self.sessionToken=nil;
     [self.remux stop];self.remux=nil;self.remuxOffset=0;self.preparingRemux=NO;
     self.remuxSource=nil;self.remuxDuration=0;self.knownDuration=0;
     [self.proxy stop];self.proxy=nil;
     self.sessionItem=nil;self.screen=nil;self.clip=nil;
     [self.scoped stopAccessingSecurityScopedResource];self.scoped=nil;
+    if(keepSession)return;
+    self.playbackContext=nil;
     [[AVAudioSession sharedInstance] setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
     // 播放结束立刻锁回竖屏，浏览界面不会卡在横屏。
     lumaSetOrient(UIInterfaceOrientationMaskPortrait);

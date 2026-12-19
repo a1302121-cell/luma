@@ -70,7 +70,7 @@ function openSource(source){
   nativeSource=source;
   // 播放消息按需携带会话令牌、外挂字幕与弹幕，未声明的来源保持原样。
   const msg=source.kind==='clip'?{kind:'clip',id:source.id,start:progress(source.id)}:
-   ['jellyfin','emby'].includes(source.origin)?{kind:'stream',origin:source.origin,playbackId:source.playbackId,aether:source.aether}:
+   ['jellyfin','emby'].includes(source.origin)?{kind:'stream',origin:source.origin,playbackId:source.playbackId,aether:source.aether,resume:source.resume}:
    source.kind==='stream'?{kind:'stream',url:source.url,headers:source.headers||{},start:source.start||0,
     session:source.session,subtitles:source.subtitles,danmu:source.danmu,
     // origin 让原生侧知道这是网络线路（Emby 等可以续播到任意位置）。
@@ -85,12 +85,21 @@ function openSource(source){
  if(source.kind==='url'&&navigator.onLine===false){showIssue(source,'offline');return}
  playWeb(source);
 }
-window.lumaUpdate=({id,t,d,done,close,error,reason,detail})=>{
+window.lumaUpdate=({id,t,d,done,close,error,reason,detail,switch:swap})=>{
  const source=nativeSource;
  if(id)track(id,t,d,done);
  if(!close&&!error)return;
  nativeSource=null;
  if(id)refresh();
+ // 用户在内置内核里点了「系统内核」：同一部片换回系统播放器，从回报的位置继续。
+ if(swap&&!error&&source?.origin==='emby'&&source.playbackId&&typeof embyPlay==='function'){
+  const layer=layers.at(-1);
+  if(layer&&['embyHome','embyDetail'].includes(layer.kind)){
+   toast('已切回系统内核…');
+   embyPlay(layer,source.itemId,false,!source.aether,{resume:Number(t)||0});
+   return;
+  }
+ }
  if(source?.kind==='url'&&!error&&$('#address'))$('#address').value='';
  if(error && source?.origin==='emby' && !source.forceTranscode && source.method!=='LocalRemux' && ['format','decode','source'].includes(reason)) {
   const layer=layers.at(-1);

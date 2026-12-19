@@ -8,6 +8,12 @@ NS_ASSUME_NONNULL_BEGIN
 // 打开原生内嵌音轨/字幕选轨界面；仅在自绘播放控件配置后显示入口。
 @property (nonatomic, copy, nullable) void (^mediaSelectionBlock)(void);
 
+// 内核切换入口：设置后右上角出现切换按钮，标题由 kernelSwitchTitle 决定（默认「内核」）。
+@property (nonatomic, copy, nullable) void (^kernelSwitchBlock)(void);
+@property (nonatomic, copy, nullable) NSString *kernelSwitchTitle;
+// 倍速入口：设置后右上角出现倍速按钮，点击循环 1× → 1.25× → 1.5× → 2×。
+@property (nonatomic, copy, nullable) void (^speedBlock)(double rate);
+
 // 装载一条字幕轨道（SRT / WebVTT / ASS 文本）。成功返回 YES，最多保留 4 条。
 - (BOOL)addSubtitleTrack:(NSString *)text title:(NSString *)title isDefault:(BOOL)isDefault;
 // 清空所有字幕轨道。

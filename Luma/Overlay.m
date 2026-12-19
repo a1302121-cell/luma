@@ -53,6 +53,10 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 @property (nonatomic, strong) UIButton *danmuButton;
 @property (nonatomic, strong) UIButton *remuxCloseButton;
 @property (nonatomic, strong) UIButton *mediaSelectionButton;
+@property (nonatomic, strong) UIButton *kernelButton;
+@property (nonatomic, strong) UIButton *speedButton;
+@property (nonatomic) double playbackRate;
+@property (nonatomic, strong) UILabel *seekHintLabel;
 @property (nonatomic, strong) UIButton *remuxPlayPauseButton;
 @property (nonatomic, strong) AVRoutePickerView *remuxRoutePicker;
 @property (nonatomic, strong) UIView *remuxTimeline;
@@ -121,7 +125,13 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     [_subtitleButton addTarget:self action:@selector(cycleSubtitle) forControlEvents:UIControlEventTouchUpInside];
     _danmuButton = [self makeButton:@"弹幕"];
     [_danmuButton addTarget:self action:@selector(toggleDanmu) forControlEvents:UIControlEventTouchUpInside];
-    _buttons = [[UIStackView alloc] initWithArrangedSubviews:@[_subtitleButton, _danmuButton]];
+    _kernelButton = [self makeButton:@"内核"];
+    _kernelButton.hidden = YES;
+    [_kernelButton addTarget:self action:@selector(kernelSwitchPressed) forControlEvents:UIControlEventTouchUpInside];
+    _speedButton = [self makeButton:@"1×"];
+    _speedButton.hidden = YES;
+    [_speedButton addTarget:self action:@selector(speedPressed) forControlEvents:UIControlEventTouchUpInside];
+    _buttons = [[UIStackView alloc] initWithArrangedSubviews:@[_subtitleButton, _danmuButton, _kernelButton, _speedButton]];
     _buttons.axis = UILayoutConstraintAxisHorizontal;
     _buttons.spacing = 8;
     _buttons.hidden = YES;
@@ -195,6 +205,22 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     tap.cancelsTouchesInView=NO;
     tap.delegate=self;
     [self addGestureRecognizer:tap];
+    UITapGestureRecognizer *doubleTap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(doubleTapped:)];
+    doubleTap.numberOfTapsRequired=2;
+    doubleTap.cancelsTouchesInView=NO;
+    doubleTap.delegate=self;
+    [self addGestureRecognizer:doubleTap];
+    [tap requireGestureRecognizerToFail:doubleTap];
+    _seekHintLabel=[[UILabel alloc] initWithFrame:CGRectZero];
+    _seekHintLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    _seekHintLabel.textColor=UIColor.whiteColor;
+    _seekHintLabel.backgroundColor=[UIColor colorWithWhite:0 alpha:0.55];
+    _seekHintLabel.textAlignment=NSTextAlignmentCenter;
+    _seekHintLabel.layer.cornerRadius=10;
+    _seekHintLabel.clipsToBounds=YES;
+    _seekHintLabel.alpha=0;
+    _seekHintLabel.userInteractionEnabled=NO;
+    [self addSubview:_seekHintLabel];
     return self;
 }
 
@@ -238,7 +264,7 @@ static const NSUInteger kMaxSubtitleTracks = 4;
         if(CGRectContainsPoint(CGRectInset(self.remuxSlider.bounds, -12, -18), local))return self.remuxSlider;
     }
     if (!self.buttons.hidden) {
-        for (UIButton *button in @[self.subtitleButton, self.danmuButton]) {
+        for (UIButton *button in @[self.subtitleButton, self.danmuButton, self.kernelButton, self.speedButton]) {
             if (button.hidden || !button.enabled) continue;
             CGPoint local = [button convertPoint:point fromView:self];
             if ([button pointInside:local withEvent:event]) return button;
@@ -350,6 +376,7 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 - (void)updateRemuxPosition:(double)position {
     if(!isfinite(position)||position<0)position=0;
     position=MIN(position,self.remuxDuration);
+    self.lastTime=position;
     if(!self.remuxScrubbing) {
         self.remuxSlider.value=(float)position;
         self.remuxCurrentLabel.text=[self remuxTimeString:position];
@@ -363,6 +390,83 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     self.remuxSlider.enabled=enabled;
     self.remuxSlider.alpha=enabled?1.0:0.55;
     if(wasPending!=self.remuxSeekPending)[self controlsInteracted];
+}
+
+- (void)setKernelSwitchBlock:(void (^)(void))kernelSwitchBlock {
+    _kernelSwitchBlock = [kernelSwitchBlock copy];
+    self.kernelButton.hidden = _kernelSwitchBlock == nil;
+    [self refreshButtonsVisibility];
+}
+
+- (void)setKernelSwitchTitle:(NSString *)kernelSwitchTitle {
+    _kernelSwitchTitle = [kernelSwitchTitle copy];
+    NSString *title = kernelSwitchTitle.length ? kernelSwitchTitle : @"内核";
+    UIButtonConfiguration *config = self.kernelButton.configuration;
+    if (config) {
+        config.title = title;
+        self.kernelButton.configuration = config;
+    } else {
+        [self.kernelButton setTitle:title forState:UIControlStateNormal];
+    }
+}
+
+- (void)kernelSwitchPressed {
+    if (self.kernelSwitchBlock) self.kernelSwitchBlock();
+}
+
+- (void)setSpeedBlock:(void (^)(double))speedBlock {
+    _speedBlock = [speedBlock copy];
+    self.speedButton.hidden = _speedBlock == nil;
+    [self refreshButtonsVisibility];
+}
+
+- (void)refreshSpeedTitle {
+    NSString *title = [NSString stringWithFormat:@"%g×", self.playbackRate];
+    UIButtonConfiguration *config = self.speedButton.configuration;
+    if (config) {
+        config.title = title;
+        self.speedButton.configuration = config;
+    } else {
+        [self.speedButton setTitle:title forState:UIControlStateNormal];
+    }
+}
+
+- (void)speedPressed {
+    static const double rates[] = {1, 1.25, 1.5, 2};
+    NSUInteger next = 1;
+    for (NSUInteger i = 0; i < 4; i++) {
+        if (fabs(self.playbackRate - rates[i]) < 0.001) next = (i + 1) % 4;
+    }
+    self.playbackRate = rates[next];
+    [self refreshSpeedTitle];
+    if (self.speedBlock) self.speedBlock(self.playbackRate);
+}
+
+// 双击：左侧快退 10 秒、右侧快进 10 秒、中间播放/暂停。
+- (void)doubleTapped:(UITapGestureRecognizer *)gesture {
+    CGPoint point = [gesture locationInView:self];
+    double width = CGRectGetWidth(self.bounds);
+    double position = isfinite(self.lastTime) && self.lastTime > 0 ? self.lastTime : 0;
+    if (point.x >= width / 3 && point.x <= width * 2 / 3) {
+        if (self.remuxPlayPauseBlock) self.remuxPlayPauseBlock();
+        return;
+    }
+    if (!self.remuxSeekBlock || !self.remuxSlider.enabled) return;
+    double delta = point.x < width / 3 ? -10 : 10;
+    double target = MAX(0, position + delta);
+    if (self.remuxDuration > 0) target = MIN(target, MAX(0, self.remuxDuration - 0.5));
+    [self flashSeekHint:delta];
+    self.remuxSeekBlock(target);
+}
+
+- (void)flashSeekHint:(double)delta {
+    self.seekHintLabel.text = delta < 0 ? @"« 10 秒" : @"10 秒 »";
+    self.seekHintLabel.frame = CGRectMake(delta < 0 ? 24 : CGRectGetWidth(self.bounds) - 124,
+                                         CGRectGetMidY(self.bounds) - 18, 100, 36);
+    self.seekHintLabel.alpha = 0.95;
+    [UIView animateWithDuration:0.45 delay:0.5 options:UIViewAnimationOptionCurveEaseOut animations:^{
+        self.seekHintLabel.alpha = 0;
+    } completion:nil];
 }
 
 - (void)remuxSliderDown {
@@ -540,7 +644,7 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 - (void)refreshButtonsVisibility {
     self.buttons.hidden = !self.externalButtonsRequestedVisible ||
         (self.controlsConfigured && !self.controlsVisible) ||
-        (self.subtitleButton.hidden && self.danmuButton.hidden);
+        (self.subtitleButton.hidden && self.danmuButton.hidden && self.kernelButton.hidden && self.speedButton.hidden);
 }
 
 - (void)refreshSubtitleButton {
@@ -793,6 +897,9 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     [self clearDanmu];
     [self refreshDanmuButton];
     self.lastTime = 0;
+    self.seekHintLabel.alpha = 0;
+    self.playbackRate = 1;
+    [self refreshSpeedTitle];
     self.anchorTime = 0;
     self.anchorHost = CACurrentMediaTime();
     self.rate = 0;

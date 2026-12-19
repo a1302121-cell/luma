@@ -28,6 +28,7 @@ public final class LumaAetherKernel: NSObject {
 
     private let aetherView: AetherPlayerView
     private var engine: AetherEngine?
+    private var lastRate: Float = 1
     private var ticker: Timer?
     private var loadTask: Task<Void, Never>?
     private var lastStateName = ""
@@ -90,7 +91,10 @@ public final class LumaAetherKernel: NSObject {
         }
     }
 
-    @objc public func play() { engine?.play() }
+    @objc public func play() {
+        engine?.play()
+        if lastRate != 1 { engine?.setRate(lastRate) }
+    }
     @objc public func pause() { engine?.pause() }
     @objc public func togglePlayPause() { engine?.togglePlayPause() }
 
@@ -99,10 +103,11 @@ public final class LumaAetherKernel: NSObject {
         Task { [weak self] in
             guard let engine = self?.engine else { return }
             await engine.seek(to: seconds)
+            if let rate = self?.lastRate, rate != 1 { engine.setRate(rate) }
         }
     }
 
-    @objc public func setRate(_ rate: Float) { engine?.setRate(rate) }
+    @objc public func setRate(_ rate: Float) { lastRate = rate; engine?.setRate(rate) }
 
     @objc public func stop() {
         loadTask?.cancel()
