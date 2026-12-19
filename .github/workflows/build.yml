@@ -1,0 +1,126 @@
+name: build
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  toolchain:
+    name: 工具链检查
+    runs-on: xcode-27
+    outputs:
+      xcode_version: ${{ steps.report.outputs.xcode_version }}
+      swift_version: ${{ steps.report.outputs.swift_version }}
+    steps:
+      - name: 打印 Xcode / Swift / iOS SDK 版本
+        id: report
+        run: |
+          set -eu
+          echo '=== xcodebuild -version ==='
+          xcodebuild -version
+          echo '=== swift --version ==='
+          swift --version
+          echo '=== iphoneos SDK ==='
+          xcrun --sdk iphoneos --show-sdk-version
+          echo '=== 已安装 Xcode ==='
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+
+          XCODE_VERSION=$(xcodebuild -version | sed -n 's/^Xcode \([0-9.]*\).*/\1/p' | head -1)
+          SWIFT_VERSION=$(swift --version 2>&1 | sed -nE 's/.*[Ss]wift version ([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/p' | head -1)
+          echo "xcode_version=$XCODE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "swift_version=$SWIFT_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: 版本门禁（要求 Xcode 27 / Swift 6.4）
+        env:
+          XCODE_VERSION: ${{ steps.report.outputs.xcode_version }}
+          SWIFT_VERSION: ${{ steps.report.outputs.swift_version }}
+        run: |
+          set -eu
+          echo "检测到 Xcode ${XCODE_VERSION:-未知} / Swift ${SWIFT_VERSION:-未知}"
+          case "${XCODE_VERSION:-}" in
+            27.*) ;;
+            *) echo "::error::需要 Xcode 27.x，runner 实际为 ${XCODE_VERSION:-未知}"; exit 1 ;;
+          esac
+          case "${SWIFT_VERSION:-}" in
+            6.4*) ;;
+            *) echo "::error::需要 Swift 6.4.x，runner 实际为 ${SWIFT_VERSION:-未知}"; exit 1 ;;
+          esac
+
+  build:
+    name: 真机构建 IPA
+    needs: toolchain
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: 检查工程描述
+        run: |
+          if [ ! -f project.yml ]; then
+            echo "::error::缺少 project.yml，无法生成 Xcode 工程"
+            exit 1
+          fi
+
+      - name: 安装 XcodeGen
+        run: brew install xcodegen
+
+      - name: 生成 Xcode 工程
+        run: xcodegen generate
+
+      - name: 解析 SPM 依赖
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project Luma.xcodeproj -scheme Luma
+
+      - name: 编译 iphoneos 真机目标
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Luma.xcodeproj \
+            -scheme Luma \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee xcodebuild.log
+
+      - name: 打包未签名 IPA
+        run: |
+          set -eu
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          [ -n "$APP" ] || { echo '::error::没有找到 .app 产物'; exit 1; }
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          IPA="Luma-${VERSION}-build${BUILD}-unsigned.ipa"
+          rm -f "$IPA"
+          zip -qry "$IPA" Payload
+          ls -l "$IPA"
+          shasum -a 256 "$IPA"
+
+      - name: 上传 IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Luma-unsigned-ipa
+          path: Luma-*-unsigned.ipa
+          if-no-files-found: error
+
+      - name: 失败时上传编译日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log
+          if-no-files-found: ignore

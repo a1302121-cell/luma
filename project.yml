@@ -1,0 +1,68 @@
+# 基线 Xcode 工程描述（XcodeGen）。
+# 目前只包含现有 ObjC 壳与 Web 资源，不包含 AetherEngine；
+# 第二内核接入时会在此加入 SPM package 与 Swift 桥接文件。
+name: Luma
+options:
+  bundleIdPrefix: studio.luma.yingyu
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    CLANG_ENABLE_OBJC_ARC: YES
+    CLANG_ENABLE_MODULES: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SWIFT_VERSION: "6.0"
+targets:
+  Luma:
+    type: application
+    platform: iOS
+    sources:
+      - path: Luma
+        excludes:
+          - "Web"
+          - "Info.plist"
+          - "Luma"
+          - "EmbyPlayback.inc"
+      - path: Luma/Web
+        type: folder
+    settings:
+      base:
+        PRODUCT_NAME: Luma
+        PRODUCT_BUNDLE_IDENTIFIER: studio.luma.yingyu.xs.beta
+        INFOPLIST_FILE: Luma/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+    dependencies:
+      - sdk: Foundation.framework
+      - sdk: UIKit.framework
+      - sdk: WebKit.framework
+      - sdk: AVKit.framework
+      - sdk: AVFoundation.framework
+      - sdk: UniformTypeIdentifiers.framework
+      - sdk: CoreMedia.framework
+      - sdk: JavaScriptCore.framework
+      - sdk: CoreGraphics.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
+    postBuildScripts:
+      - name: 复制演示模块到 Web/samples
+        script: |
+          set -eu
+          DEST="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/Web/samples"
+          mkdir -p "$DEST"
+          cp "${SRCROOT}/samples/luma-demo.js" "$DEST/"
+        basedOnDependencyAnalysis: false
+schemes:
+  Luma:
+    build:
+      targets:
+        Luma: all
+    run:
+      config: Debug
+    archive:
+      config: Release
