@@ -43,7 +43,7 @@ function closeIssue(retry){
  if(retry){
   if(source.origin==='emby'){
    const layer=layers.at(-1);
-   if(['embyHome','embyDetail'].includes(layer?.kind)&&typeof embyPlay==='function')embyPlay(layer,source.itemId,true);
+   if(['embyHome','embyDetail'].includes(layer?.kind)&&typeof embyPlay==='function')embyPlay(layer,source.itemId,true,false);
    else toast('请返回 Emby 详情页重新选择视频');
    return;
   }
@@ -104,7 +104,7 @@ window.lumaUpdate=({id,t,d,done,close,error,reason,detail,switch:swap})=>{
  if(error && source?.origin==='emby' && !source.forceTranscode && source.method!=='LocalRemux' && ['format','decode','source'].includes(reason)) {
   const layer=layers.at(-1);
   if(['embyHome','embyDetail'].includes(layer?.kind)&&typeof embyPlay==='function') {
-   toast('正在自动切换 Emby 兼容播放…');embyPlay(layer,source.itemId,true);return;
+   toast('正在自动切换 Emby 兼容播放…');embyPlay(layer,source.itemId,true,false);return;
   }
  }
  if(error)showIssue(source,source?.kind==='clip'&&reason==='file'?'clip':reason,detail);

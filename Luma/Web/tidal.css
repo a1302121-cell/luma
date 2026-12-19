@@ -516,3 +516,6 @@ input,textarea{-webkit-user-select:text;user-select:text}
 
 /* v0.11.17 起播失败提示：保留在详情页便于阅读与重试 */
 .embyPlayError{background:rgba(255,126,107,.12);color:#ffc9c0;border:1px solid rgba(255,126,107,.22)}
+
+/* 详情页分区顺序：简介排在选集之后，与选集拉开距离 */
+.td .ep-grid + .d-desc{margin-top:16px}

@@ -331,11 +331,25 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title=@"选集";
+    // 播放器是深色场景：面板固定深色，避免浅色系统下白底白字。
+    self.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
     self.tableView.backgroundColor=[UIColor colorWithWhite:0.05 alpha:1];
     self.tableView.separatorColor=[UIColor colorWithWhite:0.18 alpha:1];
-    self.tableView.rowHeight=60;
+    self.tableView.rowHeight=64;
     self.navigationController.navigationBar.barStyle=UIBarStyleBlack;
     self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:@"关闭" style:UIBarButtonItemStyleDone target:self action:@selector(closePressed)];
+}
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    // 打开面板就停在正在播放的那一集，长剧集不用自己往下翻。
+    NSInteger row=[self rowForCurrent];
+    if(row >= 0) [self.tableView scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0] atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+}
+- (NSInteger)rowForCurrent {
+    if(!self.currentId.length) return -1;
+    for(NSInteger i=0;i<(NSInteger)self.episodes.count;i++)
+        if([self.episodes[i][@"Id"] isEqual:self.currentId]) return i;
+    return -1;
 }
 - (void)closePressed {[self dismissViewControllerAnimated:YES completion:nil];}
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {return (NSInteger)self.episodes.count;}
@@ -348,14 +362,14 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     NSInteger season=[ep[@"ParentIndexNumber"] integerValue];
     NSInteger number=[ep[@"IndexNumber"] integerValue];
     cell.textLabel.text = season > 1 ? [NSString stringWithFormat:@"第 %ld 季 第 %ld 集", (long)season, (long)number] : [NSString stringWithFormat:@"第 %ld 集", (long)number];
-    cell.textLabel.font=[UIFont systemFontOfSize:15 weight:current ? UIFontWeightBold : UIFontWeightRegular];
+    cell.textLabel.font=[UIFont monospacedDigitSystemFontOfSize:15 weight:current ? UIFontWeightBold : UIFontWeightRegular];
     cell.textLabel.textColor = current ? UIColor.systemOrangeColor : UIColor.whiteColor;
     NSString *subtitle=[ep[@"Name"] isKindOfClass:NSString.class] ? ep[@"Name"] : @"";
     double ticks=[ep[@"RunTimeTicks"] doubleValue];
     if(ticks > 0) subtitle=[subtitle stringByAppendingFormat:@"  ·  %ld 分钟", (long)llround(ticks / 600000000.0)];
     cell.detailTextLabel.text=subtitle;
     cell.detailTextLabel.textColor=UIColor.secondaryLabelColor;
-    cell.backgroundColor=UIColor.clearColor;
+    cell.backgroundColor = current ? [UIColor.systemOrangeColor colorWithAlphaComponent:0.16] : [UIColor secondarySystemGroupedBackgroundColor];
     cell.accessoryType = current ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
     cell.selectionStyle=UITableViewCellSelectionStyleNone;
     return cell;
@@ -566,6 +580,12 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 }
 - (void)notifyWeb:(NSDictionary *)message {
     [self.web callAsyncJavaScript:@"window.lumaUpdate?.(message)" arguments:@{@"message":message}
+                         inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+}
+- (void)notifyWebEpisode:(NSString *)itemId {
+    if(!itemId.length)return;
+    // 选集面板切集：网页端记下这一集，关掉播放器后详情页停在它上面。
+    [self.web callAsyncJavaScript:@"window.embyNoteLastPlayed?.(itemId)" arguments:@{@"itemId":itemId}
                          inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
 }
 - (void)rejectSource:(NSString *)reason {
@@ -795,16 +815,20 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         __weak typeof(self) weakSelf=self;
         // 没有播放页在前台时，上一会话若残留（起播失败、关闭竞态）先结束，避免「请先关闭当前播放器」把新播放拦死。
         if(!self.presentedViewController && !self.screen && !self.preparingRemux) [self.emby abandonPlayback];
-        [self.emby preparePlaybackFor:itemId forceTranscode:[msg[@"forceTranscode"] isEqual:@YES] aether:[msg[@"aether"] isEqual:@YES] completion:^(NSDictionary *reply) {
+        BOOL forceTranscode=[msg[@"forceTranscode"] isEqual:@YES];
+        // Aether 是默认内核：前端没有显式指定 aether 时就按 Aether 起播。
+        BOOL wantsAether=![msg[@"aether"] isKindOfClass:NSNumber.class] || [msg[@"aether"] boolValue];
+        [self.emby preparePlaybackFor:itemId forceTranscode:forceTranscode aether:wantsAether completion:^(NSDictionary *reply) {
             LumaRoot *root=weakSelf;
             if(!root) return;
-            // 系统播放器不支持该片源（容器/编码不兼容）时，自动改用内置 Aether 内核，
-            // 用户点一次播放即可；网络、鉴权、会话占用等失败不重试。
-            if(![msg[@"aether"] isEqual:@YES] && [reply[@"unsupported"] boolValue]) {
-                [root.emby preparePlaybackFor:itemId forceTranscode:[msg[@"forceTranscode"] isEqual:@YES] aether:YES completion:^(NSDictionary *aetherReply) {
-                    if([aetherReply[@"ok"] boolValue]) { [root replyExternal:token reply:aetherReply]; return; }
+            // 一个内核算不出可播地址（容器/编码不兼容）时自动换另一个内核再试一次：
+            // Aether 是默认内核，失败就退回系统播放器；手动选了系统内核则仍像以前一样改用 Aether。
+            // 网络、鉴权、会话占用等失败不重试。
+            if([reply[@"unsupported"] boolValue]) {
+                [root.emby preparePlaybackFor:itemId forceTranscode:forceTranscode aether:!wantsAether completion:^(NSDictionary *fallbackReply) {
+                    if([fallbackReply[@"ok"] boolValue]) { [root replyExternal:token reply:fallbackReply]; return; }
                     NSMutableDictionary *failure=[reply mutableCopy];
-                    failure[@"error"]=[NSString stringWithFormat:@"Aether 内核也无法播放该片源。%@", reply[@"error"]?:@""];
+                    failure[@"error"]=[NSString stringWithFormat:@"%@。%@", wantsAether?@"系统内核也无法播放该片源":@"Aether 内核也无法播放该片源", reply[@"error"]?:@""];
                     [root replyExternal:token reply:failure];
                 }];
                 return;
@@ -1449,6 +1473,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         return;
     }
     BOOL aether=(self.aetherScreen != nil);
+    // 切集：先让网页端记下这一集，关掉播放器后详情页停在它上面。
+    [self notifyWebEpisode:itemId];
     self.episodeSwitching=YES;
     self.episodeSwitchStarted=[NSDate timeIntervalSinceReferenceDate];
     __weak LumaRoot *weakSelf=self;
@@ -1581,7 +1607,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 
 - (void)showEpisodesPicker {
     if(!self.episodeItems.count) return;
-    LumaEpisodesController *list=[LumaEpisodesController new];
+    // 分组内嵌样式：左右留白、圆角分组，列表不会贴边显得拥挤。
+    LumaEpisodesController *list=[[LumaEpisodesController alloc] initWithStyle:UITableViewStyleInsetGrouped];
     list.episodes=self.episodeItems;
     list.currentId=self.playbackContext[@"itemId"];
     __weak LumaRoot *weakSelf=self;
