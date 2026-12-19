@@ -81,12 +81,28 @@ public final class LumaAetherKernel: NSObject {
         let start = seconds.isFinite && seconds > 0 ? seconds : 0
         loadTask = Task { [weak self] in
             guard let self, let engine = self.engine else { return }
-            do {
-                try await engine.load(url: url, startPosition: start, options: options)
-            } catch {
-                let message = error.localizedDescription
-                self.lastError = message
-                self.delegate?.aetherKernel(self, didFailWith: message)
+            var retried = false
+            while true {
+                do {
+                    try await engine.load(url: url, startPosition: start, options: options)
+                    return
+                } catch {
+                    // 被新的加载或 stop() 取代：这是主动取消，不是播放失败，不能弹错误。
+                    if Task.isCancelled { return }
+                    let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
+                    if cancelled {
+                        // 引擎内部拆旧管线时抛出的取消：旧管线此时已清干净，重试一次。
+                        if !retried {
+                            retried = true
+                            continue
+                        }
+                        return
+                    }
+                    let message = error.localizedDescription
+                    self.lastError = message
+                    self.delegate?.aetherKernel(self, didFailWith: message)
+                    return
+                }
             }
         }
     }
