@@ -1,6 +1,41 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 下一窗口续接（2026-12-17 23:50 更新）
+## 下一窗口续接（2026-12-19 08:47 更新）
+
+- 工程根 `/root/Luma_build`（git master，HEAD `bf4d1ca`，工作树干净）。先读本节、`TASKS.md`（TASK-30~33），再看下方历史定位。
+- **最新交付：v0.11.16（构建 56）**
+  - IPA：`/var/minis/shared/Luma/releases/Luma-0.11.16-build56-unsigned.ipa`（26,174,425 字节），SHA-256 `650bba322a327d8072e909f16cb26495992301c4d3785f5768aa8f5f88b047e8`，plist 0.11.16/56，git `bf4d1ca`。
+  - 内容：播放器“先弹占位屏、准备完成复用起播”（`Luma/main.m` 的 `presentLoadingScreen:`/`cancelLoadingPlayback`；`start:` 当 `loadingScreen && screen` 复用占位 AVPlayer 的 item；加载期间把 loading 覆盖层置顶，首个有效时间/开始播放后隐藏；准备失败关闭占位屏再报错；取消停 remux/proxy 后 dismiss 并 `finish`）。
+  - 未真机验证：占位屏弹出延迟、加载态切换、取消按钮、复用屏起播观感。
+- **v0.11.13~v0.11.15 播放器改动（均已构建交付，真机仍需验收）**
+  - `db1170c` v0.11.13（构建 53）：`Remux.m` 自适应 Range 预取（512KB~4MB）+ `MkvRemux.c` 按码率估算字节跳跃 seek（`estBps`、`resync_cluster()`）。
+  - `c78d69e` v0.11.14（构建 54）：真机报“读取 Emby 视频流超时”回归：块上限 2MB、自适应预取+短宽限+512KB 同步兜底、超时调宽。
+  - `8627ded` v0.11.15（构建 55）：彻底移除后台预取/并发状态，回到单连接串行读取；`fetchRangeAt` 用 NSURLSession dataTask+completion、请求头 `Accept-Encoding: identity`、`timeoutIntervalForRequest=300s`、资源 10min；失败重试减半（512KB→256KB）；`_chunkSize` 512KB 起，单块 <15s 翻倍到 2MB，>45s 减半到 256KB，seek 重置；起播准备超时 90s、`embyPlay` 桥接 105s；`app.js`/`icons.py` 版本同步。
+  - 注意：v0.11.14/v0.11.15 当时因手机共享目录 WebDAV 超时未落到 `/var/minis/shared/Luma/releases/`，只通过手机 `/var/minis/browser/` 文件交付；当前共享最新包只有 v0.11.16。
+- **UI 现状（v0.10.0~v0.11.12）**
+  - 已按潮汐玻璃原型统一：`Luma/Web/tidal.css` + `proto.css` + `look.css`；首页轮播英雄卡、探索搜索内联过滤、继续观看独立分段页（继续/历史/收藏）、模块中心分区、Emby 页样式、底部导航胶囊无底无阴影（58px 宽、图标珊瑚发光）、页面顶部安全区、禁缩放/长按选择、搜索输入框光晕修复等。
+  - 前端回归 15 套件（`sh scripts/test_frontend.sh`）均为 `overall_fail=0`。
+- **最新真机问题：RM 片源不能播放（已定位，非 App bug，未改代码）**
+  - 小帅发来两张《爱情万万岁》第 1 集播放错误截图。Probe 结果：item `319139`，容器 `rm`，视频 `RV40` 624×352，音频 `Cook` 44100Hz 2ch，文件约 281MB；iOS AVPlayer 不支持这两种编码，本机 MKV 重封装只覆盖 H.264/HEVC + AAC/AC3/EAC3。
+  - Emby PlaybackInfo 返回 `SupportsDirectPlay=true/SupportsDirectStream=true/SupportsTranscoding=false`。实际用户策略：`EnableVideoPlaybackTranscoding=false`、`EnableAudioPlaybackTranscoding=false`、`EnablePlaybackRemuxing=false`（`IsAdministrator=false`）。
+  - 手动请求该集转码 HLS：master 200（5 行）、variant 200（644 段），但首个 `.ts` 分片 400 `Value cannot be null (Parameter 'key')`；说明服务器没启动转码任务（不是客户端参数问题）。App 已有服务器转码路径（`EmbyPlayback.inc` 处理 TranscodingUrl），管理员开启“允许视频/音频转码”并保存后应可自动走 HLS，不需要改 App。
+  - 下一步可做：把该错误文案进一步细化（识别 rm/RV40/Cook 且显示“当前 Emby 账号未开启转码权限”）；若服务器不允许转码，只剩客户端内置 FFmpeg/VLCKit 解码 RM 的路线（包体/许可成本大，暂不建议）。
+  - 临时探针文件在 `/root/emby_*.sh`、`/tmp/emby_user.json`、`/tmp/pi_live.json` 等（含会话/账号信息，勿提交仓库，勿外传）。
+- **测试/构建/环境**
+  - 版本：`sh scripts/bump_version.py X.Y.Z build`（实际是 sh 脚本）。
+  - 构建：`sh build.sh`（改动态/大 C 单元后若 OOM，先手动 `clang -O0 ... -c` 预编 `.o` 再跑 build）。
+  - 测试：`sh scripts/test_frontend.sh`（15 套件）、`sh scripts/test_mkv_remux.sh`（ALL PASS）；C 单测 `clang -O0 -I Luma -o /root/xxx tests/xxx.c Luma/xxx.c`。
+  - 原生语法/类型检查：`clang -target arm64-apple-ios16.0 -isysroot <iPhoneOS SDK> ... -fsyntax-only`；`main.m` / `Remux.m` 曾用此验证。
+  - 机器：阿里云 1.8GB 内存，执行器偶发“已停止/未及时启动”，长命令拆小、失败隔 60~120s 重试；C 大文件务必 `-O0`；本仓库无默认 git 身份，提交用 `git -c user.name="Minis Bot" -c user.email="minis@local" commit`。
+  - 无头浏览器（Chromium/Firefox）在本机崩溃，不能用网页截图；前端预览用 `browser_use` 打开 `minis://workspace/Luma/tidal/index.html`，或真机截图 + PIL 处理。
+  - 大文件传共享目录走 WebDAV 易超时；可重试 `cp`（v0.11.16 重试成功），或电脑 `python3 -m http.server 8088` + 手机 `minis-browser-use fetch` 拉到 `/var/minis/browser/`（注意手机访问电脑公网 IP）。
+- **待办优先级**
+  1. 等小帅反馈 v0.11.16 播放器占位屏/起播速度真机效果，以及 v0.11.13~15 卡顿/拖动是否解决。
+  2. 处理 RM 提示细化（如果要改 App）。
+  3. TASK-30/31 真机验收：连续播放 ≥3 分钟不卡、拖动 5/20/40 分钟 ≤3s 出画；TASK-33 播放体验（缓冲提示、自动下一集、倍速、音轨/字幕菜单等）。
+  4. 后续收费精品化/UI 细节继续按 `TASKS.md`。
+
+## 历史续接（2026-12-17 23:50）
 
 - 工程根 `/root/Luma_build`（git master）。先读本节与 `TASKS.md` 的 TASK-30~33。
 - 小帅决定（22:10 起）：收费暂缓，**先统一 UI，再修播放器**；在 A/B/C 三套方向中选了 **C「潮汐玻璃」**（23:24）。
