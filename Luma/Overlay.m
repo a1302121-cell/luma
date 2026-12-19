@@ -58,6 +58,8 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 @property (nonatomic) double playbackRate;
 @property (nonatomic, strong) UILabel *seekHintLabel;
 @property (nonatomic, strong) UIButton *remuxPlayPauseButton;
+@property (nonatomic, strong) UIButton *seekBackButton;
+@property (nonatomic, strong) UIButton *seekForwardButton;
 @property (nonatomic, strong) AVRoutePickerView *remuxRoutePicker;
 @property (nonatomic, strong) UIView *remuxTimeline;
 @property (nonatomic, strong) UISlider *remuxSlider;
@@ -172,6 +174,26 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     [_remuxPlayPauseButton addTarget:self action:@selector(remuxPlayPausePressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_remuxPlayPauseButton];
 
+    UIButtonConfiguration *seekConfig=[UIButtonConfiguration filledButtonConfiguration];
+    seekConfig.cornerStyle=UIButtonConfigurationCornerStyleCapsule;
+    seekConfig.baseBackgroundColor=[UIColor colorWithWhite:0 alpha:0.55];
+    seekConfig.baseForegroundColor=UIColor.whiteColor;
+    seekConfig.contentInsets=NSDirectionalEdgeInsetsMake(12, 12, 12, 12);
+    _seekBackButton=[UIButton buttonWithType:UIButtonTypeSystem];
+    UIButtonConfiguration *backConfig=[seekConfig copy];
+    backConfig.image=[UIImage systemImageNamed:@"gobackward.10"];
+    _seekBackButton.configuration=backConfig;
+    _seekBackButton.hidden=YES;
+    [_seekBackButton addTarget:self action:@selector(seekBackPressed) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_seekBackButton];
+    _seekForwardButton=[UIButton buttonWithType:UIButtonTypeSystem];
+    UIButtonConfiguration *forwardConfig=[seekConfig copy];
+    forwardConfig.image=[UIImage systemImageNamed:@"goforward.10"];
+    _seekForwardButton.configuration=forwardConfig;
+    _seekForwardButton.hidden=YES;
+    [_seekForwardButton addTarget:self action:@selector(seekForwardPressed) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_seekForwardButton];
+
     _remuxTimeline=[UIView new];
     _remuxTimeline.userInteractionEnabled=YES;
     _remuxTimeline.backgroundColor=[UIColor colorWithWhite:0 alpha:0.62];
@@ -212,11 +234,11 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     [self addGestureRecognizer:doubleTap];
     [tap requireGestureRecognizerToFail:doubleTap];
     _seekHintLabel=[[UILabel alloc] initWithFrame:CGRectZero];
-    _seekHintLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    _seekHintLabel.font=[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     _seekHintLabel.textColor=UIColor.whiteColor;
     _seekHintLabel.backgroundColor=[UIColor colorWithWhite:0 alpha:0.55];
     _seekHintLabel.textAlignment=NSTextAlignmentCenter;
-    _seekHintLabel.layer.cornerRadius=10;
+    _seekHintLabel.layer.cornerRadius=22;
     _seekHintLabel.clipsToBounds=YES;
     _seekHintLabel.alpha=0;
     _seekHintLabel.userInteractionEnabled=NO;
@@ -259,6 +281,11 @@ static const NSUInteger kMaxSubtitleTracks = 4;
         CGPoint local=[self.remuxPlayPauseButton convertPoint:point fromView:self];
         if([self.remuxPlayPauseButton pointInside:local withEvent:event])return self.remuxPlayPauseButton;
     }
+    for (UIButton *button in @[self.seekBackButton, self.seekForwardButton]) {
+        if (button.hidden || !button.enabled) continue;
+        CGPoint local = [button convertPoint:point fromView:self];
+        if ([button pointInside:local withEvent:event]) return button;
+    }
     if (!self.remuxTimeline.hidden && self.remuxSlider.enabled) {
         CGPoint local=[self.remuxSlider convertPoint:point fromView:self];
         if(CGRectContainsPoint(CGRectInset(self.remuxSlider.bounds, -12, -18), local))return self.remuxSlider;
@@ -281,6 +308,8 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     self.mediaSelectionButton.hidden=hidden;
     self.remuxRoutePicker.hidden=hidden;
     self.remuxPlayPauseButton.hidden=hidden;
+    self.seekBackButton.hidden=hidden;
+    self.seekForwardButton.hidden=hidden;
     self.remuxTimeline.hidden=hidden;
     [self refreshButtonsVisibility];
     [self setNeedsLayout];
@@ -389,6 +418,10 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     if(self.remuxDuration<=0)enabled=NO;
     self.remuxSlider.enabled=enabled;
     self.remuxSlider.alpha=enabled?1.0:0.55;
+    self.seekBackButton.enabled=enabled;
+    self.seekForwardButton.enabled=enabled;
+    self.seekBackButton.alpha=enabled?1.0:0.55;
+    self.seekForwardButton.alpha=enabled?1.0:0.55;
     if(wasPending!=self.remuxSeekPending)[self controlsInteracted];
 }
 
@@ -446,23 +479,36 @@ static const NSUInteger kMaxSubtitleTracks = 4;
 - (void)doubleTapped:(UITapGestureRecognizer *)gesture {
     CGPoint point = [gesture locationInView:self];
     double width = CGRectGetWidth(self.bounds);
-    double position = isfinite(self.lastTime) && self.lastTime > 0 ? self.lastTime : 0;
     if (point.x >= width / 3 && point.x <= width * 2 / 3) {
         if (self.remuxPlayPauseBlock) self.remuxPlayPauseBlock();
         return;
     }
+    [self seekBySeconds:point.x < width / 3 ? -10 : 10];
+}
+
+- (void)seekBackPressed {
+    [self seekBySeconds:-10];
+}
+
+- (void)seekForwardPressed {
+    [self seekBySeconds:10];
+}
+
+- (void)seekBySeconds:(double)delta {
     if (!self.remuxSeekBlock || !self.remuxSlider.enabled) return;
-    double delta = point.x < width / 3 ? -10 : 10;
+    double position = isfinite(self.lastTime) && self.lastTime > 0 ? self.lastTime : 0;
     double target = MAX(0, position + delta);
     if (self.remuxDuration > 0) target = MIN(target, MAX(0, self.remuxDuration - 0.5));
+    if (fabs(target - position) < 0.05) return;
     [self flashSeekHint:delta];
     self.remuxSeekBlock(target);
 }
 
 - (void)flashSeekHint:(double)delta {
     self.seekHintLabel.text = delta < 0 ? @"« 10 秒" : @"10 秒 »";
-    self.seekHintLabel.frame = CGRectMake(delta < 0 ? 24 : CGRectGetWidth(self.bounds) - 124,
-                                         CGRectGetMidY(self.bounds) - 18, 100, 36);
+    CGFloat width = CGRectGetWidth(self.bounds);
+    self.seekHintLabel.frame = CGRectMake(delta < 0 ? width / 4 - 60 : width * 3 / 4 - 60,
+                                         CGRectGetMidY(self.bounds) - 22, 120, 44);
     self.seekHintLabel.alpha = 0.95;
     [UIView animateWithDuration:0.45 delay:0.5 options:UIViewAnimationOptionCurveEaseOut animations:^{
         self.seekHintLabel.alpha = 0;
@@ -563,6 +609,11 @@ static const NSUInteger kMaxSubtitleTracks = 4;
     if(!self.mediaSelectionButton.hidden)self.mediaSelectionButton.frame=CGRectMake(self.safeAreaInsets.left+10, top+66, 112, 40);
     if(!self.remuxRoutePicker.hidden)self.remuxRoutePicker.frame=CGRectMake(width-self.safeAreaInsets.right-58, top+12, 42, 42);
     if(!self.remuxPlayPauseButton.hidden)self.remuxPlayPauseButton.frame=CGRectMake((width-68)/2, (height-68)/2, 68, 68);
+    if(!self.seekBackButton.hidden) {
+        CGFloat cy=(height-56)/2;
+        self.seekBackButton.frame=CGRectMake((width-68)/2-16-56, cy, 56, 56);
+        self.seekForwardButton.frame=CGRectMake((width+68)/2+16, cy, 56, 56);
+    }
     if(!self.remuxTimeline.hidden) {
         CGFloat panelWidth=MAX(280,width-self.safeAreaInsets.left-self.safeAreaInsets.right-40);
         CGFloat x=(width-panelWidth)/2;
