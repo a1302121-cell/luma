@@ -57,7 +57,8 @@ static NSString *LumaClockString(double seconds) {
 @interface LumaOverlay () <UIGestureRecognizerDelegate>
 @property (nonatomic, strong) UILabel *subtitle;
 @property (nonatomic, strong) UIView *danmuLayer;
-@property (nonatomic, strong) UIStackView *buttons;
+@property (nonatomic, strong) UIView *topGradient;
+@property (nonatomic, strong) UIView *bottomGradient;
 @property (nonatomic, strong) UIButton *subtitleButton;
 @property (nonatomic, strong) UIButton *danmuButton;
 @property (nonatomic, strong) UIButton *remuxCloseButton;
@@ -147,42 +148,58 @@ static NSString *LumaClockString(double seconds) {
     _subtitle.hidden = YES;
     [self addSubview:_subtitle];
 
-    _subtitleButton = [self makeButton:@"字幕"];
+    _subtitleButton = [self makeIconButton:@"captions.bubble" label:@"字幕"];
     [_subtitleButton addTarget:self action:@selector(cycleSubtitle) forControlEvents:UIControlEventTouchUpInside];
-    _danmuButton = [self makeButton:@"弹幕"];
+    _danmuButton = [self makeIconButton:@"character.bubble" label:@"弹幕"];
     [_danmuButton addTarget:self action:@selector(toggleDanmu) forControlEvents:UIControlEventTouchUpInside];
     _speedButton = [self makeButton:@"1×"];
     _speedButton.hidden = YES;
     [_speedButton addTarget:self action:@selector(speedPressed) forControlEvents:UIControlEventTouchUpInside];
-    _buttons = [[UIStackView alloc] initWithArrangedSubviews:@[_subtitleButton, _danmuButton, _speedButton]];
-    _buttons.axis = UILayoutConstraintAxisHorizontal;
-    _buttons.spacing = 8;
-    _buttons.hidden = YES;
-    _buttons.translatesAutoresizingMaskIntoConstraints = NO;
-    [self addSubview:_buttons];
-    UILayoutGuide *safe = self.safeAreaLayoutGuide;
-    [NSLayoutConstraint activateConstraints:@[
-        [_buttons.topAnchor constraintEqualToAnchor:safe.topAnchor constant:62],
-        [_buttons.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],
-    ]];
+    [self addSubview:_subtitleButton];
+    [self addSubview:_danmuButton];
+    [self addSubview:_speedButton];
+
+    // 顶部/底部渐变压暗亮画面，保证白色图标与文字可读；不接收触摸。
+    // 插到最底层：压在弹幕与字幕下面，只盖住视频画面。
+    _topGradient=[UIView new];
+    _topGradient.userInteractionEnabled=NO;
+    _topGradient.hidden=YES;
+    [self insertSubview:_topGradient atIndex:0];
+    _bottomGradient=[UIView new];
+    _bottomGradient.userInteractionEnabled=NO;
+    _bottomGradient.hidden=YES;
+    [self insertSubview:_bottomGradient atIndex:0];
+    for (NSInteger i=0; i<2; i++) {
+        UIView *gradient=i==0?_topGradient:_bottomGradient;
+        CAGradientLayer *layer=[CAGradientLayer layer];
+        layer.colors=i==0?@[(id)[UIColor colorWithWhite:0 alpha:0.62].CGColor,
+                           (id)[UIColor colorWithWhite:0 alpha:0.22].CGColor,
+                           (id)[UIColor colorWithWhite:0 alpha:0].CGColor]
+                        :@[(id)[UIColor colorWithWhite:0 alpha:0].CGColor,
+                           (id)[UIColor colorWithWhite:0 alpha:0.30].CGColor,
+                           (id)[UIColor colorWithWhite:0 alpha:0.70].CGColor];
+        layer.startPoint=CGPointMake(0.5, 0);
+        layer.endPoint=CGPointMake(0.5, 1);
+        [gradient.layer addSublayer:layer];
+    }
 
     _remuxCloseButton=[UIButton buttonWithType:UIButtonTypeSystem];
     [_remuxCloseButton setTitle:@"×" forState:UIControlStateNormal];
-    _remuxCloseButton.titleLabel.font=[UIFont systemFontOfSize:42 weight:UIFontWeightLight];
+    _remuxCloseButton.titleLabel.font=[UIFont systemFontOfSize:34 weight:UIFontWeightLight];
     _remuxCloseButton.tintColor=UIColor.whiteColor;
     _remuxCloseButton.hidden=YES;
     [_remuxCloseButton addTarget:self action:@selector(remuxClosePressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_remuxCloseButton];
-    _mediaSelectionButton=[self makeButton:@"音轨/字幕"];
-    _mediaSelectionButton.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    _mediaSelectionButton=[self makeIconButton:@"headphones" label:@"音轨/字幕"];
     [_mediaSelectionButton addTarget:self action:@selector(mediaSelectionPressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_mediaSelectionButton];
     _lockButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _lockButton.tintColor=UIColor.whiteColor;
     _lockButton.backgroundColor=[UIColor colorWithWhite:0 alpha:0.42];
-    _lockButton.layer.cornerRadius=18;
+    // 参考图右侧是圆形图标按钮：直径 40，圆角取半径。
+    _lockButton.layer.cornerRadius=20;
     _lockButton.hidden=YES;
-    [_lockButton setImage:[UIImage systemImageNamed:@"lock.open"] forState:UIControlStateNormal];
+    [_lockButton setImage:[UIImage systemImageNamed:@"lock.rotation.open"] forState:UIControlStateNormal];
     [_lockButton addTarget:self action:@selector(lockPressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_lockButton];
     _volumeView=[[MPVolumeView alloc] initWithFrame:CGRectMake(-1000, -1000, 40, 40)];
@@ -191,12 +208,13 @@ static NSString *LumaClockString(double seconds) {
         if ([view isKindOfClass:UISlider.class]) { _volumeSlider=(UISlider *)view; break; }
     }
 
+    // 底部一排统一为透明底的图标按钮（参考图只有图标，没有胶囊底色）。
     UIButtonConfiguration *playConfig=[UIButtonConfiguration filledButtonConfiguration];
     playConfig.cornerStyle=UIButtonConfigurationCornerStyleCapsule;
-    playConfig.baseBackgroundColor=[UIColor colorWithWhite:0 alpha:0.55];
+    playConfig.baseBackgroundColor=UIColor.clearColor;
     playConfig.baseForegroundColor=UIColor.whiteColor;
     playConfig.image=[UIImage systemImageNamed:@"pause.fill"];
-    playConfig.contentInsets=NSDirectionalEdgeInsetsMake(14, 14, 14, 14);
+    playConfig.contentInsets=NSDirectionalEdgeInsetsMake(10, 10, 10, 10);
     _remuxPlayPauseButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _remuxPlayPauseButton.configuration=playConfig;
     _remuxPlayPauseButton.hidden=YES;
@@ -205,19 +223,19 @@ static NSString *LumaClockString(double seconds) {
 
     UIButtonConfiguration *seekConfig=[UIButtonConfiguration filledButtonConfiguration];
     seekConfig.cornerStyle=UIButtonConfigurationCornerStyleCapsule;
-    seekConfig.baseBackgroundColor=[UIColor colorWithWhite:0 alpha:0.55];
+    seekConfig.baseBackgroundColor=UIColor.clearColor;
     seekConfig.baseForegroundColor=UIColor.whiteColor;
-    seekConfig.contentInsets=NSDirectionalEdgeInsetsMake(12, 12, 12, 12);
+    seekConfig.contentInsets=NSDirectionalEdgeInsetsMake(8, 8, 8, 8);
     _seekBackButton=[UIButton buttonWithType:UIButtonTypeSystem];
     UIButtonConfiguration *backConfig=[seekConfig copy];
-    backConfig.image=[UIImage systemImageNamed:@"gobackward.10"];
+    backConfig.image=[UIImage systemImageNamed:@"gobackward.15"];
     _seekBackButton.configuration=backConfig;
     _seekBackButton.hidden=YES;
     [_seekBackButton addTarget:self action:@selector(seekBackPressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_seekBackButton];
     _seekForwardButton=[UIButton buttonWithType:UIButtonTypeSystem];
     UIButtonConfiguration *forwardConfig=[seekConfig copy];
-    forwardConfig.image=[UIImage systemImageNamed:@"goforward.10"];
+    forwardConfig.image=[UIImage systemImageNamed:@"goforward.15"];
     _seekForwardButton.configuration=forwardConfig;
     _seekForwardButton.hidden=YES;
     [_seekForwardButton addTarget:self action:@selector(seekForwardPressed) forControlEvents:UIControlEventTouchUpInside];
@@ -225,7 +243,7 @@ static NSString *LumaClockString(double seconds) {
 
     UIButtonConfiguration *prevConfig=[seekConfig copy];
     prevConfig.image=[UIImage systemImageNamed:@"backward.end.fill"];
-    prevConfig.contentInsets=NSDirectionalEdgeInsetsMake(10, 10, 10, 10);
+    prevConfig.contentInsets=NSDirectionalEdgeInsetsMake(8, 8, 8, 8);
     _prevEpisodeButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _prevEpisodeButton.configuration=prevConfig;
     _prevEpisodeButton.hidden=YES;
@@ -233,7 +251,7 @@ static NSString *LumaClockString(double seconds) {
     [self addSubview:_prevEpisodeButton];
     UIButtonConfiguration *nextConfig=[seekConfig copy];
     nextConfig.image=[UIImage systemImageNamed:@"forward.end.fill"];
-    nextConfig.contentInsets=NSDirectionalEdgeInsetsMake(10, 10, 10, 10);
+    nextConfig.contentInsets=NSDirectionalEdgeInsetsMake(8, 8, 8, 8);
     _nextEpisodeButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _nextEpisodeButton.configuration=nextConfig;
     _nextEpisodeButton.hidden=YES;
@@ -245,19 +263,20 @@ static NSString *LumaClockString(double seconds) {
 
     _remuxTimeline=[UIView new];
     _remuxTimeline.userInteractionEnabled=YES;
-    _remuxTimeline.backgroundColor=[UIColor colorWithWhite:0 alpha:0.62];
-    _remuxTimeline.layer.cornerRadius=10;
+    // 参考图底部进度区是透明的，只有一条细滑杆；图标本身靠两端渐变保持可读。
+    _remuxTimeline.backgroundColor=UIColor.clearColor;
+    _remuxTimeline.layer.cornerRadius=0;
     _remuxTimeline.hidden=YES;
     [self addSubview:_remuxTimeline];
     _remuxCurrentLabel=[UILabel new];
     _remuxCurrentLabel.textColor=UIColor.whiteColor;
-    _remuxCurrentLabel.font=[UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightMedium];
+    _remuxCurrentLabel.font=[UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightMedium];
     _remuxCurrentLabel.textAlignment=NSTextAlignmentRight;
     _remuxCurrentLabel.text=@"00:00";
     [_remuxTimeline addSubview:_remuxCurrentLabel];
     _remuxDurationLabel=[UILabel new];
     _remuxDurationLabel.textColor=UIColor.whiteColor;
-    _remuxDurationLabel.font=[UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightMedium];
+    _remuxDurationLabel.font=[UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightMedium];
     _remuxDurationLabel.textAlignment=NSTextAlignmentLeft;
     _remuxDurationLabel.text=@"00:00";
     [_remuxTimeline addSubview:_remuxDurationLabel];
@@ -330,6 +349,23 @@ static NSString *LumaClockString(double seconds) {
     return button;
 }
 
+// 右上角的小圆形图标按钮（参考图的 AirPlay / 弹幕 / 字幕那一排）。
+- (UIButton *)makeIconButton:(NSString *)symbol label:(NSString *)label {
+    UIButtonConfiguration *config = [UIButtonConfiguration tintedButtonConfiguration];
+    config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    config.contentInsets = NSDirectionalEdgeInsetsMake(7, 7, 7, 7);
+    config.baseForegroundColor = UIColor.whiteColor;
+    config.baseBackgroundColor = [UIColor colorWithWhite:0 alpha:0.42];
+    config.image = [UIImage systemImageNamed:symbol];
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.configuration = config;
+    button.exclusiveTouch = YES;
+    // 没有外挂字幕/弹幕时先隐藏，等有内容再出现；label 供辅助功能朗读。
+    button.accessibilityLabel = label;
+    button.hidden = YES;
+    return button;
+}
+
 // 只让按钮接收触摸，其它区域穿透给系统播放控件。
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     if (self.hidden || !self.userInteractionEnabled) return nil;
@@ -372,12 +408,10 @@ static NSString *LumaClockString(double seconds) {
         CGPoint local=[self.remuxSlider convertPoint:point fromView:self];
         if(CGRectContainsPoint(CGRectInset(self.remuxSlider.bounds, -12, -18), local))return self.remuxSlider;
     }
-    if (!self.buttons.hidden) {
-        for (UIButton *button in @[self.subtitleButton, self.danmuButton, self.speedButton]) {
-            if (button.hidden || !button.enabled) continue;
-            CGPoint local = [button convertPoint:point fromView:self];
-            if ([button pointInside:local withEvent:event]) return button;
-        }
+    for (UIButton *button in @[self.subtitleButton, self.danmuButton, self.speedButton]) {
+        if (button.hidden || !button.enabled) continue;
+        CGPoint local = [button convertPoint:point fromView:self];
+        if ([button pointInside:local withEvent:event]) return button;
     }
     return self.controlsConfigured && [self pointInside:point withEvent:event] ? self : nil;
 }
@@ -386,6 +420,8 @@ static NSString *LumaClockString(double seconds) {
 
 - (void)applyControlsVisibility {
     BOOL hidden=!self.controlsConfigured || !self.controlsVisible || self.controlsLocked;
+    self.topGradient.hidden=hidden;
+    self.bottomGradient.hidden=hidden;
     self.remuxCloseButton.hidden=hidden;
     self.mediaSelectionButton.hidden=hidden;
     self.remuxPlayPauseButton.hidden=hidden;
@@ -453,7 +489,7 @@ static NSString *LumaClockString(double seconds) {
 
 - (void)lockPressed {
     self.controlsLocked=!self.controlsLocked;
-    [self.lockButton setImage:[UIImage systemImageNamed:self.controlsLocked?@"lock.fill":@"lock.open"] forState:UIControlStateNormal];
+    [self.lockButton setImage:[UIImage systemImageNamed:self.controlsLocked?@"lock.rotation":@"lock.rotation.open"] forState:UIControlStateNormal];
     [self applyControlsVisibility];
     [self controlsInteracted];
     if(self.controlsLocked) {
@@ -722,7 +758,7 @@ static NSString *LumaClockString(double seconds) {
 }
 
 - (void)flashSeekHint:(double)delta {
-    self.seekHintLabel.text = delta < 0 ? @"« 10 秒" : @"10 秒 »";
+    self.seekHintLabel.text = delta < 0 ? @"« 15 秒" : @"15 秒 »";
     CGFloat width = CGRectGetWidth(self.bounds);
     self.seekHintLabel.frame = CGRectMake(delta < 0 ? width / 4 - 60 : width * 3 / 4 - 60,
                                          CGRectGetMidY(self.bounds) - 22, 120, 44);
@@ -821,37 +857,76 @@ static NSString *LumaClockString(double seconds) {
     CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
     CGFloat bottom = self.safeAreaInsets.bottom;
     CGFloat top = self.safeAreaInsets.top;
-    self.subtitle.frame = CGRectMake(20, height - bottom - 108, width - 40, 90);
-    if(!self.remuxCloseButton.hidden)self.remuxCloseButton.frame=CGRectMake(self.safeAreaInsets.left+14, top+8, 52, 52);
-    if(!self.mediaSelectionButton.hidden)self.mediaSelectionButton.frame=CGRectMake(self.safeAreaInsets.left+10, top+66, 112, 40);
-    if(!self.lockButton.hidden) {
-        // 锁按钮独占右上角，避免压到下方的倍速/字幕/弹幕按钮组
-        CGFloat right = width - self.safeAreaInsets.right;
-        self.lockButton.frame = CGRectMake(right - 14, top + 14, 36, 36);
+    CGFloat safeLeft = self.safeAreaInsets.left;
+    CGFloat safeRight = self.safeAreaInsets.right;
+
+    // 顶/底渐变压暗画面，让控件在亮色视频上也保持清晰；帧跟着安全区伸缩。
+    self.topGradient.frame = CGRectMake(0, 0, width, top + 96);
+    self.bottomGradient.frame = CGRectMake(0, height - bottom - 176, width, bottom + 176);
+    for (UIView *gradient in @[self.topGradient, self.bottomGradient]) {
+        gradient.layer.sublayers.firstObject.frame = gradient.bounds;
     }
-    if(!self.remuxPlayPauseButton.hidden)self.remuxPlayPauseButton.frame=CGRectMake((width-68)/2, (height-68)/2, 68, 68);
-    if(!self.seekBackButton.hidden) {
-        CGFloat cy=(height-56)/2;
-        self.seekBackButton.frame=CGRectMake((width-68)/2-16-56, cy, 56, 56);
-        self.seekForwardButton.frame=CGRectMake((width+68)/2+16, cy, 56, 56);
+
+    // 字幕整体上移，让出底部时间轴与控制按钮两行。
+    self.subtitle.frame = CGRectMake(20 + safeLeft, height - bottom - 176, width - 40 - safeLeft - safeRight, 90);
+
+    // 顶栏一行：居中高度 top + 28；左侧关闭按钮，右侧一排 40pt 圆形图标按钮。
+    const CGFloat topRowCenterY = top + 28;
+    if (!self.remuxCloseButton.hidden) {
+        self.remuxCloseButton.frame = CGRectMake(safeLeft + 2, topRowCenterY - 22, 44, 44);
     }
-    if(!self.prevEpisodeButton.hidden) {
-        CGFloat cy=(height-44)/2;
-        self.prevEpisodeButton.frame=CGRectMake((width-68)/2-16-56-10-44, cy, 44, 44);
-        self.nextEpisodeButton.frame=CGRectMake((width+68)/2+16+56+10, cy, 44, 44);
+    const CGFloat iconSize = 40;
+    const CGFloat iconGap = 6;
+    CGFloat iconX = width - safeRight - 8;
+    // 从右往左排：音轨（耳机）在最后，对应参考图右上角最右的 headphones。
+    for (UIButton *button in @[self.mediaSelectionButton, self.danmuButton, self.subtitleButton]) {
+        if (button.hidden) continue;
+        iconX -= iconSize;
+        button.frame = CGRectMake(iconX, topRowCenterY - iconSize / 2, iconSize, iconSize);
+        iconX -= iconGap;
     }
-    if(!self.episodesButton.hidden) {
-        CGFloat x=self.mediaSelectionButton.hidden?self.safeAreaInsets.left+10:CGRectGetMaxX(self.mediaSelectionButton.frame)+8;
-        self.episodesButton.frame=CGRectMake(x, top+66, 70, 40);
+
+    // 锁定按钮：右侧边缘、垂直居中。
+    if (!self.lockButton.hidden) {
+        self.lockButton.frame = CGRectMake(width - safeRight - 8 - iconSize, (height - iconSize) / 2, iconSize, iconSize);
     }
-    if(!self.remuxTimeline.hidden) {
-        CGFloat panelWidth=MAX(280,width-self.safeAreaInsets.left-self.safeAreaInsets.right-40);
-        CGFloat x=(width-panelWidth)/2;
-        CGFloat y=height-bottom-66;
-        self.remuxTimeline.frame=CGRectMake(x,y,panelWidth,52);
-        self.remuxCurrentLabel.frame=CGRectMake(10,0,52,52);
-        self.remuxDurationLabel.frame=CGRectMake(panelWidth-62,0,52,52);
-        self.remuxSlider.frame=CGRectMake(68,5,panelWidth-136,42);
+
+    // 底部第一行：当前时间（左）＋ 滑杆（铺满）＋ 总时长（右）。
+    CGFloat contentWidth = width - safeLeft - safeRight;
+    if (!self.remuxTimeline.hidden) {
+        CGFloat panelWidth = MAX(200, contentWidth - 24);
+        CGFloat panelX = safeLeft + 12;
+        CGFloat y = height - bottom - 104;
+        self.remuxTimeline.frame = CGRectMake(panelX, y, panelWidth, 40);
+        self.remuxCurrentLabel.frame = CGRectMake(0, 0, 58, 40);
+        self.remuxDurationLabel.frame = CGRectMake(panelWidth - 58, 0, 58, 40);
+        self.remuxSlider.frame = CGRectMake(64, 0, panelWidth - 128, 40);
+    }
+
+    // 底部第二行：左侧播放/暂停、上/下一集、-15s、+15s；右侧 选集、倍速。
+    const CGFloat controlsCenterY = height - bottom - 38;
+    // 窄屏（如 SE 竖屏）放不下 5 个 44pt 按钮＋两个文字按钮，按宽度收紧。
+    const BOOL compact = contentWidth < 400;
+    const CGFloat controlSize = compact ? 38 : 44;
+    const CGFloat controlGap = compact ? 2 : 4;
+    CGFloat x = safeLeft + 12;
+    for (UIButton *button in @[self.remuxPlayPauseButton, self.prevEpisodeButton, self.nextEpisodeButton,
+                               self.seekBackButton, self.seekForwardButton]) {
+        if (button.hidden) continue;
+        button.frame = CGRectMake(x, controlsCenterY - controlSize / 2, controlSize, controlSize);
+        x += controlSize + controlGap;
+    }
+    const CGFloat textWidth = 60;
+    const CGFloat textHeight = 40;
+    CGFloat rightX = width - safeRight - 12;
+    if (!self.speedButton.hidden) {
+        rightX -= textWidth;
+        self.speedButton.frame = CGRectMake(rightX, controlsCenterY - textHeight / 2, textWidth, textHeight);
+        rightX -= controlGap;
+    }
+    if (!self.episodesButton.hidden) {
+        rightX -= textWidth;
+        self.episodesButton.frame = CGRectMake(rightX, controlsCenterY - textHeight / 2, textWidth, textHeight);
     }
     if (self.danmuOn) [self layoutDanmu];
 }
@@ -922,10 +997,17 @@ static NSString *LumaClockString(double seconds) {
     [self refreshSubtitleButton];
 }
 
+// 右上角图标按钮不再共用一个容器：逐个按「功能是否存在 + 控件是否该显示」决定显隐。
 - (void)refreshButtonsVisibility {
-    self.buttons.hidden = !self.externalButtonsRequestedVisible ||
-        (self.controlsConfigured && (!self.controlsVisible || self.controlsLocked)) ||
-        (self.subtitleButton.hidden && self.danmuButton.hidden && self.speedButton.hidden);
+    BOOL allowed = self.externalButtonsRequestedVisible &&
+        !(self.controlsConfigured && (!self.controlsVisible || self.controlsLocked));
+    BOOL hasSubtitle = self.tracks.count > 0;
+    BOOL hasDanmu = self.danmu.count > 0;
+    self.subtitleButton.hidden = !allowed || !hasSubtitle;
+    self.subtitleButton.enabled = hasSubtitle;
+    self.danmuButton.hidden = !allowed || !hasDanmu;
+    self.danmuButton.enabled = hasDanmu;
+    self.speedButton.hidden = !allowed || self.speedBlock == nil;
 }
 
 - (void)refreshSubtitleButton {
@@ -936,10 +1018,11 @@ static NSString *LumaClockString(double seconds) {
         if (title.length > 8) title = [title substringToIndex:8];
     } else if (!on) title = @"字幕 关";
     UIButtonConfiguration *config = self.subtitleButton.configuration;
-    config.title = title;
+    config.image = [UIImage systemImageNamed:on ? @"captions.bubble.fill" : @"captions.bubble"];
     config.baseBackgroundColor = on ? [UIColor colorWithRed:0.85 green:0.66 blue:0.30 alpha:0.82]
                                     : [UIColor colorWithWhite:0 alpha:0.42];
     self.subtitleButton.configuration = config;
+    self.subtitleButton.accessibilityLabel = title;
     [self refreshButtonsVisibility];
 }
 
@@ -1048,10 +1131,11 @@ static NSString *LumaClockString(double seconds) {
 
 - (void)refreshDanmuButton {
     UIButtonConfiguration *config = self.danmuButton.configuration;
-    config.title = self.danmuOn ? @"弹幕" : @"弹幕 关";
+    config.image = [UIImage systemImageNamed:self.danmuOn ? @"character.bubble.fill" : @"character.bubble"];
     config.baseBackgroundColor = self.danmuOn ? [UIColor colorWithRed:0.85 green:0.66 blue:0.30 alpha:0.82]
                                               : [UIColor colorWithWhite:0 alpha:0.42];
     self.danmuButton.configuration = config;
+    self.danmuButton.accessibilityLabel = self.danmuOn ? @"弹幕" : @"弹幕 关";
     [self refreshButtonsVisibility];
 }
 
@@ -1120,9 +1204,9 @@ static NSString *LumaClockString(double seconds) {
 
 - (void)layoutDanmu {
     CGFloat screenWidth = self.bounds.size.width;
-    CGFloat top = self.safeAreaInsets.top + 46; // 让开右上角按钮
+    CGFloat top = self.safeAreaInsets.top + 58; // 让开顶栏那排图标按钮
     CGFloat height = self.bounds.size.height;
-    CGFloat bottom = self.safeAreaInsets.bottom + 104;
+    CGFloat bottom = self.safeAreaInsets.bottom + 176; // 让开字幕与底部时间轴、按钮两行
     int maxLanes = (int)MAX(3, (height - top - bottom) / kDanmuLineHeight);
     double now = [self currentTime];
     NSMutableArray<LumaDanmuLive *> *expired = [NSMutableArray array];
@@ -1183,7 +1267,7 @@ static NSString *LumaClockString(double seconds) {
     [self refreshSpeedTitle];
     self.controlsLocked = NO;
     self.speedBoosting = NO;
-    [self.lockButton setImage:[UIImage systemImageNamed:@"lock.open"] forState:UIControlStateNormal];
+    [self.lockButton setImage:[UIImage systemImageNamed:@"lock.rotation.open"] forState:UIControlStateNormal];
     self.gestureHintLabel.alpha = 0;
     self.anchorTime = 0;
     self.anchorHost = CACurrentMediaTime();

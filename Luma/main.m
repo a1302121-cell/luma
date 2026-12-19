@@ -1953,6 +1953,10 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         self.screen.view.backgroundColor=UIColor.blackColor;
         self.screen.player=player;
     }
+    // 起播优化：不等缓冲估算满足就开播，前向缓冲压到 5 秒，HLS 转码/本机代理起播更快；
+    // 网络跟不上时 AVPlayer 会自动重新缓冲，不会丢画面。
+    player.automaticallyWaitsToMinimizeStalling=NO;
+    item.preferredForwardBufferDuration=5;
     // 自有 AVPlayerLayer 不携带系统播放控制栏；所有控制由 LumaOverlay 统一处理。
     [self installOverlayWithTracks:tracks danmu:danmu];
     if(reuse) [self.screen showLoading:@"正在加载…"];
