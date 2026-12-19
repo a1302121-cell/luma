@@ -1179,12 +1179,16 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     // UIApplicationInvalidInterfaceOrientation 异常直接闪退（系统内核路径同样先 lumaSetOrient）。
     lumaSetOrient(UIInterfaceOrientationMaskLandscape);
     __weak typeof(self) weakSelf=self;
-    screen.onClose=^(double position){
+    NSString *itemId=[prepared[@"itemId"] isKindOfClass:NSString.class]?prepared[@"itemId"]:@"";
+    screen.onClose=^(double position,double duration){
         LumaRoot *root=weakSelf;
         if(!root)return;
         // 关闭内核播放页时回写进度并结束 Emby 播放会话，否则下一次播放会被「请先关闭当前播放器」拦住。
         [root.emby reportPlaybackAt:MAX(0,position) paused:YES stopped:YES failed:NO];
         lumaSetOrient(UIInterfaceOrientationMaskPortrait);
+        // 前端靠这条消息清掉 nativeSource，不发的话下一次点播放会被当成「已有播放在进行」而毫无反应。
+        BOOL done=duration>0&&position>=duration-0.4;
+        [root notifyWeb:@{@"id":itemId,@"t":@(MAX(0,position)),@"d":@(MAX(0,duration)),@"done":@(done),@"close":@YES,@"error":@NO,@"reason":@""}];
     };
     screen.modalPresentationStyle=UIModalPresentationFullScreen;
     [self presentViewController:screen animated:YES completion:nil];

@@ -18,9 +18,10 @@ public final class LumaAetherScreen: UIViewController {
     private let overlay = LumaOverlay(frame: .zero)
     private var didApplyDuration = false
     private var didReportFailure = false
-    /// 关闭时回传最后播放位置（秒），供 ObjC 侧回写 Emby 进度并释放播放会话。
-    @objc public var onClose: ((Double) -> Void)?
+    /// 关闭时回传最后播放位置与总时长（秒），供 ObjC 侧回写 Emby 进度、释放播放会话并通知前端。
+    @objc public var onClose: ((Double, Double) -> Void)?
     private var lastPosition: Double = 0
+    private var lastDuration: Double = 0
     private var didReportClose = false
 
     /// - Parameters:
@@ -74,7 +75,7 @@ public final class LumaAetherScreen: UIViewController {
         super.viewDidDisappear(animated)
         if !didReportClose {
             didReportClose = true
-            onClose?(lastPosition)
+            onClose?(lastPosition, lastDuration)
         }
         UIApplication.shared.isIdleTimerDisabled = false
         kernel?.delegate = nil
@@ -128,6 +129,7 @@ public final class LumaAetherScreen: UIViewController {
 extension LumaAetherScreen: LumaAetherKernelDelegate {
     public func aetherKernel(_ kernel: LumaAetherKernel, didUpdatePosition position: Double, duration: Double) {
         if position.isFinite, position >= 0 { lastPosition = position }
+        if duration.isFinite, duration > 0 { lastDuration = duration }
         if duration > 0, !didApplyDuration {
             didApplyDuration = true
             overlay.setRemuxDurationIfNeeded(duration)
