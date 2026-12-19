@@ -23,6 +23,8 @@ public final class LumaAetherScreen: UIViewController {
     private var seekDeadline: TimeInterval = 0
     /// 关闭时回传最后播放位置与总时长（秒），供 ObjC 侧回写 Emby 进度、释放播放会话并通知前端。
     @objc public var onClose: ((Double, Double) -> Void)?
+    /// 条目元数据里的总时长（秒）。引擎还没回报时长时用它先把进度条解锁，0 表示未知。
+    @objc public var initialDuration: Double = 0
     private var lastPosition: Double = 0
     private var lastDuration: Double = 0
     private var didReportClose = false
@@ -78,7 +80,7 @@ public final class LumaAetherScreen: UIViewController {
         super.viewDidDisappear(animated)
         if !didReportClose {
             didReportClose = true
-            onClose?(lastPosition, lastDuration)
+            onClose?(lastPosition, lastDuration > 0 ? lastDuration : max(0, initialDuration))
         }
         UIApplication.shared.isIdleTimerDisabled = false
         kernel?.delegate = nil
@@ -87,9 +89,12 @@ public final class LumaAetherScreen: UIViewController {
     }
 
     private func configureOverlay() {
+        // 引擎可能迟迟不回报时长（HTTP 直链、容器信息在尾部、直播等），
+        // 先用条目元数据里的总时长把进度条解锁，否则滑块一直处于禁用态，用户根本拖不动。
+        let seedDuration = initialDuration.isFinite ? max(0, initialDuration) : 0
         overlay.prepareForSession()
         overlay.configureRemuxControls(
-            withDuration: 0,
+            withDuration: seedDuration,
             position: startAt,
             seekBlock: { [weak self] target in
                 guard let self else { return }
@@ -108,7 +113,9 @@ public final class LumaAetherScreen: UIViewController {
                 self?.closePlayer()
             }
         )
-        overlay.setRemuxSeekEnabled(false)
+        if seedDuration <= 0 {
+            overlay.setRemuxSeekEnabled(false)
+        }
     }
 
     private func closePlayer() {

@@ -184,7 +184,10 @@ public final class LumaAetherKernel: NSObject {
         }
         let position = engine.currentTime
         let duration = engine.duration
-        if abs(position - lastPosition) > 0.05 || abs(duration - lastDuration) > 0.05 {
+        // lastPosition/lastDuration 初值是 NaN，而 NaN 的任何比较都是 false：
+        // 先判断「还没收到过有效数值」，否则第一次回报永远不会发生（进度条永远拿不到时长）。
+        let first = !lastPosition.isFinite || !lastDuration.isFinite
+        if first || abs(position - lastPosition) > 0.05 || abs(duration - lastDuration) > 0.05 {
             lastPosition = position
             lastDuration = duration
             delegate?.aetherKernel(self, didUpdatePosition: position, duration: duration)

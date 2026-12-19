@@ -1202,6 +1202,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     NSString *title=[prepared[@"title"] isKindOfClass:NSString.class]?prepared[@"title"]:nil;
     LumaAetherScreen *screen=[[LumaAetherScreen alloc] initWithURL:url headers:headers startAt:MAX(0,[prepared[@"resume"] doubleValue]) title:title];
     if(!screen) {[self rejectSource:@"format"];return;}
+    // Emby 条目自带总时长：引擎还没回报时长时先用它解锁进度条，否则滑块一直禁用、拖不动。
+    screen.initialDuration=MAX(0,[prepared[@"duration"] doubleValue]);
     self.longResume=YES;
     // 播放页只支持横屏：先放开应用级方向，否则 present 时方向无交集会抛
     // UIApplicationInvalidInterfaceOrientation 异常直接闪退（系统内核路径同样先 lumaSetOrient）。
