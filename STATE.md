@@ -1,9 +1,15 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 下一窗口续接（2026-12-19 09:08 更新）
+## 下一窗口续接（2026-12-19 23:00 更新）
 
+- **最新交付：v0.11.29（构建 69）**
+  - IPA：`/var/minis/shared/Luma/releases/Luma-0.11.29-build69-unsigned.ipa`（37,043,722 字节），SHA-256 `3d8b2ee68ef626c41d95b721dd4cc039299144828dcef010af2d934a197ecea4`，plist 0.11.29/69，MinOS 17.4，AetherLibav 框架 22，git `25baaa9`（功能提交 `16c3be5`）。
+  - 内容：播放器功能补全一批：Aether 内核音轨/字幕菜单（含从文件导入外挂字幕）、锁屏与控制中心「正在播放」及远程命令（播放/暂停/上一集/下一集）、播放器内选集面板与上一集/下一集、播完自动连播（防重复触发）、加载与播放期间屏幕常亮、画面水平滑动快进/快退（`Overlay.m` pan 方向锁 + 时间 HUD；上下滑仍为亮度/音量）。
+  - 验证：`Overlay.m`/`main.m` arm64 语法检查通过；`sh scripts/test_frontend.sh` 15 套件 `overall_fail=0`；CI run `50501482517` success；二进制符号含 `updateEpisodeControlsWithAvailable:onEpisodes:onPrevious:onNext:`、`selectSubtitleTrackAt:`、`MPNowPlayingInfoPropertyElapsedPlaybackTime`。
+  - 本文档下方「最新交付：v0.11.17」等段落是历史记录，不代表当前版本；最新 IPA 以上方 v0.11.29 为准。
+  - 未真机验证：Aether 轨道菜单/外挂字幕导入、锁屏信息与远程命令、选集面板与自动连播、常亮、水平滑动手感。
 - 工程根 `/root/Luma_build`（git master，HEAD 见 `git log -1`）。先读本节、`TASKS.md`（TASK-30~34），再看下方历史定位。
-- **最新交付：v0.11.17（构建 57）**
+- **历史交付：v0.11.17（构建 57）**
   - IPA：`/var/minis/shared/Luma/releases/Luma-0.11.17-build57-unsigned.ipa`（26,176,323 字节），SHA-256 `0f6e191fefc23b340ec3ec413aba1cccb3d84309f800a991958143a11d409d45`，plist 0.11.17/57。
   - 内容：起播失败诊断与详情页常驻提示。`Luma/EmbyPlayback.inc` 新增 `playbackUnavailableMessageForSources:force:`：按首媒体源列出容器/视频/音频编码（如 `RM / RV40 / COOK`），区分「服务器未开启转码 / 无转码地址 / 兼容 HLS 转码流失败」给出中文建议；无 PlaySessionId 单独提示。`emby.js` 起播失败时把错误存 `layer.playError`（`{id,text}`），详情页在该集播放按钮上方以 `embyNotice embyPlayError` 常驻展示，切集/重新起播清空；`app.js` toast 时长按文本长度自适应（1.9~9s），`tidal.css` 增加 `embyPlayError` 样式。
   - 验证：`node tests/emby.test.cjs` 23/23（新增 1 用例覆盖详情页提示+重试清除+切集清除）；`sh scripts/test_frontend.sh` 15 套件 `overall_fail=0`；`sh scripts/test_mkv_remux.sh` ALL PASS；IPA ZIP/plist/散列/二进制符号（`playbackUnavailableMessageForSources` 2 处、`embyPlayError` 1 处）校验通过。
