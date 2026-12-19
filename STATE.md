@@ -1,9 +1,14 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 下一窗口续接（2026-12-19 08:47 更新）
+## 下一窗口续接（2026-12-19 09:08 更新）
 
-- 工程根 `/root/Luma_build`（git master，HEAD `bf4d1ca`，工作树干净）。先读本节、`TASKS.md`（TASK-30~33），再看下方历史定位。
-- **最新交付：v0.11.16（构建 56）**
+- 工程根 `/root/Luma_build`（git master，HEAD 见 `git log -1`）。先读本节、`TASKS.md`（TASK-30~34），再看下方历史定位。
+- **最新交付：v0.11.17（构建 57）**
+  - IPA：`/var/minis/shared/Luma/releases/Luma-0.11.17-build57-unsigned.ipa`（26,176,323 字节），SHA-256 `0f6e191fefc23b340ec3ec413aba1cccb3d84309f800a991958143a11d409d45`，plist 0.11.17/57。
+  - 内容：起播失败诊断与详情页常驻提示。`Luma/EmbyPlayback.inc` 新增 `playbackUnavailableMessageForSources:force:`：按首媒体源列出容器/视频/音频编码（如 `RM / RV40 / COOK`），区分「服务器未开启转码 / 无转码地址 / 兼容 HLS 转码流失败」给出中文建议；无 PlaySessionId 单独提示。`emby.js` 起播失败时把错误存 `layer.playError`（`{id,text}`），详情页在该集播放按钮上方以 `embyNotice embyPlayError` 常驻展示，切集/重新起播清空；`app.js` toast 时长按文本长度自适应（1.9~9s），`tidal.css` 增加 `embyPlayError` 样式。
+  - 验证：`node tests/emby.test.cjs` 23/23（新增 1 用例覆盖详情页提示+重试清除+切集清除）；`sh scripts/test_frontend.sh` 15 套件 `overall_fail=0`；`sh scripts/test_mkv_remux.sh` ALL PASS；IPA ZIP/plist/散列/二进制符号（`playbackUnavailableMessageForSources` 2 处、`embyPlayError` 1 处）校验通过。
+  - 未真机验证：RM 片源错误文案在详情页展示、toast 时长、重试/切集清除观感。
+- **v0.11.16（构建 56，仍待真机验收）**
   - IPA：`/var/minis/shared/Luma/releases/Luma-0.11.16-build56-unsigned.ipa`（26,174,425 字节），SHA-256 `650bba322a327d8072e909f16cb26495992301c4d3785f5768aa8f5f88b047e8`，plist 0.11.16/56，git `bf4d1ca`。
   - 内容：播放器“先弹占位屏、准备完成复用起播”（`Luma/main.m` 的 `presentLoadingScreen:`/`cancelLoadingPlayback`；`start:` 当 `loadingScreen && screen` 复用占位 AVPlayer 的 item；加载期间把 loading 覆盖层置顶，首个有效时间/开始播放后隐藏；准备失败关闭占位屏再报错；取消停 remux/proxy 后 dismiss 并 `finish`）。
   - 未真机验证：占位屏弹出延迟、加载态切换、取消按钮、复用屏起播观感。
@@ -31,7 +36,7 @@
   - 大文件传共享目录走 WebDAV 易超时；可重试 `cp`（v0.11.16 重试成功），或电脑 `python3 -m http.server 8088` + 手机 `minis-browser-use fetch` 拉到 `/var/minis/browser/`（注意手机访问电脑公网 IP）。
 - **待办优先级**
   1. 等小帅反馈 v0.11.16 播放器占位屏/起播速度真机效果，以及 v0.11.13~15 卡顿/拖动是否解决。
-  2. 处理 RM 提示细化（如果要改 App）。
+  2. RM 错误文案细化已做（v0.11.17），等真机确认文案可读性；仍需管理员开启转码才能真正播放 RM 片源。
   3. TASK-30/31 真机验收：连续播放 ≥3 分钟不卡、拖动 5/20/40 分钟 ≤3s 出画；TASK-33 播放体验（缓冲提示、自动下一集、倍速、音轨/字幕菜单等）。
   4. 后续收费精品化/UI 细节继续按 `TASKS.md`。
 

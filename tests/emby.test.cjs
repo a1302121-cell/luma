@@ -317,6 +317,18 @@ test('空句柄旧直链协议拒绝，未播放错误可读、非法条目不�
   assert.doesNotMatch(p.context.embyText('错误 https://server/?api_key=secret'),/secret|https/);
 });
 
+test('起播失败在详情页保留可读提示，重新起播或切集后清除',async()=>{
+  const p=page();profile(p);const l=detail(p,movie);
+  const job=p.context.embyPlay(l,'m1');p.context.lumaExternalReply(last(p,'embyPlay').token,{ok:false,error:'无法播放：片源为 RM / RV40 / COOK'});await job;
+  assert.equal(l.playingId,'');assert.equal(l.playError.id,'m1');assert.equal(l.playError.text,'无法播放：片源为 RM / RV40 / COOK');
+  p.context.embyDetailLayer(l);assert.match(p.el('#overlay').innerHTML,/embyPlayError[^>]*>无法播放：片源为 RM \/ RV40 \/ COOK/);
+  const retry=p.context.embyPlay(l,'m1');assert.equal(l.playError,null);playReply(p);await retry;
+  assert.equal(l.playError,null);
+  const show=detail(p,series,{episodes:{items:[episode(1),episode(2)]},selectedEpisode:episode(1)});
+  const fail=p.context.embyPlay(show,'e1');p.context.lumaExternalReply(last(p,'embyPlay').token,{ok:false,error:'播放失败'});await fail;
+  assert.equal(show.playError.id,'e1');p.context.embySelectEpisode(show,'e2');assert.equal(show.playError,null);
+});
+
 test('快速重复起播只协商一次；详情选集变化和退出后旧句柄不可起播',async()=>{
   const p=page();profile(p);const l=detail(p,series,{episodes:{items:[episode(1),episode(2)]},selectedEpisode:episode(1)});
   const job=p.context.embyPlay(l,'e1');await p.context.embyPlay(l,'e1');assert.equal(p.messages.filter(m=>m.kind==='embyPlay').length,1);

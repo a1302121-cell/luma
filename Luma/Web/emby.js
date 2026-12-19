@@ -501,7 +501,7 @@ async function embyLoadEpisodes(layer,more=false){
 function embySelectEpisode(layer,id){
  if(!embyCurrent(layer))return;
  const item=(layer.episodes?.items||[]).find(row=>row.Id===id);if(!item)return;
- layer.selectSeq=(layer.selectSeq||0)+1;layer.playSeq=(layer.playSeq||0)+1;layer.playingId='';
+ layer.selectSeq=(layer.selectSeq||0)+1;layer.playSeq=(layer.playSeq||0)+1;layer.playingId='';layer.playError=null;
  layer.selectedEpisode=item;layer.scroll=popup.scrollTop;embyRender(layer);
  embyLoadMediaInfo(layer,item);
 }
@@ -602,6 +602,7 @@ function embyDetailLayer(layer){
  const seasonInfo=seasons.items?.find(row=>row.Id===layer.seasonId);
  const playText=playable?(embyResumeSeconds(playable)>0?'继续观看':'播放')+(playable.Type==='Episode'?' · 第 '+(playable.IndexNumber??'')+' 集':''):'请先选择一集';
  const controls=playable?`<div class="actions embyPlayActions">${act('embyPlay:'+encodeURIComponent(playable.Id),icon('play',17)+escapeText(layer.playingId?'正在准备…':playText),'btn gold','',layer.playingId?'disabled':'')}${act('embyCompat:'+encodeURIComponent(playable.Id),'兼容播放（HLS）','btn','',layer.playingId?'disabled':'')}</div>`:'';
+ const playError=playable&&layer.playError&&layer.playError.id===playable.Id?`<div class="embyNotice embyPlayError" role="alert">${escapeText(layer.playError.text)}</div>`:'';
  const standaloneMedia=!layer.seriesId&&embyIsPlayable(item)?`<details class="embyFold"><summary>媒体信息</summary>${embyMediaInfoMarkup(layer,item)}</details>`:'';
  const seasonRows=layer.seriesId?`<section class="embySeasonSection"><div class="section-title"><h2>季</h2><small>${seasons.total!=null?'共 '+seasons.total+' 季':''}</small></div>
   ${seasons.loading?'<p class="hint" role="status">正在读取季…</p>':''}
@@ -628,7 +629,7 @@ function embyDetailLayer(layer){
   <div class="extSummary embySummary"><div class="poster"><span class="posterFallback">${icon('player',26)}</span>${poster?`<img src="${escapeText(poster)}" alt="" referrerpolicy="no-referrer">`:''}</div>
    <div class="fill"><small>Emby · ${escapeText(embyTypeName(item))}</small><h1>${escapeText(item.Name||layer.title||'未命名')}</h1><div class="meta">${[year,rating>0&&Number.isFinite(rating)?'★ '+rating.toFixed(1):'',runtime?runtime+' 分钟':'',item.OfficialRating||''].filter(Boolean).map(value=>`<span>${escapeText(value)}</span>`).join('')}</div>${genres.length?`<div class="embyGenres">${genres.map(g=>`<span>${escapeText(g)}</span>`).join('')}</div>`:''}</div></div>
   ${layer.loading?'<p class="hint" role="status">正在读取 Emby 详情…</p>':''}${layer.error?`<div class="embyNotice">${escapeText(layer.error)}${act('embyRetry','重试详情','pill')}</div>`:''}
-  ${controls}${!playable&&['Movie','Episode','Video','MusicVideo'].includes(item.Type)?'<p class="hint">此条目暂不可播放</p>':''}${standaloneMedia}
+  ${playError}${controls}${!playable&&['Movie','Episode','Video','MusicVideo'].includes(item.Type)?'<p class="hint">此条目暂不可播放</p>':''}${standaloneMedia}
   ${summary?`<details class="embyFold" open><summary>简介</summary><p class="copy">${escapeText(summary)}</p></details>`:'<p class="hint">Emby 暂未提供简介</p>'}
   ${seasonRows}${episodeRows}${people.length?`<details class="embyFold"><summary>演职员 · ${people.length}</summary>${cast}</details>`:''}</article>`;
  popup.querySelectorAll?.('[data-emby-range]').forEach(field=>{field.onchange=()=>{
@@ -648,7 +649,7 @@ async function embyPlay(layer,itemId,forceTranscode=false){
  const item=embyFindItem(layer,itemId);
  if(!item||!embyIsPlayable(item)){toast('此内容暂不支持播放');return}
  const seq=layer.seq||0,auth=embyAuthSeq,playSeq=layer.playSeq=(layer.playSeq||0)+1;
- layer.playingId=itemId;layer.scroll=popup.scrollTop;embyRender(layer);
+ layer.playingId=itemId;layer.playError=null;layer.scroll=popup.scrollTop;embyRender(layer);
  toast(forceTranscode?'正在准备 Emby 兼容播放…':'正在准备 Emby 播放…');
  try{
   const reply=await embyBridge('embyPlay',{itemId,forceTranscode:!!forceTranscode});
@@ -661,7 +662,7 @@ async function embyPlay(layer,itemId,forceTranscode=false){
   openSource({kind:'stream',origin:'emby',playbackId:reply.playbackId,start,session:`emby:${itemId}`,
    itemId,forceTranscode:!!forceTranscode,method,title:typeof reply.title==='string'&&reply.title?reply.title:item.Name||'Emby'});
  }catch(error){
-  if(embyValid(layer,seq,auth)&&layer.playSeq===playSeq)toast(error.message||'无法播放 Emby 内容');
+  if(embyValid(layer,seq,auth)&&layer.playSeq===playSeq){const message=error.message||'无法播放 Emby 内容';layer.playError={id:itemId,text:message};toast(message)}
  }finally{if(layer.playSeq===playSeq){layer.playingId='';layer.scroll=popup.scrollTop;embyRender(layer)}}
 }
 

@@ -78,6 +78,33 @@
     parts.queryItems = queries;
     return parts.URL;
 }
+// 起播失败时把片源格式与服务器转码能力转成可执行的中文提示。
+- (NSString *)playbackUnavailableMessageForSources:(NSArray *)sources force:(BOOL)force {
+    NSDictionary *source = nil;
+    for (id row in sources) if ([row isKindOfClass:NSDictionary.class]) { source = row; break; }
+    if (!source) return @"无法播放：Emby 没有返回可用的媒体源。";
+    NSMutableArray *parts = [NSMutableArray array];
+    NSString *container = embyString(source[@"Container"]).uppercaseString;
+    if (container.length) [parts addObject:container];
+    NSString *video = @"", *audio = @"";
+    NSArray *streams = [source[@"MediaStreams"] isKindOfClass:NSArray.class] ? source[@"MediaStreams"] : @[];
+    for (id row in streams) {
+        if (![row isKindOfClass:NSDictionary.class]) continue;
+        NSString *type = embyString(row[@"Type"]), *codec = embyString(row[@"Codec"]).uppercaseString;
+        if (!video.length && [type isEqual:@"Video"]) video = codec.length ? codec : embyString(row[@"CodecTag"]).uppercaseString;
+        if (!audio.length && [type isEqual:@"Audio"]) audio = codec;
+    }
+    if (video.length) [parts addObject:video];
+    if (audio.length) [parts addObject:audio];
+    NSString *label = parts.count ? [parts componentsJoinedByString:@" / "] : @"未知格式";
+    NSString *prefix = [NSString stringWithFormat:@"无法播放：片源为 %@，本机系统播放器不支持该编码。", label];
+    if (![source[@"SupportsTranscoding"] boolValue])
+        return [prefix stringByAppendingString:@"Emby 服务器未开启转码（当前账号可能没有转码权限），请让管理员开启视频/音频转码或重封装后再试。"];
+    if (!embyString(source[@"TranscodingUrl"]).length)
+        return [prefix stringByAppendingString:force ? @"兼容播放（HLS）没有取得转码地址，请稍后重试或让管理员检查 Emby 转码配置。" : @"可点「兼容播放（HLS）」再试，或让管理员检查 Emby 转码配置。"];
+    if (force) return [prefix stringByAppendingString:@"兼容播放（HLS）的转码流仍不可用，请稍后重试或更换片源。"];
+    return [prefix stringByAppendingString:@"可点「兼容播放（HLS）」让服务器转码后再试。"];
+}
 - (void)playbackFor:(NSString *)itemId completion:(void (^)(NSDictionary *))completion {
     [self preparePlaybackFor:itemId forceTranscode:NO completion:completion];
 }
@@ -140,7 +167,8 @@
                 if (streamURL) { selected = source; break; }
             }
             if (!selected || !streamURL || !session.length) {
-                completion(@{@"ok": @NO, @"error": @"Emby 没有兼容的播放流。此文件的音视频编码需要服务器转码，请让管理员开启转码权限（本机可重封装 H.264/HEVC + AAC/AC3/EAC3 的 MKV）。"}); return;
+                NSString *error = session.length ? [self playbackUnavailableMessageForSources:sources force:force] : @"无法播放：Emby 没有返回播放会话（PlaySessionId），请稍后重试。";
+                completion(@{@"ok": @NO, @"error": error}); return;
             }
             NSString *handle = NSUUID.UUID.UUIDString;
             BOOL sameHost = [streamURL.host.lowercaseString isEqual:base.host.lowercaseString];

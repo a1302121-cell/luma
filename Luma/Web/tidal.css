@@ -513,3 +513,6 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .resume-filters{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 8px}
 .resume-filters .seg-row{margin:0}
 .resume-count{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap;letter-spacing:.3px;padding-right:2px}
+
+/* v0.11.17 起播失败提示：保留在详情页便于阅读与重试 */
+.embyPlayError{background:rgba(255,126,107,.12);color:#ffc9c0;border:1px solid rgba(255,126,107,.22)}
