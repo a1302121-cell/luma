@@ -4,6 +4,7 @@ import AetherEngine
 
 /// AetherEngine 第二播放内核的回调。ObjC 侧实现该协议驱动现有界面。
 @objc(LumaAetherKernelDelegate)
+@MainActor
 public protocol LumaAetherKernelDelegate: AnyObject {
     /// 播放位置/时长更新（约每 0.25 秒一次）。
     func aetherKernel(_ kernel: LumaAetherKernel, didUpdatePosition position: Double, duration: Double)
