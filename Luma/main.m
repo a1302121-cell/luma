@@ -1434,9 +1434,20 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 
 // 切换到另一集：Aether 内核在原播放页内无感换源；系统内核关闭后重新起播。
 - (void)switchToEpisode:(NSString *)itemId {
-    if(![itemId isKindOfClass:NSString.class] || !itemId.length || self.stopping || self.switchingInPlace) return;
-    if(self.episodeSwitching && [NSDate timeIntervalSinceReferenceDate]-self.episodeSwitchStarted < 45) return;
-    if([itemId isEqual:self.playbackContext[@"itemId"]]) return;
+    // Aether 播放页不走系统内核的原地换集，残留的 switchingInPlace 不应挡住它。
+    if(self.switchingInPlace && self.aetherScreen) self.switchingInPlace=NO;
+    if(![itemId isKindOfClass:NSString.class] || !itemId.length || self.stopping || self.switchingInPlace) {
+        NSLog(@"Luma switch skipped: item=%@ stopping=%d inPlace=%d", itemId, self.stopping, self.switchingInPlace);
+        return;
+    }
+    if(self.episodeSwitching && [NSDate timeIntervalSinceReferenceDate]-self.episodeSwitchStarted < 8) {
+        NSLog(@"Luma switch skipped: previous switch still pending (%.1fs)", [NSDate timeIntervalSinceReferenceDate]-self.episodeSwitchStarted);
+        return;
+    }
+    if([itemId isEqual:self.playbackContext[@"itemId"]]) {
+        NSLog(@"Luma switch skipped: already playing %@", itemId);
+        return;
+    }
     BOOL aether=(self.aetherScreen != nil);
     self.episodeSwitching=YES;
     self.episodeSwitchStarted=[NSDate timeIntervalSinceReferenceDate];
@@ -1471,6 +1482,15 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
             screen.initialDuration=MAX(0,[prepared[@"duration"] doubleValue]);
             [screen switchToURL:prepared[@"url"] headers:prepared[@"headers"]
                         startAt:MAX(0,[prepared[@"resume"] doubleValue]) title:prepared[@"title"]];
+            NSLog(@"Luma switch -> aether: item=%@ host=%@ start=%.1f", itemId, [prepared[@"url"] host], [prepared[@"resume"] doubleValue]);
+            // 看门狗：12 秒后播放上下文仍是旧集，说明换源没落地，放开状态让用户能重试。
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(12*NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                LumaRoot *s=weakSelf;
+                if(!s || ![s.aetherScreen isEqual:screen]) return;
+                if([itemId isEqual:s.playbackContext[@"itemId"]]) return;
+                NSLog(@"Luma switch watchdog: item=%@ context=%@", itemId, s.playbackContext[@"itemId"]);
+                s.episodeSwitching=NO;
+            });
             [r applyEpisodeControlsToAether:screen];
         }];
         return;

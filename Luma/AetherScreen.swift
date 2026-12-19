@@ -22,6 +22,8 @@ public final class LumaAetherScreen: UIViewController {
     private var didReportFailure = false
     // 换集时旧片源的 ended 可能晚到：在换源窗口内忽略它，避免被当成播完而关页或自动连播。
     private var switchingSource = false
+    private var switchAttempt = 0
+    private var pendingSwitch: (url: URL, headers: [String: String], start: Double)?
     /// 拖动后到引擎完成 seek 之前锁住进度条；引擎回报离开 seeking 或 1.5 秒超时后解锁。
     private var seekPending = false
     private var seekDeadline: TimeInterval = 0
@@ -276,9 +278,30 @@ public final class LumaAetherScreen: UIViewController {
         overlay.setRemuxPlaying(true)
         kernel.pause()
         kernel.load(url: url, headers: headers ?? [:], startAt: start, autoplay: true)
+        NSLog("Luma Aether switch: host=%@ start=%.1f", url.host ?? "-", start)
+        // 换源是异步的：8 秒内没有 playing/paused 回报就重试一次，再不行就放开状态让用户重来。
+        switchAttempt += 1
+        let attempt = switchAttempt
+        pendingSwitch = (url, headers ?? [:], start)
+        scheduleSwitchWatchdog(attempt: attempt, retry: true)
         // 倍速按钮的标题不会随换集重置，把当前倍速重新应用到新片源上保持一致。
         if playbackRate != 1 { kernel.setRate(Float(playbackRate)) }
         updateNowPlaying()
+    }
+
+    private func scheduleSwitchWatchdog(attempt: Int, retry: Bool) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            guard let self, attempt == self.switchAttempt, self.switchingSource, let pending = self.pendingSwitch else { return }
+            if retry, let kernel = self.kernel {
+                NSLog("Luma Aether switch timeout, retrying")
+                kernel.stop()
+                kernel.load(url: pending.url, headers: pending.headers, startAt: pending.start, autoplay: true)
+                self.scheduleSwitchWatchdog(attempt: attempt, retry: false)
+            } else {
+                NSLog("Luma Aether switch gave up")
+                self.switchingSource = false
+            }
+        }
     }
 
     /// 引擎 seek 是异步的：先锁住进度条，等状态回报或超时再解锁，避免拖动一次后永久禁用。
