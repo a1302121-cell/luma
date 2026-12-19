@@ -154,7 +154,6 @@ public final class LumaAetherScreen: UIViewController {
     }
 
     private func applyEpisodeControls() {
-        guard let overlay else { return }
         overlay.episodesBlock = episodesAvailable ? { [weak self] in self?.onEpisodes?() } : nil
         overlay.previousEpisodeBlock = episodesAvailable ? { [weak self] in self?.onPreviousEpisode?() } : nil
         overlay.nextEpisodeBlock = episodesAvailable ? { [weak self] in self?.onNextEpisode?() } : nil
@@ -191,7 +190,7 @@ public final class LumaAetherScreen: UIViewController {
             self?.presentSubtitlePicker()
         })
         sheet.addAction(UIAlertAction(title: "取消", style: .cancel))
-        if let popover = sheet.popoverPresentationController, let overlay {
+        if let popover = sheet.popoverPresentationController {
             popover.sourceView = overlay
             popover.sourceRect = overlay.bounds
         }
