@@ -261,6 +261,9 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,strong) LumaMp4Proxy *proxy;
 @property(nonatomic,copy) NSDictionary *remuxSource;
 @property(nonatomic,assign) double remuxDuration;
+// Emby/Jellyfin 条目自带的总时长：HLS 转码流在播放结束前 AVPlayer 的 duration 一直是
+// indefinite，没有它进度条会被禁用、拖动也会被拒绝。
+@property(nonatomic,assign) double knownDuration;
 @property(nonatomic,assign) NSUInteger remuxSeekSerial;
 @property(nonatomic,assign) NSUInteger playerSeekSerial;
 @property(nonatomic,assign) BOOL preparingRemux;
@@ -776,6 +779,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     NSURL *url=nil; NSString *clip=@""; double seek=0; NSDictionary *headers=nil;
     NSArray *tracks=nil, *danmu=nil; NSString *session=nil;
     BOOL longResume=NO;
+    self.knownDuration=0;
     if([kind isEqualToString:@"clip"]) {
         NSString *key=msg[@"id"];
         if(![@[@"spring",@"sing",@"wing",@"charge",@"sprite",@"coffee",@"hero",@"cosmos"] containsObject:key]) return;
@@ -791,6 +795,8 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     } else if([kind isEqualToString:@"stream"] && [msg[@"origin"] isEqual:@"emby"]) {
         NSDictionary *prepared=[self.emby activatePlaybackHandle:msg[@"playbackId"]];
         if(!prepared) {[self rejectSource:@"access"];return;}
+        // 条目总时长：HLS 转码流的 AVPlayer duration 在结束前一直是 indefinite，靠它才能拖动。
+        self.knownDuration=[prepared[@"duration"] doubleValue];
         if([msg[@"aether"] boolValue]) {
             [self startAether:prepared];return;
         }
@@ -807,6 +813,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         // 网页只有一次性句柄；取流 URL 与访问令牌在这里才交给 AVPlayer。
         NSDictionary *prepared=[self.jellyfin activatePlaybackHandle:msg[@"playbackId"]];
         if(!prepared) {[self rejectSource:@"access"];return;}
+        self.knownDuration=[prepared[@"duration"] doubleValue];
         url=prepared[@"url"];
         headers=prepared[@"headers"];
         seek=[prepared[@"resume"] doubleValue];
@@ -1019,6 +1026,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     AVPlayer *player=self.screen.player;
     if(!overlay || !player.currentItem)return;
     double duration=self.remux ? self.remuxDuration : CMTimeGetSeconds(player.currentItem.duration);
+    // HLS（Emby 转码）拿不到 item.duration 时用条目总时长兜底，否则进度条会被禁用。
+    if(!(isfinite(duration) && duration>0) && self.knownDuration>0) duration=self.knownDuration;
     double position=isfinite(self.embyPosition)&&self.embyPosition>0?self.embyPosition:0;
     if(!isfinite(duration)||duration<0)duration=0;
     __weak typeof(self) weakSelf=self;
@@ -1046,12 +1055,26 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     AVPlayer *player=self.screen.player;
     AVPlayerItem *item=player.currentItem;
     double duration=CMTimeGetSeconds(item.duration);
+    BOOL live=!(isfinite(duration) && duration>0);
+    // 转码 HLS 的 duration 是 indefinite：用条目总时长做时间轴，再把目标限制在已可 seek 的区间。
+    if(live && self.knownDuration>0) duration=self.knownDuration;
     if(!player || !item || self.stopping || self.seekingStart || !isfinite(target) ||
        !isfinite(duration) || duration<=0) {
         [self.overlay setRemuxSeekEnabled:!self.seekingStart];
         return;
     }
     target=MAX(0,MIN(target,MAX(0,duration-0.05)));
+    if(live) {
+        CMTimeRange range;
+        NSValue *last=item.seekableTimeRanges.lastObject;
+        if(last) {
+            [last getValue:&range size:sizeof(range)];
+            double begin=CMTimeGetSeconds(range.start);
+            double end=CMTimeGetSeconds(CMTimeRangeGetEnd(range));
+            if(isfinite(begin) && isfinite(end) && end>begin)
+                target=MAX(begin,MIN(target,MAX(begin,end-0.5)));
+        }
+    }
     BOOL resume=player.rate>0.01 || player.timeControlStatus!=AVPlayerTimeControlStatusPaused;
     NSUInteger serial=++self.playerSeekSerial;
     self.seekingStart=YES;
@@ -1355,6 +1378,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
             if(root.remuxDuration>0) [root.overlay updateRemuxPosition:now+root.remuxOffset];
         } else {
             double total=CMTimeGetSeconds(root.screen.player.currentItem.duration);
+            if(!(isfinite(total)&&total>0) && root.knownDuration>0) total=root.knownDuration;
             if(isfinite(total)&&total>0) {
                 [root.overlay setRemuxDurationIfNeeded:total];
                 [root.overlay updateRemuxPosition:now];
@@ -1475,7 +1499,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     self.pendingTracks=nil;self.pendingDanmu=nil;
     self.sessionToken=nil;
     [self.remux stop];self.remux=nil;self.remuxOffset=0;self.preparingRemux=NO;
-    self.remuxSource=nil;self.remuxDuration=0;
+    self.remuxSource=nil;self.remuxDuration=0;self.knownDuration=0;
     [self.proxy stop];self.proxy=nil;
     self.sessionItem=nil;self.screen=nil;self.clip=nil;
     [self.scoped stopAccessingSecurityScopedResource];self.scoped=nil;

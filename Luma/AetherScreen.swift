@@ -18,6 +18,9 @@ public final class LumaAetherScreen: UIViewController {
     private let overlay = LumaOverlay(frame: .zero)
     private var didApplyDuration = false
     private var didReportFailure = false
+    /// 拖动后到引擎完成 seek 之前锁住进度条；引擎回报离开 seeking 或 1.5 秒超时后解锁。
+    private var seekPending = false
+    private var seekDeadline: TimeInterval = 0
     /// 关闭时回传最后播放位置与总时长（秒），供 ObjC 侧回写 Emby 进度、释放播放会话并通知前端。
     @objc public var onClose: ((Double, Double) -> Void)?
     private var lastPosition: Double = 0
@@ -89,7 +92,9 @@ public final class LumaAetherScreen: UIViewController {
             withDuration: 0,
             position: startAt,
             seekBlock: { [weak self] target in
-                self?.kernel?.seek(to: target)
+                guard let self else { return }
+                self.beginSeek()
+                self.kernel?.seek(to: target)
             },
             playPause: { [weak self] in
                 guard let kernel = self?.kernel else { return }
@@ -111,6 +116,18 @@ public final class LumaAetherScreen: UIViewController {
         dismiss(animated: true)
     }
 
+    /// 引擎 seek 是异步的：先锁住进度条，等状态回报或超时再解锁，避免拖动一次后永久禁用。
+    private func beginSeek() {
+        seekPending = true
+        seekDeadline = ProcessInfo.processInfo.systemUptime + 1.5
+    }
+
+    private func endSeek() {
+        guard seekPending else { return }
+        seekPending = false
+        overlay.setRemuxSeekEnabled(true)
+    }
+
     private func showFailure(_ message: String) {
         guard !didReportFailure, presentedViewController == nil else { return }
         didReportFailure = true
@@ -128,6 +145,7 @@ public final class LumaAetherScreen: UIViewController {
 
 extension LumaAetherScreen: LumaAetherKernelDelegate {
     public func aetherKernel(_ kernel: LumaAetherKernel, didUpdatePosition position: Double, duration: Double) {
+        if seekPending, ProcessInfo.processInfo.systemUptime >= seekDeadline { endSeek() }
         if position.isFinite, position >= 0 { lastPosition = position }
         if duration.isFinite, duration > 0 { lastDuration = duration }
         if duration > 0, !didApplyDuration {
@@ -141,7 +159,9 @@ extension LumaAetherScreen: LumaAetherKernelDelegate {
     public func aetherKernel(_ kernel: LumaAetherKernel, didChangeState state: String, playing: Bool) {
         if state == "ended" {
             closePlayer()
+            return
         }
+        if state != "seeking" { endSeek() }
     }
 
     public func aetherKernelTracksDidChange(_ kernel: LumaAetherKernel) {
