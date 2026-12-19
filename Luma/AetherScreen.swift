@@ -14,7 +14,7 @@ public final class LumaAetherScreen: UIViewController {
     private let mediaURL: URL
     private let httpHeaders: [String: String]
     private let startAt: Double
-    private let itemTitle: String?
+    private var itemTitle: String?
 
     private var kernel: LumaAetherKernel?
     private let overlay = LumaOverlay(frame: .zero)
@@ -27,6 +27,9 @@ public final class LumaAetherScreen: UIViewController {
     @objc public var onClose: ((Double, Double) -> Void)?
     /// 条目元数据里的总时长（秒）。引擎还没回报时长时用它先把进度条解锁，0 表示未知。
     @objc public var initialDuration: Double = 0
+    /// 当前播放位置/总时长（秒），供 ObjC 侧无感切换选集时结束旧会话。
+    @objc public var currentPosition: Double { lastPosition }
+    @objc public var currentDuration: Double { lastDuration > 0 ? lastDuration : max(0, initialDuration) }
     private var lastPosition: Double = 0
     private var lastDuration: Double = 0
     private var playbackRate: Double = 1
@@ -250,6 +253,28 @@ public final class LumaAetherScreen: UIViewController {
         let target = max(0, min(upper, lastPosition + delta))
         beginSeek()
         kernel.seek(to: target)
+    }
+
+    /// 选集：在同一个播放页里换片源，不关闭页面、不重建控件。
+    @objc(switchToURL:headers:startAt:title:)
+    public func switchTo(url: URL, headers: [String: String]?, startAt seconds: Double, title: String?) {
+        guard let kernel else { return }
+        let start = (seconds.isFinite && seconds > 0) ? seconds : 0
+        itemTitle = title
+        didApplyDuration = false
+        didReportFailure = false
+        seekPending = false
+        seekDeadline = 0
+        lastPosition = start
+        lastDuration = 0
+        lastPlaying = true
+        overlay.resetRemuxDuration(max(0, initialDuration))
+        overlay.updateRemuxPosition(start)
+        overlay.setRemuxPlaying(true)
+        kernel.load(url: url, headers: headers ?? [:], startAt: start, autoplay: true)
+        // 倍速按钮的标题不会随换集重置，把当前倍速重新应用到新片源上保持一致。
+        if playbackRate != 1 { kernel.setRate(playbackRate) }
+        updateNowPlaying()
     }
 
     /// 引擎 seek 是异步的：先锁住进度条，等状态回报或超时再解锁，避免拖动一次后永久禁用。

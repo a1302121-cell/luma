@@ -35,6 +35,8 @@ NS_ASSUME_NONNULL_BEGIN
 // 同步播放/暂停键图标（播放中显示暂停，暂停时显示播放）。
 - (void)setRemuxPlaying:(BOOL)playing;
 - (void)setRemuxDurationIfNeeded:(double)duration;
+// 选集/换源时重置进度条时长与位置。
+- (void)resetRemuxDuration:(double)duration;
 // 新播放会话开始前的复位。
 - (void)prepareForSession;
 // 按 UTF-8 尝试，最后回退 GB18030。

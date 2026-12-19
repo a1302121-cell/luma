@@ -606,6 +606,20 @@ static NSString *LumaClockString(double seconds) {
     self.remuxSlider.alpha=self.remuxSlider.enabled?1.0:0.4;
 }
 
+- (void)resetRemuxDuration:(double)duration {
+    if(!isfinite(duration)||duration<0)duration=0;
+    self.remuxDuration=duration;
+    self.remuxSlider.maximumValue=(float)MAX(1.0, duration);
+    self.remuxSlider.value=0;
+    self.remuxDurationLabel.text=[self remuxTimeString:duration];
+    self.remuxCurrentLabel.text=[self remuxTimeString:0];
+    self.remuxSeekPending=NO;
+    self.remuxScrubbing=NO;
+    self.remuxSlider.enabled=duration>0;
+    self.remuxSlider.alpha=duration>0?1.0:0.55;
+    self.lastTime=0;
+}
+
 - (void)updateRemuxPosition:(double)position {
     if(!isfinite(position)||position<0)position=0;
     position=MIN(position,self.remuxDuration);
@@ -817,7 +831,12 @@ static NSString *LumaClockString(double seconds) {
     if(!self.remuxCloseButton.hidden)self.remuxCloseButton.frame=CGRectMake(self.safeAreaInsets.left+14, top+8, 52, 52);
     if(!self.mediaSelectionButton.hidden)self.mediaSelectionButton.frame=CGRectMake(self.safeAreaInsets.left+10, top+66, 112, 40);
     if(!self.remuxRoutePicker.hidden)self.remuxRoutePicker.frame=CGRectMake(width-self.safeAreaInsets.right-58, top+12, 42, 42);
-    if(!self.lockButton.hidden)self.lockButton.frame=CGRectMake(width-self.safeAreaInsets.right-56, top+62, 36, 36);
+    if(!self.lockButton.hidden) {
+        // 与 AirPlay 同一行，避免压到下方的倍速/字幕/弹幕按钮组
+        CGFloat right = width - self.safeAreaInsets.right;
+        CGFloat x = self.remuxRoutePicker.hidden ? right - 56 : right - 102;
+        self.lockButton.frame = CGRectMake(x, top + 14, 36, 36);
+    }
     if(!self.remuxPlayPauseButton.hidden)self.remuxPlayPauseButton.frame=CGRectMake((width-68)/2, (height-68)/2, 68, 68);
     if(!self.seekBackButton.hidden) {
         CGFloat cy=(height-56)/2;
