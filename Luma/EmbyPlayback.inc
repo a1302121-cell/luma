@@ -177,7 +177,9 @@
             }
             if (!selected || !streamURL || !session.length) {
                 NSString *error = session.length ? [self playbackUnavailableMessageForSources:sources force:force aether:aether] : @"无法播放：Emby 没有返回播放会话（PlaySessionId），请稍后重试。";
-                completion(@{@"ok": @NO, @"error": error}); return;
+                NSMutableDictionary *failure = [@{@"ok": @NO, @"error": error} mutableCopy];
+                if (session.length) failure[@"unsupported"] = @YES;
+                completion(failure); return;
             }
             NSString *handle = NSUUID.UUID.UUIDString;
             BOOL sameHost = [streamURL.host.lowercaseString isEqual:base.host.lowercaseString];

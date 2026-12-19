@@ -660,9 +660,9 @@ async function embyPlay(layer,itemId,forceTranscode=false,aether=false,options={
   // 内核切换时前端知道更精确的位置，随播放消息带给原生侧。
   const exact=Number(options.resume),resumeAt=Number.isFinite(exact)&&exact>0?exact:undefined;
   const method=['Transcode','LocalRemux','LocalProxy','Aether'].includes(reply.method)?reply.method:'DirectStream';
-  toast(method==='LocalRemux'?'Emby 已响应，正在准备本机兼容播放窗口…':method==='LocalProxy'?'Emby 已响应，正在修正视频编码标记…':method==='Aether'?'Emby 已响应，正在打开 Aether 内核…':'Emby 已响应，正在打开系统播放器…');
+  toast(method==='Aether'?(aether?'Emby 已响应，正在打开 Aether 内核…':'系统播放器不支持该片源，正在打开 Aether 内核…'):method==='LocalRemux'?'Emby 已响应，正在准备本机兼容播放窗口…':method==='LocalProxy'?'Emby 已响应，正在修正视频编码标记…':'Emby 已响应，正在打开系统播放器…');
   openSource({kind:'stream',origin:'emby',playbackId:reply.playbackId,start,session:`emby:${itemId}`,
-   itemId,forceTranscode:!!forceTranscode,method,resume:resumeAt,title:typeof reply.title==='string'&&reply.title?reply.title:item.Name||'Emby',aether:!!aether});
+   itemId,forceTranscode:!!forceTranscode,method,resume:resumeAt,title:typeof reply.title==='string'&&reply.title?reply.title:item.Name||'Emby',aether:method==='Aether'});
  }catch(error){
   if(embyValid(layer,seq,auth)&&layer.playSeq===playSeq){const message=error.message||'无法播放 Emby 内容';layer.playError={id:itemId,text:message};toast(message)}
  }finally{if(layer.playSeq===playSeq){layer.playingId='';layer.scroll=popup.scrollTop;embyRender(layer)}}

@@ -726,7 +726,20 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         // 没有播放页在前台时，上一会话若残留（起播失败、关闭竞态）先结束，避免「请先关闭当前播放器」把新播放拦死。
         if(!self.presentedViewController && !self.screen && !self.preparingRemux) [self.emby abandonPlayback];
         [self.emby preparePlaybackFor:itemId forceTranscode:[msg[@"forceTranscode"] isEqual:@YES] aether:[msg[@"aether"] isEqual:@YES] completion:^(NSDictionary *reply) {
-            [weakSelf replyExternal:token reply:reply];
+            LumaRoot *root=weakSelf;
+            if(!root) return;
+            // 系统播放器不支持该片源（容器/编码不兼容）时，自动改用内置 Aether 内核，
+            // 用户点一次播放即可；网络、鉴权、会话占用等失败不重试。
+            if(![msg[@"aether"] isEqual:@YES] && [reply[@"unsupported"] boolValue]) {
+                [root.emby preparePlaybackFor:itemId forceTranscode:[msg[@"forceTranscode"] isEqual:@YES] aether:YES completion:^(NSDictionary *aetherReply) {
+                    if([aetherReply[@"ok"] boolValue]) { [root replyExternal:token reply:aetherReply]; return; }
+                    NSMutableDictionary *failure=[reply mutableCopy];
+                    failure[@"error"]=[NSString stringWithFormat:@"Aether 内核也无法播放该片源。%@", reply[@"error"]?:@""];
+                    [root replyExternal:token reply:failure];
+                }];
+                return;
+            }
+            [root replyExternal:token reply:reply];
         }];
         return;
     }
