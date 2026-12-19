@@ -1,24 +1,204 @@
-import AetherEngine
 import Foundation
 import UIKit
+import AetherEngine
 
-/// AetherEngine 第二播放内核的 ObjC 桥接入口。
+/// AetherEngine 第二播放内核的回调。ObjC 侧实现该协议驱动现有界面。
+@objc(LumaAetherKernelDelegate)
+public protocol LumaAetherKernelDelegate: AnyObject {
+    /// 播放位置/时长更新（约每 0.25 秒一次）。
+    func aetherKernel(_ kernel: LumaAetherKernel, didUpdatePosition position: Double, duration: Double)
+    /// 状态变化：idle / loading / playing / paused / seeking / ended / error。
+    func aetherKernel(_ kernel: LumaAetherKernel, didChangeState state: String, playing: Bool)
+    /// 音轨/字幕轨列表变化。
+    func aetherKernelTracksDidChange(_ kernel: LumaAetherKernel)
+    /// 加载或播放失败。
+    func aetherKernel(_ kernel: LumaAetherKernel, didFailWith message: String)
+}
+
+/// AetherEngine 第二播放内核的 ObjC 桥接。
 ///
-/// 本文件是 ObjC（main.m）与 Swift-only 的 AetherEngine 之间唯一的交界层：
-/// ObjC 侧只通过 `LumaAetherKernel` 的 @objc 方法访问内核，Swift 侧的
-/// 具体类型（AetherEngine / AetherPlayerView）不暴露给 ObjC。
-///
-/// 当前提交只验证 SPM 依赖、模块导入与链接；真正的播放接入
-/// （创建引擎、嵌入 AetherPlayerView、起播/暂停/跳转/停止、音轨字幕）
-/// 在后续提交中逐步补齐。
+/// 只暴露 ObjC 可表示的类型（基础类型与字典），AetherEngine 的 Swift 类型不越过该边界。
+/// 画中画、后台播放等能力在后续接入时再补充。
 @objc(LumaAetherKernel)
 @MainActor
 public final class LumaAetherKernel: NSObject {
-    /// 供 ObjC 侧探测第二内核是否已成功链接。
-    @objc public static func probe() -> String {
-        // 引用一个具体类型，确保链接器真的拉入 AetherEngine 静态库，
-        // 而不是只通过 import 检查模块接口。
-        _ = AetherPlayerView.self
-        return "AetherEngine linked"
+    @objc public weak var delegate: LumaAetherKernelDelegate?
+    @objc public private(set) var lastError: String?
+
+    private let aetherView: AetherPlayerView
+    private var engine: AetherEngine?
+    private var ticker: Timer?
+    private var loadTask: Task<Void, Never>?
+    private var lastStateName = ""
+    private var lastPlaying = false
+    private var lastPosition = Double.nan
+    private var lastDuration = Double.nan
+
+    /// 在 parentView 中创建并约束播放画面。
+    @objc public init?(parentView: UIView) {
+        self.aetherView = AetherPlayerView(frame: .zero)
+        super.init()
+        do {
+            let engine = try AetherEngine()
+            self.engine = engine
+            engine.bind(view: aetherView)
+        } catch {
+            self.lastError = "AetherEngine 初始化失败：\(error.localizedDescription)"
+            return nil
+        }
+        aetherView.translatesAutoresizingMaskIntoConstraints = false
+        parentView.addSubview(aetherView)
+        NSLayoutConstraint.activate([
+            aetherView.leadingAnchor.constraint(equalTo: parentView.leadingAnchor),
+            aetherView.trailingAnchor.constraint(equalTo: parentView.trailingAnchor),
+            aetherView.topAnchor.constraint(equalTo: parentView.topAnchor),
+            aetherView.bottomAnchor.constraint(equalTo: parentView.bottomAnchor)
+        ])
+        startTicker()
+    }
+
+    /// 播放画面（供 ObjC 侧做层级/显隐控制）。
+    @objc public var view: UIView { aetherView }
+
+    @objc public var position: Double { engine?.currentTime ?? 0 }
+    @objc public var duration: Double { engine?.duration ?? 0 }
+    @objc public var isPlaying: Bool {
+        guard let state = engine?.state else { return false }
+        if case .playing = state { return true }
+        return false
+    }
+
+    /// 加载片源。headers 原样传给 AetherEngine（Emby/Jellyfin 鉴权头）。
+    @objc public func load(url: URL, headers: [String: String], startAt seconds: Double, autoplay: Bool) {
+        guard engine != nil else { return }
+        loadTask?.cancel()
+        lastError = nil
+        var options = LoadOptions()
+        options.httpHeaders = headers
+        options.autoplay = autoplay
+        let start = seconds.isFinite && seconds > 0 ? seconds : 0
+        loadTask = Task { [weak self] in
+            guard let self, let engine = self.engine else { return }
+            do {
+                try await engine.load(url: url, startPosition: start, options: options)
+            } catch {
+                let message = error.localizedDescription
+                self.lastError = message
+                self.delegate?.aetherKernel(self, didFailWith: message)
+            }
+        }
+    }
+
+    @objc public func play() { engine?.play() }
+    @objc public func pause() { engine?.pause() }
+    @objc public func togglePlayPause() { engine?.togglePlayPause() }
+
+    @objc public func seek(to seconds: Double) {
+        guard engine != nil, seconds.isFinite else { return }
+        Task { [weak self] in
+            guard let engine = self?.engine else { return }
+            await engine.seek(to: seconds)
+        }
+    }
+
+    @objc public func setRate(_ rate: Float) { engine?.setRate(rate) }
+
+    @objc public func stop() {
+        loadTask?.cancel()
+        loadTask = nil
+        engine?.stop()
+    }
+
+    /// 停止并移除播放画面，之后不应再使用该实例。
+    @objc public func dispose() {
+        stop()
+        ticker?.invalidate()
+        ticker = nil
+        aetherView.removeFromSuperview()
+    }
+
+    // MARK: - 轨道
+
+    @objc public func audioTrackOptions() -> [[String: Any]] {
+        guard let engine else { return [] }
+        return engine.audioTracks.enumerated().map { index, track in
+            [
+                "index": index,
+                "id": track.id,
+                "title": Self.title(for: track),
+                "codec": track.codec,
+                "language": track.language ?? "",
+                "channels": track.channels,
+                "isDefault": track.isDefault
+            ]
+        }
+    }
+
+    @objc public func subtitleTrackOptions() -> [[String: Any]] {
+        guard let engine else { return [] }
+        return engine.subtitleTracks.enumerated().map { index, track in
+            [
+                "index": index,
+                "id": track.id,
+                "title": Self.title(for: track),
+                "codec": track.codec,
+                "language": track.language ?? "",
+                "isDefault": track.isDefault,
+                "isExternal": track.isExternal
+            ]
+        }
+    }
+
+    @objc public func selectAudioTrack(at index: Int) { engine?.selectAudioTrack(index: index) }
+    @objc public func selectSubtitleTrack(at index: Int) { engine?.selectSubtitleTrack(index: index) }
+    @objc public func clearSubtitle() { engine?.clearSubtitle() }
+
+    @objc public func selectSidecarSubtitle(url: URL, headers: [String: String]?) {
+        engine?.selectSidecarSubtitle(url: url, httpHeaders: headers)
+    }
+
+    // MARK: - 内部
+
+    private static func title(for track: TrackInfo) -> String {
+        var parts: [String] = []
+        if !track.name.isEmpty { parts.append(track.name) }
+        if let language = track.language, !language.isEmpty { parts.append(language.uppercased()) }
+        if parts.isEmpty { parts.append(track.codec.uppercased()) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func startTicker() {
+        ticker?.invalidate()
+        ticker = Timer.scheduledTimer(timeInterval: 0.25, target: self, selector: #selector(tick(_:)), userInfo: nil, repeats: true)
+    }
+
+    @objc private func tick(_ timer: Timer) {
+        guard let engine else { return }
+        let state = engine.state
+        let (name, playing) = Self.describe(state)
+        if name != lastStateName || playing != lastPlaying {
+            lastStateName = name
+            lastPlaying = playing
+            delegate?.aetherKernel(self, didChangeState: name, playing: playing)
+        }
+        let position = engine.currentTime
+        let duration = engine.duration
+        if abs(position - lastPosition) > 0.05 || abs(duration - lastDuration) > 0.05 {
+            lastPosition = position
+            lastDuration = duration
+            delegate?.aetherKernel(self, didUpdatePosition: position, duration: duration)
+        }
+    }
+
+    private static func describe(_ state: PlaybackState) -> (String, Bool) {
+        switch state {
+        case .idle: return ("idle", false)
+        case .loading: return ("loading", false)
+        case .playing: return ("playing", true)
+        case .paused: return ("paused", false)
+        case .seeking: return ("seeking", false)
+        case .ended: return ("ended", false)
+        case .error: return ("error", false)
+        }
     }
 }
