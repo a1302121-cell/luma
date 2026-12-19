@@ -1,8 +1,13 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 下一窗口续接（2026-12-20 01:05 更新）
+## 下一窗口续接（2026-12-20 03:55 更新）
 
-- **最新交付：v0.11.30（构建 70）**
+- **最新交付：v0.11.31（构建 71）**
+  - IPA：`/var/minis/shared/Luma/releases/Luma-0.11.31-build71-unsigned.ipa`（37,049,380 字节），SHA-256 `543e2b6a92061b8ffee31412d30aca76981463998b769fd0164ac5c8494c08d4`，plist 0.11.31/71，MinOS 17.4，AetherLibav 框架 22，git `a65faff`。
+  - 内容：① 换集（下一集/选集）在当前播放页内完成，不再 dismiss 重开：系统内核直链换集复用播放器与控件（`reuseScreenForURL`）；新集需本机重封装/代理时，新流就绪后才替换播放项（`switchRemuxInPlaceTo:`/`switchProxyInPlaceTo:`，`switchSerial` 代次防旧回调），失败恢复旧集会话继续播放（`restoreSessionAfterFailedSwitch`、`inPlaceSwitchFailed:`）；换集前按当前位置结束旧集会话，避免「请先关闭当前播放器」。② Aether 换集：`AetherScreen.switchTo` 先 `kernel.pause()` 再 `kernel.load`，`switchingSource` 期间忽略旧源 ended；换集卡住 45 秒后可重试。③ 去掉锁定按钮右侧 AirPlay 按钮，锁定按钮移到右上角（right-14）并加入 `hitTest`。
+  - 验证：`main.m`/`Overlay.m` arm64 语法检查通过；`sh scripts/test_frontend.sh` 15 套件 `overall_fail=0`；CI run `50531590311` success；二进制含 `switchRemuxInPlaceTo:`、`switchProxyInPlaceTo:`、`inPlaceSwitchFailed:`。
+  - 未真机验证：两种内核各换一次集的表现、Aether 换集是否真正生效、锁定按钮点击效果。
+- **历史交付：v0.11.30（构建 70）**
   - IPA：`/var/minis/shared/Luma/releases/Luma-0.11.30-build70-unsigned.ipa`（37,049,725 字节），SHA-256 `1141a6b9d3d230d01f2ec68ce4a1377d07072f058cb00689db01013cc1dd5bdb`，plist 0.11.30/70，MinOS 17.4，AetherLibav 框架 22，git `72b9a08`（功能提交 `06b7dbc`）。
   - 内容：① 选集无感切换：Aether 内核在同一播放页换片源（`AetherScreen` 新增 `switchToURL:headers:startAt:title:`，`AetherKernel` 原位切源），不关页、不重建控件；先按当前位置结束旧集会话，失败恢复旧集会话并提示。系统内核直链播放选集时在原页替换 `AVPlayerItem`（`reuseScreenForURL`），新集需本机重封装/代理/Aether 时先撤旧页再走原流程。② 锁屏按钮移到顶部工具行（与 AirPlay 同行），不再与右上角倍速/字幕/弹幕按钮组重叠。
   - 验证：`main.m`/`Overlay.m` arm64 语法检查通过；`sh scripts/test_frontend.sh` 15 套件 `overall_fail=0`；CI run `50511811406` success；二进制符号含 `reuseScreenForURL`、`switchToURL:headers:startAt:title:`、`switchingInPlace`。
