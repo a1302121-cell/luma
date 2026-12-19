@@ -78,7 +78,7 @@ public final class LumaAetherScreen: UIViewController {
             seekBlock: { [weak self] target in
                 self?.kernel?.seek(to: target)
             },
-            playPauseBlock: { [weak self] in
+            playPause: { [weak self] in
                 guard let kernel = self?.kernel else { return }
                 if kernel.isPlaying {
                     kernel.pause()
@@ -86,7 +86,7 @@ public final class LumaAetherScreen: UIViewController {
                     kernel.play()
                 }
             },
-            closeBlock: { [weak self] in
+            close: { [weak self] in
                 self?.closePlayer()
             }
         )
