@@ -1422,10 +1422,10 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     if(!screen) return;
     BOOL hasEpisodes=self.episodeItems.count>1;
     __weak LumaRoot *weakSelf=self;
-    [screen updateEpisodeControls:hasEpisodes
-                       onEpisodes:hasEpisodes ? ^{[weakSelf showEpisodesPicker];} : nil
-                       onPrevious:hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:-1];} : nil
-                           onNext:hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:1];} : nil];
+    [screen updateEpisodeControlsWithAvailable:hasEpisodes
+                                    onEpisodes:hasEpisodes ? ^{[weakSelf showEpisodesPicker];} : nil
+                                    onPrevious:hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:-1];} : nil
+                                        onNext:hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:1];} : nil];
 }
 
 // 切换到另一集：关闭当前播放页（结束旧会话），再按原内核重新准备并起播。
