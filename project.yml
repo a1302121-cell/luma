@@ -1,11 +1,15 @@
-# 基线 Xcode 工程描述（XcodeGen）。
-# 目前只包含现有 ObjC 壳与 Web 资源，不包含 AetherEngine；
-# 第二内核接入时会在此加入 SPM package 与 Swift 桥接文件。
+# Xcode 工程描述（XcodeGen）。
+# AetherEngine 第二播放内核通过 SPM 接入；Swift 桥接文件在 Luma/AetherKernel.swift。
+# AetherEngine 要求 iOS 17.4 / Swift 6.4 / Xcode 27，故最低系统为 17.4。
 name: Luma
+packages:
+  AetherEngine:
+    url: https://github.com/superuser404notfound/AetherEngine
+    from: 7.84.0
 options:
   bundleIdPrefix: studio.luma.yingyu
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "17.4"
   createIntermediateGroups: true
 settings:
   base:
@@ -38,6 +42,8 @@ targets:
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""
     dependencies:
+      - package: AetherEngine
+        product: AetherEngine
       - sdk: Foundation.framework
       - sdk: UIKit.framework
       - sdk: WebKit.framework
