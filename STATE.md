@@ -1,8 +1,15 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 下一窗口续接（2026-12-20 03:55 更新）
+## 下一窗口续接（2026-12-20 04:30 更新）
 
-- **最新交付：v0.11.31（构建 71）**
+- **最新交付：v0.11.32（构建 72）**
+  - IPA：`/var/minis/shared/Luma/releases/Luma-0.11.32-build72-unsigned.ipa`（37,053,118 字节），SHA-256 `3938314e72c9e7320edff5c891c5ec9f53980fdc30257f1c1f0f3200e57c64b0`，plist 0.11.32/72，MinOS 17.4，AetherLibav 框架 22，git `2c4ae96`。
+  - 背景：真机反馈 v0.11.31 上 Aether 内核换集按钮与选集面板仍不能切换。静态排查未能定位到必然成因，因此修「卡死状态 + 静默失败」：
+    - `Luma/main.m` `switchToEpisode:`：守卫命中时打印诊断日志（stopping/inPlace/上一集切换时长/同集短路）；`switchingInPlace` 在 Aether 页残留超过 8 秒视为过期并自愈；`episodeSwitching` 45 秒窗口缩到 8 秒；Aether 分支成功后启动 16 秒看门狗，若 `playbackContext` 未更新则复位标志并打印日志。
+    - `Luma/AetherScreen.swift`：`switchTo` 记录 `pendingSwitch` 与 `switchAttempt`，新增 `scheduleSwitchWatchdog`：换源后 8 秒仍未进入 playing/paused 时 `kernel.stop()` 并用同一 URL/起点重载一次；仍未成功则复位 `switchingSource` 并打印日志。
+  - 验证：`main.m` arm64 语法检查 MAIN-OK；`sh scripts/test_frontend.sh` 15 套件 `overall_fail=0`；CI run `50534917580` success；二进制含 `Luma switch skipped`、`Luma Aether switch`、`scheduleSwitchWatchdog` 等 11 处。
+  - 未真机验证：Aether 换集是否恢复。若仍失败，下一步应加屏上诊断（把换集日志显示在播放页角落）以取得真机现场。
+- **历史交付：v0.11.31（构建 71）**
   - IPA：`/var/minis/shared/Luma/releases/Luma-0.11.31-build71-unsigned.ipa`（37,049,380 字节），SHA-256 `543e2b6a92061b8ffee31412d30aca76981463998b769fd0164ac5c8494c08d4`，plist 0.11.31/71，MinOS 17.4，AetherLibav 框架 22，git `a65faff`。
   - 内容：① 换集（下一集/选集）在当前播放页内完成，不再 dismiss 重开：系统内核直链换集复用播放器与控件（`reuseScreenForURL`）；新集需本机重封装/代理时，新流就绪后才替换播放项（`switchRemuxInPlaceTo:`/`switchProxyInPlaceTo:`，`switchSerial` 代次防旧回调），失败恢复旧集会话继续播放（`restoreSessionAfterFailedSwitch`、`inPlaceSwitchFailed:`）；换集前按当前位置结束旧集会话，避免「请先关闭当前播放器」。② Aether 换集：`AetherScreen.switchTo` 先 `kernel.pause()` 再 `kernel.load`，`switchingSource` 期间忽略旧源 ended；换集卡住 45 秒后可重试。③ 去掉锁定按钮右侧 AirPlay 按钮，锁定按钮移到右上角（right-14）并加入 `hitTest`。
   - 验证：`main.m`/`Overlay.m` arm64 语法检查通过；`sh scripts/test_frontend.sh` 15 套件 `overall_fail=0`；CI run `50531590311` success；二进制含 `switchRemuxInPlaceTo:`、`switchProxyInPlaceTo:`、`inPlaceSwitchFailed:`。
