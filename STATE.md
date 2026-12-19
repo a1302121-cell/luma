@@ -1,8 +1,13 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 下一窗口续接（2026-12-19 23:00 更新）
+## 下一窗口续接（2026-12-20 01:05 更新）
 
-- **最新交付：v0.11.29（构建 69）**
+- **最新交付：v0.11.30（构建 70）**
+  - IPA：`/var/minis/shared/Luma/releases/Luma-0.11.30-build70-unsigned.ipa`（37,049,725 字节），SHA-256 `1141a6b9d3d230d01f2ec68ce4a1377d07072f058cb00689db01013cc1dd5bdb`，plist 0.11.30/70，MinOS 17.4，AetherLibav 框架 22，git `72b9a08`（功能提交 `06b7dbc`）。
+  - 内容：① 选集无感切换：Aether 内核在同一播放页换片源（`AetherScreen` 新增 `switchToURL:headers:startAt:title:`，`AetherKernel` 原位切源），不关页、不重建控件；先按当前位置结束旧集会话，失败恢复旧集会话并提示。系统内核直链播放选集时在原页替换 `AVPlayerItem`（`reuseScreenForURL`），新集需本机重封装/代理/Aether 时先撤旧页再走原流程。② 锁屏按钮移到顶部工具行（与 AirPlay 同行），不再与右上角倍速/字幕/弹幕按钮组重叠。
+  - 验证：`main.m`/`Overlay.m` arm64 语法检查通过；`sh scripts/test_frontend.sh` 15 套件 `overall_fail=0`；CI run `50511811406` success；二进制符号含 `reuseScreenForURL`、`switchToURL:headers:startAt:title:`、`switchingInPlace`。
+  - 未真机验证：Aether 换集表现（画面/进度/音轨重置）、系统内核换集控件保持、锁屏按钮新位置。
+- **历史交付：v0.11.29（构建 69）**
   - IPA：`/var/minis/shared/Luma/releases/Luma-0.11.29-build69-unsigned.ipa`（37,043,722 字节），SHA-256 `3d8b2ee68ef626c41d95b721dd4cc039299144828dcef010af2d934a197ecea4`，plist 0.11.29/69，MinOS 17.4，AetherLibav 框架 22，git `25baaa9`（功能提交 `16c3be5`）。
   - 内容：播放器功能补全一批：Aether 内核音轨/字幕菜单（含从文件导入外挂字幕）、锁屏与控制中心「正在播放」及远程命令（播放/暂停/上一集/下一集）、播放器内选集面板与上一集/下一集、播完自动连播（防重复触发）、加载与播放期间屏幕常亮、画面水平滑动快进/快退（`Overlay.m` pan 方向锁 + 时间 HUD；上下滑仍为亮度/音量）。
   - 验证：`Overlay.m`/`main.m` arm64 语法检查通过；`sh scripts/test_frontend.sh` 15 套件 `overall_fail=0`；CI run `50501482517` success；二进制符号含 `updateEpisodeControlsWithAvailable:onEpisodes:onPrevious:onNext:`、`selectSubtitleTrackAt:`、`MPNowPlayingInfoPropertyElapsedPlaybackTime`。
