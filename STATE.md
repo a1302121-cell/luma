@@ -1,8 +1,12 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 下一窗口续接（2026-12-20 04:30 更新）
+## 下一窗口续接（2026-12-20 05:00 更新）
 
-- **最新交付：v0.11.32（构建 72）**
+- **最新交付：v0.11.33（构建 73）**
+  - IPA：`/var/minis/shared/Luma/releases/Luma-0.11.33-build73-unsigned.ipa`（37,054,482 字节），SHA-256 `b5bd4bdc9c358a62cb5f7cf183a1f8481fa63cd157f9471c5bf5cb692709a7b8`，AetherLibav 框架 22，git `7124b9c`。
+  - 内容：换集时弹「Swift.CancellationError」的修复。根因在 `Luma/AetherKernel.swift`：`load` 开头 `loadTask?.cancel()`、`stop()` 也 cancel，而 catch 把取消当真实错误上报给 `AetherScreen`，后者复位 `switchingSource` 并弹框。现在 catch 先判 `Task.isCancelled` 静默返回；`CancellationError`/`URLError.cancelled` 但任务未被取消（引擎内部拆旧管线）则重试一次；其余错误才上报。
+  - 未真机验证：Aether 换集是否恢复。
+- **历史交付：v0.11.32（构建 72）**
   - IPA：`/var/minis/shared/Luma/releases/Luma-0.11.32-build72-unsigned.ipa`（37,053,118 字节），SHA-256 `3938314e72c9e7320edff5c891c5ec9f53980fdc30257f1c1f0f3200e57c64b0`，plist 0.11.32/72，MinOS 17.4，AetherLibav 框架 22，git `2c4ae96`。
   - 背景：真机反馈 v0.11.31 上 Aether 内核换集按钮与选集面板仍不能切换。静态排查未能定位到必然成因，因此修「卡死状态 + 静默失败」：
     - `Luma/main.m` `switchToEpisode:`：守卫命中时打印诊断日志（stopping/inPlace/上一集切换时长/同集短路）；`switchingInPlace` 在 Aether 页残留超过 8 秒视为过期并自愈；`episodeSwitching` 45 秒窗口缩到 8 秒；Aether 分支成功后启动 16 秒看门狗，若 `playbackContext` 未更新则复位标志并打印日志。
