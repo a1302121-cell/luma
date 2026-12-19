@@ -273,7 +273,7 @@ public final class LumaAetherScreen: UIViewController {
         overlay.setRemuxPlaying(true)
         kernel.load(url: url, headers: headers ?? [:], startAt: start, autoplay: true)
         // 倍速按钮的标题不会随换集重置，把当前倍速重新应用到新片源上保持一致。
-        if playbackRate != 1 { kernel.setRate(playbackRate) }
+        if playbackRate != 1 { kernel.setRate(Float(playbackRate)) }
         updateNowPlaying()
     }
 
