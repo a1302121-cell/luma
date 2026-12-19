@@ -29,6 +29,8 @@ public final class LumaAetherScreen: UIViewController {
     private var lastDuration: Double = 0
     private var playbackRate: Double = 1
     private var didReportClose = false
+    // 最近一次播放/暂停状态：引擎在 loading/seeking 时不代表真实意图，用它做按钮切换依据。
+    private var lastPlaying = false
 
     /// - Parameters:
     ///   - url: 媒体直链（Emby/Jellyfin PlaybackInfo 给出的地址）。
@@ -104,7 +106,9 @@ public final class LumaAetherScreen: UIViewController {
             },
             playPause: { [weak self] in
                 guard let self, let kernel = self.kernel else { return }
-                if kernel.isPlaying {
+                let wantsPause = self.lastPlaying
+                self.setPlaying(!wantsPause)
+                if wantsPause {
                     kernel.pause()
                 } else {
                     kernel.play()
@@ -123,6 +127,12 @@ public final class LumaAetherScreen: UIViewController {
             self.playbackRate = rate
             self.kernel?.setRate(Float(rate))
         }
+    }
+
+    /// 同步播放键图标与内部状态，保证点按立即有反馈，再以引擎回报校正。
+    private func setPlaying(_ playing: Bool) {
+        lastPlaying = playing
+        overlay.setRemuxPlaying(playing)
     }
 
     private func closePlayer() {
@@ -176,6 +186,10 @@ extension LumaAetherScreen: LumaAetherKernelDelegate {
             return
         }
         if state != "seeking" { endSeek() }
+        // seeking/loading 期间 playing 不代表用户意图，只在确定的播放态同步图标。
+        if state == "playing" || state == "paused" || state == "idle" {
+            setPlaying(playing)
+        }
     }
 
     public func aetherKernelTracksDidChange(_ kernel: LumaAetherKernel) {

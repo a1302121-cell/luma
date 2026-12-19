@@ -27,6 +27,8 @@ NS_ASSUME_NONNULL_BEGIN
                                   closeBlock:(void (^)(void))closeBlock;
 - (void)updateRemuxPosition:(double)position;
 - (void)setRemuxSeekEnabled:(BOOL)enabled;
+// 同步播放/暂停键图标（播放中显示暂停，暂停时显示播放）。
+- (void)setRemuxPlaying:(BOOL)playing;
 - (void)setRemuxDurationIfNeeded:(double)duration;
 // 新播放会话开始前的复位。
 - (void)prepareForSession;
