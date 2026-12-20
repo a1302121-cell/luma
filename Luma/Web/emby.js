@@ -344,14 +344,14 @@ function embyRetry(layer){
 function embyHomeLayer(layer){
  if(!embyCurrent(layer))return;
  if(!native||!embyProfile?.configured){
-  popup.innerHTML=`<div class="page">${header('Emby')}<div class="about"><p>${!native?'网页预览不能连接 Emby，请在 iPhone 应用里登录自己的 Emby 服务器。':'连接自己的 Emby 服务器，浏览电影、剧集与分季。无需 TMDB 密钥，元数据直接来自 Emby。'}</p></div>
+  popup.innerHTML=`<div class="page embyLoginPage">${header('Emby')}<div class="about"><p>${!native?'网页预览不能连接 Emby，请在 iPhone 应用里登录自己的 Emby 服务器。':'连接自己的 Emby 服务器，浏览电影、剧集与分季。无需 TMDB 密钥，元数据直接来自 Emby。'}</p></div>
    <div id="embyBox">${embyLoginForm()}</div></div>`;
   embyBindSettings($('#embyBox'),layer);return;
  }
  const items=layer.items||[],tabs=[{Id:'',Name:'全部媒体'},...(layer.libraries||[])];
- const body=layer.loading?'<div class="empty" role="status">正在读取 Emby…</div>':layer.error?
-  `<div class="empty">${icon('info',30)}${escapeText(layer.error)}${act('embyRetry','重试','pill')}</div>`:
-  items.length?`<div class="grid">${items.map(embyCard).join('')}</div>`:'<div class="empty">没有匹配的内容，可切换媒体库、类型或文件夹浏览</div>';
+ const body=layer.loading?'<div class="empty loading" role="status">正在读取 Emby…</div>':layer.error?
+  `<div class="empty">${icon('info',32)}<b>${escapeText(layer.error)}</b>${act('embyRetry','重试','pill')}</div>`:
+  items.length?`<div class="grid">${items.map(embyCard).join('')}</div>`:'<div class="empty">'+icon('search',24)+'<b>没有匹配的内容</b><small>可切换媒体库、类型或文件夹浏览</small></div>';
  const more=layer.loadingMore?'<p class="hint" role="status">正在加载更多…</p>':layer.moreError?
   `<p class="hint">${escapeText(layer.moreError)}</p>${act('embyMore','重试加载更多','pill')}`:layer.hasMore?act('embyMore','加载更多','pill'):'';
  popup.innerHTML=`<div class="page extLibrary embyPage">${header('Emby')}

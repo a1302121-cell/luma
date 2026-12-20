@@ -725,3 +725,36 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.extStreamsPage .extStreamRow.current small{color:var(--ds-on-accent);opacity:.72}
 .page.extStreamsPage .extStreamRow.current>svg{color:var(--ds-on-accent)}
 .page.extStreamsPage .btn{height:var(--ds-control-h);min-height:var(--ds-control-h);padding:0 var(--ds-space-4);border-radius:var(--ds-radius-pill);border:1px solid var(--ds-border-glass);background:var(--ds-surface-glass);color:var(--ds-text);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);letter-spacing:0}
+/* ── P-05 Emby：登录页与媒体库页 ───────────────────────── */
+.page.embyLoginPage{padding:calc(var(--ds-space-3) + var(--safe)) var(--ds-space-4) 0}
+.page.embyLoginPage .head{gap:var(--ds-space-3);margin-bottom:var(--ds-space-4)}
+.page.embyLoginPage .head b{font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);margin:0}
+.page.embyLoginPage .head .round{width:var(--ds-control-sm);height:var(--ds-control-sm);min-width:var(--ds-control-sm);padding:0;position:relative}
+.page.embyLoginPage .head .round::after{content:"";position:absolute;inset:-6px}
+.page.embyLoginPage .head .round svg{width:var(--ds-icon-sm);height:var(--ds-icon-sm)}
+.page.embyLoginPage .about{padding:var(--ds-card-pad);border-radius:var(--ds-radius-card);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);box-shadow:none}
+.page.embyLoginPage .about p{margin:0;font-size:var(--ds-font-body);line-height:1.6;color:var(--ds-text-2)}
+.page.embyLoginPage .extSettings{padding:var(--ds-card-pad);border-radius:var(--ds-radius-card);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass)}
+.page.embyLoginPage .extSettings summary{padding:0 0 var(--ds-space-2);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text)}
+.page.embyLoginPage .extSettings summary small{font-size:var(--ds-font-meta);font-weight:var(--ds-weight-body);color:var(--ds-text-3)}
+.page.embyLoginPage .extSettings .hint{margin:0 0 var(--ds-space-3);font-size:var(--ds-font-meta);line-height:1.6;color:var(--ds-text-3)}
+.page.embyLoginPage .extSettings code{font-size:var(--ds-font-meta);color:var(--ds-text-2);background:var(--ds-surface-glass-2);padding:1px 5px;border-radius:6px}
+.page.embyLoginPage .extSettings label{display:block;margin:0 0 var(--ds-space-3);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);letter-spacing:var(--ds-tracking-label);text-transform:uppercase;color:var(--ds-text-3)}
+.page.embyLoginPage .extSettings input{height:var(--ds-control-h);margin-top:var(--ds-space-2);border-radius:var(--ds-radius-card);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);color:var(--ds-text);font-size:16px}
+.page.embyLoginPage .extSettings .inline{margin-top:var(--ds-space-4);gap:var(--ds-space-2)}
+.page.embyLoginPage .extSettings .pill{height:var(--ds-control-h);padding:0 var(--ds-space-5);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control)}
+.page.embyPage .chips .pill,.page.embyPage .embyModes .pill{height:var(--ds-chip-h);min-height:var(--ds-chip-h);padding:0 var(--ds-chip-pad-x);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);letter-spacing:0}
+.page.embyPage .chips,.page.embyPage .embyModes{gap:var(--ds-space-2)}
+.page.embyPage .bar{min-height:var(--ds-control-h);height:auto;padding:0 var(--ds-space-4);border-radius:var(--ds-radius-card);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass)}
+.page.embyPage .bar input{font-size:var(--ds-font-body)}
+.page.embyPage .bar button{width:var(--ds-control-sm);height:var(--ds-control-sm);border-radius:var(--ds-radius-pill)}
+.page.embyPage .hint,.page.embyPage .embyCount{font-size:var(--ds-font-meta);line-height:1.6;color:var(--ds-text-3)}
+.page.embyPage .embyTile .poster{border-radius:var(--ds-radius-hero)}
+.page.embyPage .embyTile strong{margin:var(--ds-space-2) 0 var(--ds-space-1);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);letter-spacing:0}
+.page.embyPage .embyTile small{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.embyPage .empty{display:flex;flex-direction:column;align-items:center;gap:var(--ds-space-2);padding:var(--ds-space-6);border-radius:var(--ds-radius-card);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);font-size:var(--ds-font-meta);line-height:1.6;color:var(--ds-text-3);text-align:center}
+.page.embyPage .empty .pill{margin-top:var(--ds-space-2);height:var(--ds-control-h);padding:0 var(--ds-space-5);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control)}
+.page.embyPage .empty.loading{padding:var(--ds-space-6) 0;background:none;border:0}
+.page.embyPage .empty svg{width:var(--ds-space-6);height:var(--ds-space-6);color:var(--ds-text-3)}
+.page.embyPage .empty b{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text)}
+.page.embyPage .empty small{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
