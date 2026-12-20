@@ -1,6 +1,25 @@
 # 映屿 Luma · 项目状态（每轮必读，每轮必更新）
 
-## 下一窗口续接（2026-12-20 05:00 更新）
+## 下一窗口续接（2026-12-20 23:20 更新）
+
+- **工程：`/root/Luma_build`，git master，HEAD `0de22b4`**。
+  - **git 历史已于 2026-12-20 重写**：公开期间 `tests/emby_live.sh` 曾含真实 Emby 地址与用户名，已用 git-filter-repo 从全部历史删除、干净版（只读 `EMBY_BASE`/`EMBY_USER`/`EMBY_PW`）重新提交并强推。新历史从 `0de22b4` 起，旧 clone 已全部删除重 clone。**不要在任何旧 clone 上 pull 再 push**，否则旧历史会被推回去。
+  - 推送：`git -c credential.helper='!f() { echo username=x-access-token; echo password=$GH_TOKEN; }; f' push origin master`（token 不要写进 remote URL/config）。
+  - 仓库已公开；旧历史里那个 Emby 账号密码为空，**已提醒小帅更换服务器上的密码**。
+- **最新交付：v0.11.48（构建 88）**
+  - IPA：`/var/minis/shared/Luma/releases/Luma-0.11.48-build88-unsigned.ipa`（37,063,114 字节），SHA-256 `83ce2a0bd44bd53aac74b57e68a9b1637f96a4183a93d9edbc7ba7d283cdd677`，MinOS 17.4，AetherLibav 框架 22，git `11ad6d2`，CI run `50639641610` success。
+  - 内容：Emby 详情页服务器/线路卡改为潮汐玻璃中性色调（白 4% 底 + 白 8% 描边、16pt 圆角、薄荷绿状态点与胶囊），范围胶囊/季按钮/视图切换/媒体信息卡/折叠卡/剧集卡/季弹层统一玻璃底；选中态由暖金改桃粉珊瑚；`tidal.css` 补 `::-webkit-scrollbar{display:none}` 兜底（v0.11.47 已在 `main.m` 关闭 WKWebView 滚动指示器）。
+  - 验证：`node tests/emby.test.cjs` 23/23，`sh scripts/test_frontend.sh` overall_fail=0。**真机未验证**。
+- **近期版本**：v0.11.46(86) 详情页头图通到屏幕顶部（`#overlay .page.embyDetail{padding-top:0}`）；v0.11.47(87) 隐藏滚动条 + 剧集卡进度条改细线、卡片实底；v0.11.48(88) 玻璃质感统一。IPA 全部在 `/var/minis/shared/Luma/releases/`。
+- **待真机验收**：详情页玻璃块观感、滚动条是否彻底消失、头图顶部、范围胶囊等宽、切换图标居中；更早的播放器改动（v0.11.29~v0.11.35：Aether 换集、音轨字幕、锁屏、选集分页等）也未逐项真机验收。
+- **测试/构建/环境**
+  - 版本：`sh scripts/bump_version.py X.Y.Z build`；构建：`sh build.sh`；测试：`sh scripts/test_frontend.sh`（15 套件）、`node tests/emby.test.cjs`、`sh scripts/test_mkv_remux.sh`。
+  - 本机无 swiftc，Swift 只能靠 CI 编译；ObjC 用 `clang -fsyntax-only -target arm64-apple-ios16.0 -isysroot iPhoneOS16.5.sdk ...`（SDK 就在工程根，桩头在 `/tmp/swiftstub`）。
+  - CI：`runs-on: xcode-27`，push 到 master 触发；取包 `cd /root && sh get_ipa.sh <run_id> <输出目录>`。
+  - 坑：同一文件并行 `file_edit` 会互相覆盖，必须串行；共享目录删旧包会被文件保护拦（先下载到临时目录再拷入）；`node` stdout 接管道会丢，重定向到文件再读。
+- **最新真机问题：RM 片源不能播放（已定位，非 App bug，未改代码）**：Emby 未开转码权限 + iOS 不支持 RM/RV40/Cook。方案：管理员开转码；或细化错误文案；本地 FFmpeg/VLCKit 解码暂不建议。
+
+## 历史续接（2026-12-20 05:00）
 
 - **最新交付：v0.11.33（构建 73）**
   - IPA：`/var/minis/shared/Luma/releases/Luma-0.11.33-build73-unsigned.ipa`（37,054,482 字节），SHA-256 `b5bd4bdc9c358a62cb5f7cf183a1f8481fa63cd157f9471c5bf5cb692709a7b8`，AetherLibav 框架 22，git `7124b9c`。
