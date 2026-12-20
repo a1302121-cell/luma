@@ -1,0 +1,94 @@
+/* 映屿 · Luma 统一视觉规范 token（唯一数值源）
+ * 规范见仓库根目录 DESIGN.md；本文件只定义变量，不写组件样式。
+ * 必须在 look.css / tidal.css / proto.css 之前加载。
+ * 前缀 --ds- 与旧变量（--bg/--panel/--coral…）并存，页面迁移时逐页改用 --ds-*。
+ */
+:root{
+  /* 配色 · 背景 */
+  --ds-page:#070c18;
+  --ds-page-deep:#060a14;
+  --ds-glow-violet:rgba(141,139,255,.26);
+  --ds-glow-coral:rgba(255,126,107,.16);
+  --ds-glow-mint:rgba(95,227,192,.09);
+
+  /* 配色 · 卡片与边框（D-02：4% / 8% / 16px） */
+  --ds-surface-glass:rgba(255,255,255,.04);
+  --ds-surface-glass-2:rgba(255,255,255,.09);
+  --ds-surface-solid:#11151f;
+  --ds-border-glass:rgba(255,255,255,.08);
+  --ds-scrim:rgba(0,0,0,.60);
+
+  /* 配色 · 文字层级 */
+  --ds-text:#f3f6fe;
+  --ds-text-2:#c6cad3;
+  --ds-text-3:#9099b5;
+  --ds-text-disabled:#7d8592;
+
+  /* 配色 · 主按钮与状态（D-01：桃珊瑚为选中态） */
+  --ds-accent:#ff7e6b;
+  --ds-accent-2:#ff6f9c;
+  --ds-accent-3:#8d8bff;
+  --ds-accent-grad:linear-gradient(115deg,var(--ds-accent),var(--ds-accent-2),var(--ds-accent-3));
+  --ds-selected:#f4bcae;
+  --ds-selected-strong:#f09883;
+  --ds-selected-grad:linear-gradient(135deg,var(--ds-selected),var(--ds-selected-strong));
+  --ds-selected-soft:rgba(244,188,174,.14);
+  --ds-success:#84e0c2;
+  --ds-success-soft:rgba(132,224,194,.12);
+  --ds-danger:#ff6b6b;
+  --ds-warn:#ffcf83; /* 仅作内容数据色（评分等），不作选中态 */
+  --ds-on-accent:#22120f;
+
+  /* 间距阶梯 */
+  --ds-space-1:4px;
+  --ds-space-2:8px;
+  --ds-space-3:12px;
+  --ds-space-4:16px;
+  --ds-space-5:20px;
+  --ds-space-6:24px;
+  --ds-space-7:32px;
+
+  /* 圆角阶梯 */
+  --ds-radius-xs:6px;
+  --ds-radius-sm:8px;
+  --ds-radius-control:10px;
+  --ds-radius-btn:14px;
+  --ds-radius-card:16px;
+  --ds-radius-panel:20px;
+  --ds-radius-hero:28px;
+  --ds-radius-pill:999px;
+
+  /* 字号与字重层级（D-03：页面标题 24px） */
+  --ds-font-micro:10px;
+  --ds-font-meta:12px;
+  --ds-font-body:14px;
+  --ds-font-section:17px;
+  --ds-font-title:24px;
+  --ds-font-hero:clamp(27px,7.4vw,38px);
+  --ds-weight-body:400;
+  --ds-weight-control:600;
+  --ds-weight-strong:700;
+  --ds-weight-title:800;
+
+  /* 图标尺寸与线宽 */
+  --ds-icon:18px;
+  --ds-icon-nav:20px;
+  --ds-icon-strong:24px;
+  --ds-stroke:1.8px;
+
+  /* 控件尺寸 */
+  --ds-control-h:44px;
+  --ds-cta-h:52px;
+  --ds-chip-h:34px;
+  --ds-card-pad:var(--ds-space-4);
+  --ds-panel-pad:var(--ds-space-5);
+
+  /* 状态与反馈 */
+  --ds-press-scale:.97;
+  --ds-focus-ring:2px;
+  --ds-focus-offset:2px;
+  --ds-disabled-opacity:.55;
+  --ds-spinner:22px;
+  --ds-skeleton-radius:var(--ds-radius-xs);
+  --ds-skeleton-cycle:1.2s;
+}
