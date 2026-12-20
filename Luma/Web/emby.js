@@ -803,7 +803,7 @@ function embyEpisodeThumb(row){
 }
 function embyEpCardMarkup(row,on,number){
  const progress=embyEpisodeProgress(row),runtime=embyRuntime(row);
- const label=`<span class="embyEpShot">${embyEpisodeThumb(row)}${progress>0?`<span class="embyEpProgress" aria-hidden="true"><b style="width:${progress.toFixed(1)}%"></b></span>`:''}${on?'<span class="embyEpNow">已选</span>':''}</span><span class="embyEpCardText"><b>第 ${escapeText(String(number))} 集</b><span>${escapeText(row.Name||'未命名单集')}</span></span>${runtime?`<small>${runtime} 分钟</small>`:''}`;
+ const label=`<span class="embyEpShot">${embyEpisodeThumb(row)}${on?'<span class="embyEpNow">已选</span>':''}</span>${progress>0?`<span class="embyEpProgress" aria-hidden="true"><b style="width:${progress.toFixed(1)}%"></b></span>`:''}<span class="embyEpCardText"><b>第 ${escapeText(String(number))} 集</b><span>${escapeText(row.Name||'未命名单集')}</span></span>${runtime?`<small>${runtime} 分钟</small>`:''}`;
  return act('embyEpisode:'+encodeURIComponent(row.Id),label,'embyEpCard'+(on?' current':''),'',`aria-pressed="${on}" aria-label="${escapeText('第 '+number+' 集 '+(row.Name||''))}"`);
 }
 function embySeasonPicker(layer){

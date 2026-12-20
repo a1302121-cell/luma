@@ -521,3 +521,7 @@ input,textarea{-webkit-user-select:text;user-select:text}
 
 /* 详情页分区顺序：简介排在选集之后，与选集拉开距离 */
 .td .ep-grid + .d-desc{margin-top:16px}
+
+/* 隐藏滚动条（主页面指示器另在 WKWebView 关闭） */
+::-webkit-scrollbar{width:0;height:0}
+::-webkit-scrollbar-thumb,::-webkit-scrollbar-track{background:transparent}

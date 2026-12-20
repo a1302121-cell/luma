@@ -323,14 +323,14 @@ body.embyDetailOpen #nav{display:none}
 /* 卡片模式：16:9 横滑缩略图 */
 .embyEpCards{display:flex;gap:10px;overflow-x:auto;padding:4px 1px 10px;margin:6px 0 8px;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .embyEpCards::-webkit-scrollbar{display:none}
-.embyEpCard{flex:0 0 158px;width:158px;min-width:0;padding:0;border-radius:12px;background:var(--card);border:1px solid #ffffff10;overflow:hidden;text-align:left;scroll-snap-align:start;display:block}
+.embyEpCard{flex:0 0 158px;width:158px;min-width:0;padding:0;border-radius:12px;background:#141925;border:1px solid #ffffff10;overflow:hidden;text-align:left;scroll-snap-align:start;display:block}
 .embyEpCard.current{border-color:#ffb46b;box-shadow:0 0 0 1px #ffb46b,0 6px 18px #ff9f5c26}
 .embyEpShot{position:relative;display:block;width:100%;aspect-ratio:16/9;background:#10131a;overflow:hidden}
 .embyEpThumb{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background-position:center;background-size:cover}
 .embyEpThumbFallback{display:block}
 .embyEpThumbEmpty{display:grid;place-items:center;color:#5c6572}
-.embyEpProgress{position:absolute;left:0;right:0;bottom:0;height:3px;background:#0009;z-index:2}
-.embyEpProgress b{display:block;height:100%;background:var(--amber)}
+.embyEpProgress{display:block;height:2px;background:#ffffff14}
+.embyEpProgress b{display:block;height:100%;background:linear-gradient(90deg,#ffce91,#ff9b8b)}
 .embyEpNow{position:absolute;top:5px;left:5px;z-index:2;padding:2px 5px;border-radius:5px;font-size:9px;font-weight:750;color:#24160e;background:#ffcf93}
 .embyEpCardText{display:block;padding:8px 9px 0;min-width:0}
 .embyEpCardText b{display:block;font-size:12px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

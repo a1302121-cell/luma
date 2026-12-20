@@ -408,6 +408,8 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     self.web.scrollView.backgroundColor=backdrop();
     self.web.scrollView.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;
     // 应用界面不需要缩放：捏合与双击放大都会把布局撑乱，直接关掉。
+    self.web.scrollView.showsVerticalScrollIndicator=NO;
+    self.web.scrollView.showsHorizontalScrollIndicator=NO;
     self.web.scrollView.pinchGestureRecognizer.enabled=NO;
     self.web.scrollView.maximumZoomScale=1;
     self.web.scrollView.minimumZoomScale=1;
