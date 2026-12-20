@@ -492,6 +492,8 @@ body,#main,#overlay{background:radial-gradient(620px 420px at 92% -6%,rgba(143,1
 .rw svg{color:var(--muted);flex:none}
 /* 继续观看页 v2：分类切换 + 顶部安全区 */
 #overlay .page{padding-top:calc(10px + var(--safe))}
+/* Emby 详情页：头图通到屏幕顶部（状态栏之上下），返回钮仍按安全区避让 */
+#overlay .page.embyDetail{padding-top:0}
 .sub-head{display:flex;margin:2px 0 6px}
 .seg-row{margin:0 0 6px}
 .resume-page .chips .chip{font-size:12px}
