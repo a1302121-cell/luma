@@ -211,15 +211,15 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .embyEpisodeCopy{font-size:13px;margin:8px 0 13px}
 .embyRangeRow{display:flex;gap:8px;overflow:auto;margin:12px 0;padding-bottom:2px;scrollbar-width:none}
 .embyRangeRow::-webkit-scrollbar{display:none}
-.embyRange{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;position:relative;min-width:88px;min-height:32px;padding:0 13px;border-radius:10px;background:rgba(13,22,40,.72);border:1px solid #ffffff12;color:#aab2bf;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
-.embyRange.current{color:#2a1408;background:linear-gradient(115deg,#ffce91,#ffb471);border-color:transparent;box-shadow:0 6px 18px #ffb47138}
+.embyRange{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;position:relative;min-width:88px;min-height:32px;padding:0 13px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);color:#aab2bf;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.embyRange.current{color:#21141b;background:linear-gradient(115deg,#f4bcae,#f09883);border-color:transparent;box-shadow:0 6px 18px rgba(240,152,131,.24)}
 .embyRange.pending{opacity:.6}
-.embyRange.played:not(.current){color:#ffd39e}
+.embyRange.played:not(.current){color:#84e0c2}
 .embyRange.played:not(.current)::after{content:'✓';position:absolute;top:4px;right:5px;font-size:8px;opacity:.75}
 .embyRangeHint{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin:-4px 0 10px}
 .embyRangeRetry{min-height:28px;padding:0 11px;border-radius:8px;background:var(--card);border:1px solid #ffffff14;color:#ffd39e;font-size:12px;font-weight:700}
 .embyCast{display:flex;gap:14px;overflow:auto;padding-bottom:8px;scrollbar-width:none}
-.embyMediaInfo{margin:14px 0 18px;padding:13px;border:1px solid #ffffff12;border-radius:14px;background:#11151dcc}
+.embyMediaInfo{margin:14px 0 18px;padding:13px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:rgba(255,255,255,.04)}
 .embyMediaInfo .section-title{padding:0 0 8px}
 .embyMediaInfo .section-title h2{font-size:17px}
 .embyMediaSource{padding:10px 0;border-top:1px solid #ffffff10;display:grid;gap:8px}
@@ -237,7 +237,7 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .embyDetail .embySummary .meta span{padding:3px 7px;font-size:10px}
 .embyDetail>.foot{display:none}
 .embyDetail>h2{font-size:16px;margin:15px 0 8px}
-.embyFold{margin:11px 0;border:1px solid #ffffff12;border-radius:12px;background:#11151d80;overflow:hidden}
+.embyFold{margin:11px 0;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:rgba(255,255,255,.04);overflow:hidden}
 .embyFold>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;color:#e9c28f;font-size:13px;font-weight:650;cursor:pointer;list-style:none}
 .embyFold>summary::-webkit-details-marker{display:none}
 .embyFold>summary::after{content:'＋';font-size:16px;line-height:1;color:#9c8163}
@@ -283,12 +283,13 @@ body.embyDetailOpen #nav{display:none}
 .embySynopsisMore::after{content:'▾';font-size:9px;line-height:1;color:#7d8592}
 .embySynopsis.open .embySynopsisMore{color:#ffcf93}
 .embySynopsis.open .embySynopsisMore::after{content:'▴';color:#ffcf93}
-.embyServerCard{display:flex;align-items:center;gap:10px;margin:12px 0 18px;padding:11px 13px;border-radius:12px;background:#0f1d33;border:1px solid #ffffff12;box-shadow:inset 0 1px 0 #ffffff0a}
-.embyServerMark{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;color:#ffd39e;background:#ffffff0d}
-.embyServerText{display:grid;min-width:0;flex:1;gap:2px}
-.embyServerText b{font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.embyServerText small{font-size:11px;color:#8f9bab}
-.embyServerMedia{font-size:10px;line-height:1.45;color:#9fb0c4;text-align:right;max-width:40%}
+.embyServerCard{display:flex;align-items:center;gap:11px;margin:12px 0 18px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.embyServerMark{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;color:#84e0c2;background:rgba(132,224,194,.10);box-shadow:0 0 0 3px rgba(132,224,194,.05)}
+.embyServerText{display:grid;min-width:0;flex:1;gap:3px}
+.embyServerText b{font-size:13px;font-weight:650;color:#f3f6fe;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.embyServerText small{display:flex;align-items:center;gap:6px;font-size:11px;color:#9099b5}
+.embyServerPill{display:inline-block;padding:2px 7px;border-radius:999px;font-size:9.5px;font-weight:750;letter-spacing:.2px;color:#84e0c2;background:rgba(132,224,194,.10)}
+.embyServerMedia{font-size:10px;line-height:1.45;color:#9099b5;text-align:right;max-width:40%}
 .embyCastSection{margin:6px 0 18px}
 .embyDetail .embyCastSection>.section-title{padding:10px 0 9px}
 .embyDetail .embyCast{display:flex;gap:14px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
@@ -305,17 +306,17 @@ body.embyDetailOpen #nav{display:none}
 .embyEpsCount{font-size:11.5px;font-weight:600;letter-spacing:.2px;color:#8f97a4}
 .embyEpsTools{display:flex;align-items:center;gap:8px;min-width:0;margin-left:auto}
 .embySeasonPick{position:relative;display:inline-flex;align-items:center;min-width:0}
-.embyEpsTools .embySeasonBtn{display:inline-flex;align-items:center;gap:6px;height:32px;min-height:32px;padding:0 10px 0 12px;border-radius:10px;background:rgba(13,22,40,.72);border:1px solid #ffffff12;color:#e6e9ee;font-size:12.5px;font-weight:700;letter-spacing:.2px;max-width:132px}
+.embyEpsTools .embySeasonBtn{display:inline-flex;align-items:center;gap:6px;height:32px;min-height:32px;padding:0 10px 0 12px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);color:#e6e9ee;font-size:12.5px;font-weight:700;letter-spacing:.2px;max-width:132px}
 .embyEpsTools .embySeasonBtn>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .embyEpsTools .embySeasonCaret{width:9px;font-size:10px;line-height:1;text-align:center;color:#9aa2ad;transition:transform .18s}
 .embyEpsTools .embySeasonPick.open .embySeasonCaret{transform:rotate(180deg)}
 .embySeasonShade{position:fixed;inset:0;z-index:8;background:none;border:0}
-.embySeasonPop{position:absolute;right:0;top:calc(100% + 8px);z-index:9;min-width:172px;max-height:264px;overflow:auto;padding:6px;border-radius:14px;background:#0e1729;border:1px solid #ffffff1a;box-shadow:0 24px 48px #000a,0 2px 8px #0006}
+.embySeasonPop{position:absolute;right:0;top:calc(100% + 8px);z-index:9;min-width:172px;max-height:264px;overflow:auto;padding:6px;border-radius:14px;background:#11151f;border:1px solid rgba(255,255,255,.10);box-shadow:0 24px 48px #000a,0 2px 8px #0006}
 .embySeasonPop .embySeasonOption{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:0 12px;border-radius:9px;background:none;border:0;color:#d7dbe2;font-size:13px;font-weight:600;text-align:left}
-.embySeasonPop .embySeasonOption.current{background:#ffb4711f;color:#ffcf9c;font-weight:700}
-.embySeasonPop .embySeasonOption.current::after{content:'✓';margin-left:auto;font-size:12px;font-weight:800;color:#ffb471}
+.embySeasonPop .embySeasonOption.current{background:rgba(244,188,174,.14);color:#f4bcae;font-weight:700}
+.embySeasonPop .embySeasonOption.current::after{content:'✓';margin-left:auto;font-size:12px;font-weight:800;color:#f4bcae}
 .embySeasonPop .embySeasonOption.more{justify-content:center;margin-top:4px;padding-top:3px;border-top:1px solid #ffffff10;border-radius:0 0 9px 9px;color:#9aa2ad;font-size:12px}
-.embyViewToggle{display:flex;align-items:center;gap:2px;padding:2px;border-radius:10px;background:rgba(13,22,40,.72);border:1px solid #ffffff12}
+.embyViewToggle{display:flex;align-items:center;gap:2px;padding:2px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
 .embyViewToggle .embyViewBtn{width:30px;height:26px;border-radius:8px;display:grid;place-items:center;padding:0;color:#98a0ac;background:none;transition:background .18s ease,color .18s ease}
 .embyViewToggle .embyViewBtn.current{color:#ffb471;background:#ffb4711f}
 .embyDetail .embyEpisodeSection{margin-top:0}
@@ -323,8 +324,8 @@ body.embyDetailOpen #nav{display:none}
 /* 卡片模式：16:9 横滑缩略图 */
 .embyEpCards{display:flex;gap:10px;overflow-x:auto;padding:4px 1px 10px;margin:6px 0 8px;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .embyEpCards::-webkit-scrollbar{display:none}
-.embyEpCard{flex:0 0 158px;width:158px;min-width:0;padding:0;border-radius:12px;background:#141925;border:1px solid #ffffff10;overflow:hidden;text-align:left;scroll-snap-align:start;display:block}
-.embyEpCard.current{border-color:#ffb46b;box-shadow:0 0 0 1px #ffb46b,0 6px 18px #ff9f5c26}
+.embyEpCard{flex:0 0 158px;width:158px;min-width:0;padding:0;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);overflow:hidden;text-align:left;scroll-snap-align:start;display:block}
+.embyEpCard.current{border-color:#f4bcae;box-shadow:0 0 0 1px #f4bcae,0 6px 18px rgba(244,188,174,.18)}
 .embyEpShot{position:relative;display:block;width:100%;aspect-ratio:16/9;background:#10131a;overflow:hidden}
 .embyEpThumb{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background-position:center;background-size:cover}
 .embyEpThumbFallback{display:block}
@@ -342,7 +343,7 @@ body.embyDetailOpen #nav{display:none}
 .embyEpisodeSection .embyEp.current{color:#21100d;background:linear-gradient(135deg,#ffb9ab,#ff9b8b);border-color:transparent;box-shadow:0 6px 18px #ff8d7a2e;font-weight:800}
 @media(min-width:520px){.embyDetail .embyEpGrid{grid-template-columns:repeat(7,minmax(0,1fr))}}
 /* 本集信息折叠 */
-.embyEpisodeFold{margin:14px 0 8px;border-radius:12px;background:#11151d80;border:1px solid #ffffff12;overflow:hidden}
+.embyEpisodeFold{margin:14px 0 8px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);overflow:hidden}
 .embyEpisodeFold>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;color:#ffc3b9;font-size:13px;font-weight:650;cursor:pointer;list-style:none}
 .embyEpisodeFold>summary::-webkit-details-marker{display:none}
 .embyEpisodeFold>summary::after{content:'＋';font-size:16px;line-height:1;color:#a08a86}

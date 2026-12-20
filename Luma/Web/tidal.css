@@ -523,5 +523,6 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .td .ep-grid + .d-desc{margin-top:16px}
 
 /* 隐藏滚动条（主页面指示器另在 WKWebView 关闭） */
-::-webkit-scrollbar{width:0;height:0}
+html{scrollbar-width:none;-ms-overflow-style:none}
+::-webkit-scrollbar{display:none;width:0;height:0}
 ::-webkit-scrollbar-thumb,::-webkit-scrollbar-track{background:transparent}

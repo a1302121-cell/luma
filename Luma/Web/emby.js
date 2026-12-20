@@ -764,7 +764,7 @@ function embyServerCard(layer){
  if(typeof embyProfile==='undefined'||!embyProfile?.configured)return '';
  const name=embyProfile.serverName||'Emby',who=embyProfile.userName||'';
  const media=embyMediaSummary(layer);
- return `<section class="embyServerCard"><span class="embyServerMark" aria-hidden="true">${icon('library',16)}</span><div class="embyServerText"><b>${escapeText(name)}</b><small>${escapeText(who?who+' · 已连接':'已连接')}</small></div>${media?`<span class="embyServerMedia">${escapeText(media)}</span>`:''}</section>`;
+ return `<section class="embyServerCard"><span class="embyServerMark" aria-hidden="true">${icon('library',15)}</span><div class="embyServerText"><b>${escapeText(name)}</b><small>${who?escapeText(who)+' · ':''}<span class="embyServerPill">已连接</span></small></div>${media?`<span class="embyServerMedia">${escapeText(media)}</span>`:''}</section>`;
 }
 function embyPlayRow(layer,playable){
  const progress=playable?embyResumeProgress(playable):0;
