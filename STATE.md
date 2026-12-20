@@ -101,7 +101,7 @@
 
 ## v0.9.9 真机定位（2026-12-17 22:20，实测 Emby）
 
-- 源：Emby 服务器 `emby1.69yun69.com`，《安乐传》Series 257205，第 1 季第 1 集 item `336084`（MediaSourceId `mediasource_336084`）。容器 mkv，1,758,646,398 字节，时长 2748.576s；视频 h264 Main 1920×1080 5,118,712 bps；音频 eac3 128kbps stereo；字幕 6 条 subrip；PlaybackInfo：SupportsDirectStream=true，SupportsTranscoding=false → App 走 LocalRemux。
+- 源：Emby 服务器 `<Emby 服务器>`，《安乐传》Series 257205，第 1 季第 1 集 item `336084`（MediaSourceId `mediasource_336084`）。容器 mkv，1,758,646,398 字节，时长 2748.576s；视频 h264 Main 1920×1080 5,118,712 bps；音频 eac3 128kbps stereo；字幕 6 条 subrip；PlaybackInfo：SupportsDirectStream=true，SupportsTranscoding=false → App 走 LocalRemux。
 - 关键帧：`ffprobe -skip_frame nokey` 前 36 秒关键帧 pts 0,2,4,6,8,10,12…（基本每 2 秒；个别 1.0/1.52/7.04/34.84）。重封装 `targetNs`=4s → HLS 段约 4–6 秒，起播门槛 2 段 ≈ 8 秒缓冲。
 - 直链 Range 实测（本机到 Emby，同一 URL + X-Emby-Token）：
   - 256KB 串行 × 12：~1.7–2.5s/次，合计约 135 KB/s（TTFB 约 1.0s，固定开销主导）。
