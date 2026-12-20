@@ -871,7 +871,7 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 /* H-14~H-17 主视觉操作 */
 #main:has(.home-top) .hero-actions{gap:var(--ds-space-2)}
 #main:has(.home-top) .btn-main{height:var(--ds-control-h);border-radius:var(--ds-radius-btn);padding:0 var(--ds-space-4);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control)}
-#main:has(.home-top) .btn-glass{width:var(--ds-control-h);height:var(--ds-control-h);padding:0;border-radius:var(--ds-radius-btn);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control)}
+#main:has(.home-top) .btn-glass{width:var(--ds-control-h);height:var(--ds-control-h);padding:0;justify-content:center;border-radius:var(--ds-radius-btn);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control)}
 #main:has(.home-top) .btn-glass svg{width:var(--ds-icon);height:var(--ds-icon)}
 #main:has(.home-top) .hero-dot{border-radius:var(--ds-radius-pill);background:var(--ds-surface-glass-2)}
 #main:has(.home-top) .hero-dot.on{background:var(--ds-selected-grad)}
