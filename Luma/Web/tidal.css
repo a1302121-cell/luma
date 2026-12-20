@@ -611,3 +611,41 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.resume-page .rw svg{width:var(--ds-icon);height:var(--ds-icon);color:var(--ds-text-3)}
 .page.resume-page .empty{display:flex;flex-direction:column;align-items:center;gap:var(--ds-space-2);margin:var(--ds-space-2) 0;padding:var(--ds-space-6);border-radius:var(--ds-radius-card);color:var(--ds-text-3);font-size:var(--ds-font-meta);text-align:center;background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass)}
 .page.resume-page .empty svg{width:var(--ds-icon-strong);height:var(--ds-icon-strong);color:var(--ds-text-3)}
+/* ---------- P-04 模块中心 / 服务设置 ---------- */
+.page.modulePage .page-top{margin:0;padding:var(--ds-space-2) 0 var(--ds-space-4)}
+.page.modulePage .page-top .kicker{margin:0;font-size:var(--ds-font-micro);letter-spacing:var(--ds-tracking-label);color:var(--ds-text-3)}
+.page.modulePage .page-top h1{margin:var(--ds-space-1) 0;font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);color:var(--ds-text)}
+.page.modulePage .page-top p{margin:0;font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.modulePage .about{margin:0 0 var(--ds-space-5);padding:var(--ds-card-pad);border-radius:var(--ds-radius-card);border:1px solid var(--ds-border-glass);background:var(--ds-surface-glass)}
+.page.modulePage .about p{font-size:var(--ds-font-body);line-height:1.65;color:var(--ds-text-2)}
+.page.modulePage .about p+p{margin-top:var(--ds-space-2)}
+.page.modulePage .about small{display:block;margin-top:var(--ds-space-2);padding:0;border-radius:0;background:none;font-size:var(--ds-font-meta);letter-spacing:0;color:var(--ds-text-3)}
+.page.modulePage .inline{padding:0 0 var(--ds-space-5)}
+.page.modulePage .inline .btn{min-height:var(--ds-control-h);padding:0 var(--ds-space-4);border-radius:var(--ds-radius-btn);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control)}
+.page.modulePage .sec-line{margin:var(--ds-space-6) 0 var(--ds-space-3);padding:0}
+.page.modulePage .sec-line span{font-size:var(--ds-font-meta);letter-spacing:0;color:var(--ds-text-3)}
+.page.modulePage .moduleRow{margin:var(--ds-space-2) 0;padding:var(--ds-space-3) var(--ds-card-pad);gap:var(--ds-space-3);border-radius:var(--ds-radius-card);border:1px solid var(--ds-border-glass);background:var(--ds-surface-glass)}
+.page.modulePage .moduleRow .moduleOpen strong{margin:0;font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);letter-spacing:0;color:var(--ds-text)}
+.page.modulePage .moduleRow .moduleOpen small{margin-top:var(--ds-space-1);font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.modulePage .moduleRow .pill{min-width:64px;height:var(--ds-chip-h);padding:0 var(--ds-chip-pad-x);border-radius:var(--ds-radius-pill);border:1px solid var(--ds-border-glass);background:var(--ds-surface-glass);color:var(--ds-text-3);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control)}
+.page.modulePage .moduleRow .pill.on{border-color:transparent;background:var(--ds-selected-grad);color:var(--ds-on-accent)}
+.page.modulePage .moduleRow .moduleTrash{width:var(--ds-control-sm);height:var(--ds-control-sm);padding:0;border-radius:var(--ds-radius-control);border:1px solid var(--ds-border-glass);background:var(--ds-surface-glass);color:var(--ds-text-3)}
+.page.modulePage .moduleRow .moduleTrash svg{width:var(--ds-icon-sm);height:var(--ds-icon-sm)}
+.page.modulePage .moduleDemo{margin-top:var(--ds-space-2);padding:var(--ds-space-3) var(--ds-card-pad);gap:var(--ds-space-3);border-radius:var(--ds-radius-card)}
+.page.modulePage .moduleDemo strong{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control)}
+.page.modulePage .moduleDemo small{margin-top:var(--ds-space-1);font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.modulePage .moduleDemo .btn{min-height:var(--ds-control-h);padding:0 var(--ds-space-4);border-radius:var(--ds-radius-btn);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control)}
+.page.modulePage .empty{display:flex;flex-direction:column;align-items:center;gap:var(--ds-space-2);margin:var(--ds-space-2) 0;padding:var(--ds-space-6);border-radius:var(--ds-radius-card);border:1px solid var(--ds-border-glass);background:var(--ds-surface-glass);color:var(--ds-text-2);font-size:var(--ds-font-body);text-align:center}
+.page.modulePage .empty svg{width:var(--ds-icon-strong);height:var(--ds-icon-strong);margin:0;color:var(--ds-text-3)}
+.page.modulePage .empty small{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.modulePage .empty .btn,.page.modulePage .empty .pill{margin-top:var(--ds-space-2)}
+.page.modulePage .moduleError{margin:0 0 var(--ds-space-3);padding:var(--ds-space-3) var(--ds-card-pad);border-radius:var(--ds-radius-card);font-size:var(--ds-font-meta);line-height:1.5}
+.page.modulePage details.extSettings{margin-top:var(--ds-space-3);padding:0 var(--ds-card-pad);border-radius:var(--ds-radius-card);border:1px solid var(--ds-border-glass);background:var(--ds-surface-glass)}
+.page.modulePage details.extSettings summary{padding:var(--ds-space-3) 0;font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text)}
+.page.modulePage details.extSettings summary small{margin-left:var(--ds-space-1);font-size:var(--ds-font-meta);font-weight:400;color:var(--ds-text-3)}
+.page.modulePage details.extSettings .hint{font-size:var(--ds-font-meta);line-height:1.6;color:var(--ds-text-3)}
+.page.modulePage details.extSettings label{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.modulePage details.extSettings input{height:var(--ds-control-h);padding:0 var(--ds-space-3);border-radius:var(--ds-radius-control);border:1px solid var(--ds-border-glass);background:rgba(0,0,0,.25);font-size:16px;color:var(--ds-text)}
+.page.modulePage details.extSettings .inline{margin-top:var(--ds-space-3);padding-bottom:var(--ds-space-4);gap:var(--ds-space-2)}
+.page.modulePage details.extSettings .pill{height:var(--ds-control-h);padding:0 var(--ds-space-4);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control)}
+.page.modulePage details.extSettings .pill.on{border-color:transparent;background:var(--ds-selected-grad);color:var(--ds-on-accent)}
