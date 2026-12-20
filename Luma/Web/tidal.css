@@ -778,7 +778,7 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail .embyPlayRow{margin-top:var(--ds-space-4);gap:var(--ds-space-2)}
 .page.embyDetail .embyPlayBtn{border-radius:var(--ds-radius-btn);font-size:var(--ds-font-body);font-weight:var(--ds-weight-strong);padding-left:var(--ds-space-4);padding-right:var(--ds-space-4)}
 .page.embyDetail .embyPlayBtn svg{width:var(--ds-icon);height:var(--ds-icon)}
-.page.embyDetail .embyQualityBadge{padding:var(--ds-space-1) var(--ds-space-2);border-radius:var(--ds-radius-xs);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-strong)}
+.page.embyDetail .embyQualityBadge{padding:var(--ds-space-1) var(--ds-space-2);border-radius:var(--ds-radius-xs);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-strong);color:var(--ds-text-2);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass)}
 
 /* 简介与提示 */
 .page.embyDetail .embySynopsisMore{position:relative;padding:2px 0;font-size:var(--ds-font-meta);font-weight:var(--ds-weight-strong);color:var(--ds-text-2)}
@@ -812,7 +812,6 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail .embyMediaSource{padding:var(--ds-space-3) 0;gap:var(--ds-space-2);border-color:var(--ds-border-glass)}
 .page.embyDetail .embyMediaSource>b{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text)}
 .page.embyDetail .embyMediaSource>small{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
-.page.embyDetail .embyQualityBadge{color:var(--ds-text-2);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass)}
 .page.embyDetail .embyQualityBadge:first-child{color:var(--ds-text-2);background:var(--ds-surface-glass);border-color:var(--ds-border-glass)}
 .page.embyDetail .embyMediaTrack{gap:var(--ds-space-1)}
 .page.embyDetail .embyMediaTrack b{font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);color:var(--ds-text)}
