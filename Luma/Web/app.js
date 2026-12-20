@@ -27,7 +27,7 @@ const playBtn=(id,wide=false,group='')=>act('play:'+id+':'+group,icon('play',17)
 function info(f){return `<div class="meta"><span>${f.year}</span><span>${f.types.join(' · ')}</span><span>${f.duration}</span></div>`}
 const discover=()=>`<div class="brand">${brand}映屿</div>`;
 function shelf(title,items,more='',label='全部'){return `<section class="shelf"><div class="section-title"><h2>${title}</h2>${more?act(more,label+icon('next',14)):''}</div><div class="scroll">${items}</div></section>`}
-const foot='<div class="foot">映屿 0.11.39 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
+const foot='<div class="foot">映屿 0.11.40 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
 function home(){
  const cont=recent().filter(id=>progress(id)>0);
  const hour=new Date().getHours(),greet=hour<6?'夜深了':hour<12?'早上好':hour<18?'下午好':'晚上好';
@@ -102,9 +102,11 @@ function details(id,moduleItem){let f=byId[id],i=groupIdx(id),c=collections[i];
 
 const header=t=>`<div class="head">${circle('back','back','返回')}<b>${t}</b>${circle('tab:home','home','回到首页')}</div>`;
 function results(){const q=query.trim(),r=films.filter(f=>[f.title,f.en,f.year,...f.types].join(' ').toLowerCase().includes(q.toLowerCase()));const g=$('#results');if(g)g.innerHTML=r.length?r.map(f=>filmCard(f.id)).join(''):`<div class="empty">${icon('search',30)}没有匹配的影片</div>`;const h=g&&g.closest('.sec')&&g.closest('.sec').querySelector('.sec-head');if(h)h.innerHTML=`<h3>${q?'搜索结果':'全部影片'}</h3><span>${r.length} 部</span>`;const c=document.querySelector('.clearBtn');if(c)c.hidden=!q}
-function about(){return screenPage(pageHead('About','关于映屿','版本、片源与许可')+`<div class="about">${discover()}<p>v0.11.39 · 个人试用版</p><p>内置 8 部开放电影的节选。片单中的每一集是独立短片。仅在此设备保存样片的收藏和播放记录。本地文件和网络直链不会加入历史。</p><p>${native?'iOS 系统播放器':'WebKit 网页预览'} · 播放格式取决于设备。内置离线片单可直接播放；导入 Rex 模块后可在模块中心启用，模块在独立沙箱中运行，仅能访问 HTTPS 公网地址。模块提供的外挂字幕与弹幕会在系统播放器上叠加显示。</p></div><div class="about license"><h3>影片与美术署名</h3><p>© Blender Foundation / Blender Studio，Spring 导演 Andy Goralczyk。视频选段通过 Wikimedia Commons 获取，封面和字标来自各影片项目页。为试播截取转码，配图有裁切、调色与排版。</p><p>《宇宙洗衣店》相关素材及改编采用 CC BY-SA 3.0，其他 7 部采用 CC BY 4.0。</p><p>https://creativecommons.org/licenses/by/4.0/<br>https://creativecommons.org/licenses/by-sa/3.0/</p>${films.map(f=>`<p>${f.en}<br><small>https://studio.blender.org/projects/${f.slug}/</small></p>`).join('')}</div>`)}
+function about(){return screenPage(pageHead('About','关于映屿','版本、片源与许可')+`<div class="about">${discover()}<p>v0.11.40 · 个人试用版</p><p>内置 8 部开放电影的节选。片单中的每一集是独立短片。仅在此设备保存样片的收藏和播放记录。本地文件和网络直链不会加入历史。</p><p>${native?'iOS 系统播放器':'WebKit 网页预览'} · 播放格式取决于设备。内置离线片单可直接播放；导入 Rex 模块后可在模块中心启用，模块在独立沙箱中运行，仅能访问 HTTPS 公网地址。模块提供的外挂字幕与弹幕会在系统播放器上叠加显示。</p></div><div class="about license"><h3>影片与美术署名</h3><p>© Blender Foundation / Blender Studio，Spring 导演 Andy Goralczyk。视频选段通过 Wikimedia Commons 获取，封面和字标来自各影片项目页。为试播截取转码，配图有裁切、调色与排版。</p><p>《宇宙洗衣店》相关素材及改编采用 CC BY-SA 3.0，其他 7 部采用 CC BY 4.0。</p><p>https://creativecommons.org/licenses/by/4.0/<br>https://creativecommons.org/licenses/by-sa/3.0/</p>${films.map(f=>`<p>${f.en}<br><small>https://studio.blender.org/projects/${f.slug}/</small></p>`).join('')}</div>`)}
 function lock(){document.body.classList.toggle('lock',!watch.hidden||!popup.hidden)}
-function showLayer(focus=false){let l=layers.at(-1);document.body.classList.toggle('embyDetailOpen',l?.kind==='embyDetail');stopDiscovery();popup.hidden=!l;lock();if(!l){popup.innerHTML='';layerDepth=0;cancelExternal();return}
+function showLayer(focus=false){let l=layers.at(-1);document.body.classList.toggle('embyDetailOpen',l?.kind==='embyDetail');stopDiscovery();popup.hidden=!l;lock();if(!l){popup.innerHTML='';layerDepth=0;cancelExternal();popup.style.transition='none';popup.style.transform='';popup.style.opacity='';requestAnimationFrame(()=>{popup.style.transition=''});return}
+ // 打开新层前清掉上一次手势可能留下的位移，避免弹层停在半屏。
+ if(!popup.dataset.sliding&&(popup.style.transform||popup.style.opacity)){popup.style.transition='none';popup.style.transform='';popup.style.opacity='';requestAnimationFrame(()=>{if(!popup.dataset.sliding)popup.style.transition=''})}
  // 层级变化时给一层轻量过渡：进入从右侧浮入，返回从左侧浮回，
  // 不再靠手势也显得连贯（手势滑出时由 app.js 末尾的动画负责，跳过这里）。
  const depth=layers.length;
@@ -249,19 +251,28 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
  const EDGE=44;       // 必须从左缘 EDGE 像素内开始
  const TRIGGER=76;    // 横向位移超过这个值才返回
  const MAX_DRAG=60;   // 跟手位移上限，超出部分打折，避免整页飞出
- let sx=0,sy=0,dx=0,dy=0,tracking=false,armed=false,dragging=false;
+ let sx=0,sy=0,dx=0,dy=0,tracking=false,armed=false,dragging=false,sliding=false,slideTimer=0,lastTouchAt=0;
  const blocked=t=>!!(t.closest&&t.closest('.scroll,.tmdbEpGrid,.embyEpGrid,.embyEpCards,.embySeasons,.extRanges,select,input,textarea,.dots'));
  const ease='transform .24s cubic-bezier(.32,.72,0,1),opacity .24s ease';
  function reset(withEase){
+  if(sliding)return;
+  host.classList.remove('layerIn','layerBack');
   host.style.transition=withEase?ease:'none';
   host.style.transform='';
   host.style.opacity='';
-  if(withEase)setTimeout(()=>{host.style.transition=''},260);
+  if(withEase)setTimeout(()=>{if(!dragging&&!sliding)host.style.transition=''},260);
  }
+ // 手势被打断（多指、来电、下拉通知、触摸丢失等）时兜底复位，绝不让弹层停在半屏。
+ function abortGesture(){tracking=false;armed=false;dragging=false;reset(true)}
  host.addEventListener('touchstart',e=>{
-  if(e.touches.length!==1){tracking=false;return}
+  lastTouchAt=Date.now();
+  if(e.touches.length!==1){
+   // 多指：若上一次是拖动中被打断，必须复位，否则弹层停在半屏。
+   if(dragging||host.style.transform)abortGesture();
+   tracking=false;return;
+  }
   const t=e.touches[0];
-  tracking=layers.length>0&&!blocked(e.target);
+  tracking=layers.length>0&&!sliding&&!blocked(e.target);
   if(!tracking)return;
   // 进场动画带 fill:both，会盖住内联 transform，先摘掉再跟手。
   host.classList.remove('layerIn','layerBack');
@@ -270,7 +281,9 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
   armed=sx<=EDGE;dragging=false;
  },{passive:true});
  host.addEventListener('touchmove',e=>{
-  if(!tracking||!armed||e.touches.length!==1)return;
+  lastTouchAt=Date.now();
+  if(!tracking||!armed)return;
+  if(e.touches.length!==1){abortGesture();return}
   const t=e.touches[0];
   dx=t.clientX-sx;dy=t.clientY-sy;
   // 先判方向：竖向意图明确就让给滚动。
@@ -286,7 +299,11 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
   host.style.opacity=String(Math.max(.55,1-dx/460));
  },{passive:true});
  const finish=e=>{
-  if(!tracking||!armed){tracking=false;return}
+  if(!tracking||!armed){
+   // 未处于返回手势，但若曾拖动留下位移，也要复位。
+   if(dragging||host.style.transform)abortGesture();
+   tracking=false;return;
+  }
   const t=e.changedTouches[0];
   const fx=t.clientX-sx,fy=t.clientY-sy;
   const wasDragging=dragging;
@@ -294,19 +311,41 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
   if(!wasDragging){reset(false);return}
   if(fx>TRIGGER&&Math.abs(fx)>Math.abs(fy)*1.2){
    // 越过阈值：顺势滑出屏幕，先把下层渲染好再复位，避免内容闪一下。
+   sliding=true;host.dataset.sliding='1';
    host.style.transition='transform .22s cubic-bezier(.4,0,.9,.4),opacity .2s ease';
    host.style.transform='translate3d(100%,0,0)';
    host.style.opacity='0';
-   setTimeout(()=>{
+   clearTimeout(slideTimer);
+   const settle=()=>{
+    clearTimeout(slideTimer);slideTimer=0;
+    if(!sliding)return;
     host.style.transition='none';
-    popLayer(true);        // 下层内容已在屏幕外渲染完成，跳过进入动画
-    host.style.transform='';host.style.opacity='';
-    requestAnimationFrame(()=>{host.style.transition=''});
-   },215);
+    try{popLayer(true)}finally{        // 下层内容已在屏幕外渲染完成，跳过进入动画
+     sliding=false;delete host.dataset.sliding;
+     host.style.transform='';host.style.opacity='';
+     requestAnimationFrame(()=>{if(!dragging)host.style.transition=''});
+    }
+   };
+   slideTimer=setTimeout(settle,215);
+   // 被系统冻结后定时器可能延迟，后台恢复时立即结算。
+   document.addEventListener('visibilitychange',()=>{if(sliding&&document.visibilityState==='visible')settle()},{once:true});
   }else{
    reset(true);
   }
  };
  host.addEventListener('touchend',finish,{passive:true});
- host.addEventListener('touchcancel',()=>{tracking=false;armed=false;dragging=false;reset(true)},{passive:true});
+ host.addEventListener('touchcancel',abortGesture,{passive:true});
+ // 看门狗：不是手势进行中却残留位移/透明度（半屏、点不动），一律清掉。
+ // 超过 1.2 秒没有新的触摸事件，说明手势已经中断（touchend 丢失），直接复位。
+ const heal=()=>{
+  if(sliding&&host.hidden){sliding=false;delete host.dataset.sliding;clearTimeout(slideTimer);host.style.transform='';host.style.opacity='';return}
+  if(!sliding&&(!dragging||Date.now()-lastTouchAt>1200)&&(host.style.transform||host.style.opacity)){abortGesture()}
+ };
+ const healTimer=setInterval(heal,600);
+ // 单元测试在 Node 里跑，定时器不能阻止进程退出。
+ if(healTimer&&healTimer.unref)healTimer.unref();
+ window.addEventListener('pageshow',heal);
+ window.addEventListener('resize',heal);
+ window.addEventListener('orientationchange',()=>setTimeout(heal,120));
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')heal()});
 })();

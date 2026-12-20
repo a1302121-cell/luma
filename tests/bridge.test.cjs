@@ -9,7 +9,7 @@ function preview(useNative=true){
   const nodes=new Map(),messages=[],stored=new Map(),events={};
   const el=key=>{
     if(!nodes.has(key))nodes.set(key,{
-      hidden:true,open:false,innerHTML:'',value:'',classList:{toggle(){}},
+      hidden:true,open:false,innerHTML:'',value:'',style:{},dataset:{},classList:{toggle(){},remove(){}},
       addEventListener(){},querySelectorAll(){return []},showModal(){this.open=true},
       focus(){},select(){this.selected=true},close(){this.open=false},click(){this.onclick?.()}
     });
@@ -20,7 +20,7 @@ function preview(useNative=true){
     document:{querySelector:el,body:el('body'),hidden:false,addEventListener:(k,fn)=>{events[k]=fn}},
     localStorage:{getItem:k=>stored.get(k),setItem:(k,d)=>stored.set(k,d)},
     navigator:{onLine:true},performance:{now:()=>0},URL,
-    addEventListener(){},scrollY:0,scrollTo(){},clearInterval,clearTimeout,setTimeout,console
+    addEventListener(){},scrollY:0,scrollTo(){},clearInterval,clearTimeout,setInterval,setTimeout,requestAnimationFrame:fn=>setTimeout(fn,0),console
   });
   context.window=context;
   const run=code=>vm.runInContext(code,context);
