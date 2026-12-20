@@ -463,3 +463,13 @@ test('真实热门列表：20 条都能渲染，海报走 TMDB 图片域名', as
   // 热门榜随时会变，这里只断言结构与首条真实片名都存在。
   assert.match(html, new RegExp(popular.results[0].title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });
+
+test('原生网页桥只在主线程访问 WKWebView', () => {
+  const source = readFileSync(join(__dirname, '../Luma/main.m'), 'utf8');
+  const match = source.match(/- \(void\)replyTo:\(NSString \*\)function token:\(NSNumber \*\)token reply:\(NSDictionary \*\)reply \{([\s\S]*?)\n\}/);
+  assert.ok(match, '应找到统一网页桥回复方法');
+  const body = match[1];
+  assert.match(body, /\[NSThread isMainThread\]/, '应判断当前是否主线程');
+  assert.match(body, /dispatch_async\(dispatch_get_main_queue\(\), deliver\)/, '后台回包必须切到主队列');
+  assert.match(body, /\[web callAsyncJavaScript:/, 'WKWebView 调用应由主线程投递块执行');
+});

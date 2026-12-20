@@ -464,11 +464,20 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     [self replyTo:@"lumaExternalReply" token:token reply:reply];
 }
 - (void)replyTo:(NSString *)function token:(NSNumber *)token reply:(NSDictionary *)reply {
-    NSDictionary *payload=reply ?: @{};
-    NSString *script=[NSString stringWithFormat:@"window.%@?.(token, reply)", function];
-    [self.web callAsyncJavaScript:script
-        arguments:@{@"token":token ?: @0, @"reply":payload} inFrame:nil
-        inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+    NSDictionary *payload=[reply copy] ?: @{};
+    NSString *callback=[function copy] ?: @"";
+    NSNumber *value=[token copy] ?: @0;
+    dispatch_block_t deliver=^{
+        WKWebView *web=self.web;
+        if (!web) return;
+        NSString *script=[NSString stringWithFormat:@"window.%@?.(token, reply)", callback];
+        [web callAsyncJavaScript:script
+            arguments:@{@"token":value, @"reply":payload} inFrame:nil
+            inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+    };
+    // NSURLSession 与模块沙箱的 completion 可能在后台队列；WKWebView 只能从主线程操作。
+    if ([NSThread isMainThread]) deliver();
+    else dispatch_async(dispatch_get_main_queue(), deliver);
 }
 - (void)runModule:(NSDictionary *)message {
     NSNumber *token=message[@"token"];
