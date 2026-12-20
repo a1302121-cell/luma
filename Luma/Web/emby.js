@@ -774,8 +774,7 @@ function embyPlayRow(layer,playable){
  const episode=embyEpisodeNumber(playable);
  const resume=progress>0||(layer.resumeEpisodeId===playable.Id&&!playable.UserData?.Played);
  const text=layer.playingId?'正在准备…':(resume?'继续播放':'播放')+(episode?` 第 ${episode} 集`:'');
- const compat=act('embyCompat:'+encodeURIComponent(playable.Id),'兼容播放（HLS）','embyCompatBtn','',layer.playingId?'disabled':'');
- return `<div class="embyPlayRow">${act('embyPlay:'+encodeURIComponent(playable.Id),`<span class="embyPlayLabel">${icon('play',15)}${escapeText(text)}</span>${progress>0?`<span class="embyPlayBar" aria-hidden="true"><b style="width:${progress.toFixed(1)}%"></b></span>`:''}`,'embyPlayBtn','',layer.playingId?'disabled':'')}${quality}</div><div class="embyPlayAlt">${compat}</div>`;
+ return `<div class="embyPlayRow">${act('embyPlay:'+encodeURIComponent(playable.Id),`<span class="embyPlayLabel">${icon('play',15)}${escapeText(text)}</span>${progress>0?`<span class="embyPlayBar" aria-hidden="true"><b style="width:${progress.toFixed(1)}%"></b></span>`:''}`,'embyPlayBtn','',layer.playingId?'disabled':'')}${quality}</div>`;
 }
 function embyPlayErrorMarkup(layer){
  const error=layer?.playError,text=typeof error==='string'?error:error?.text||'';
@@ -821,6 +820,7 @@ function embyEpisodeSection(layer,selected){
  if(!layer.seriesId)return '';
  const seasons=layer.seasons||{items:[]},episodes=layer.episodes||{items:[]};
  const page=embyPageControls(layer,'episodes',EMBY_EPISODE_SIZE,'集');
+ const totalEpisodes=Number(episodes.total)>0?Math.floor(Number(episodes.total)):(episodes.items||[]).length;
  const mode=layer.epViewMode==='grid'?'grid':'card';
  const seasonPick=embySeasonPicker(layer);
  const viewToggle=`<div class="embyViewToggle" role="group" aria-label="选集显示方式">${act('embyEpView:grid',icon('library',16),'embyViewBtn'+(mode==='grid'?' current':''),'',`aria-pressed="${mode==='grid'}" title="网格模式"`)}${act('embyEpView:card',icon('player',16),'embyViewBtn'+(mode==='card'?' current':''),'',`aria-pressed="${mode==='card'}" title="卡片模式"`)}</div>`;
@@ -829,7 +829,7 @@ function embyEpisodeSection(layer,selected){
   if(mode==='grid')return act('embyEpisode:'+encodeURIComponent(row.Id),escapeText(String(number)),'embyEp'+(on?' current':''),'',`aria-pressed="${on}" aria-label="${escapeText('第 '+number+' 集 '+(row.Name||''))}" title="${escapeText(row.Name||'')}"`);
   return embyEpCardMarkup(row,on,number);
  }).join('');
- return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集</h2><div class="embyEpsTools">${seasonPick}${viewToggle}</div></div>${seasons.error?`<div class="embyNotice">${escapeText(seasons.error)}${act('embySeasonsRetry','重试读取季','pill')}</div>`:''}${!seasons.loading&&!seasons.error&&!seasons.items?.length?'<p class="hint">未提供分季信息，尝试显示剧集直属单集。</p>':''}${episodes.loading?'<p class="hint" role="status">正在读取分集…</p>':''}${episodes.error?`<div class="embyNotice">${escapeText(episodes.error)}${act('embyEpisodesRetry','重试读取分集','pill')}</div>`:''}${page.ranges}<div class="${mode==='grid'?'embyEpGrid':'embyEpCards'}">${rows}</div>${page.more}${!episodes.loading&&!episodes.error&&!episodes.items?.length?'<p class="hint">暂无可显示的单集，可稍后重试。</p>':''}</section>`;
+ return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集${totalEpisodes>0?`<small class="embyEpsCount">共 ${totalEpisodes} 集</small>`:''}</h2><div class="embyEpsTools">${seasonPick}${viewToggle}</div></div>${seasons.error?`<div class="embyNotice">${escapeText(seasons.error)}${act('embySeasonsRetry','重试读取季','pill')}</div>`:''}${!seasons.loading&&!seasons.error&&!seasons.items?.length?'<p class="hint">未提供分季信息，尝试显示剧集直属单集。</p>':''}${episodes.loading?'<p class="hint" role="status">正在读取分集…</p>':''}${episodes.error?`<div class="embyNotice">${escapeText(episodes.error)}${act('embyEpisodesRetry','重试读取分集','pill')}</div>`:''}${page.ranges}<div class="${mode==='grid'?'embyEpGrid':'embyEpCards'}">${rows}</div>${page.more}${!episodes.loading&&!episodes.error&&!episodes.items?.length?'<p class="hint">暂无可显示的单集，可稍后重试。</p>':''}</section>`;
 }
 function embyEpisodeFold(layer,selected){
  if(!selected)return '';

@@ -98,13 +98,13 @@
     if (audio.length) [parts addObject:audio];
     NSString *label = parts.count ? [parts componentsJoinedByString:@" / "] : @"未知格式";
     NSString *prefix = [NSString stringWithFormat:@"无法播放：片源为 %@，本机系统播放器不支持该编码。", label];
-    if (!aether) prefix = [prefix stringByAppendingString:@"可点「Aether 内核」用内置解码播放。"];
+    if (!aether) prefix = [prefix stringByAppendingString:@"内置 Aether 内核也不支持该片源。"];
     if (![source[@"SupportsTranscoding"] boolValue])
         return [prefix stringByAppendingString:@"Emby 服务器未开启转码（当前账号可能没有转码权限），请让管理员开启视频/音频转码或重封装后再试。"];
     if (!embyString(source[@"TranscodingUrl"]).length)
-        return [prefix stringByAppendingString:force ? @"兼容播放（HLS）没有取得转码地址，请稍后重试或让管理员检查 Emby 转码配置。" : @"可点「兼容播放（HLS）」再试，或让管理员检查 Emby 转码配置。"];
-    if (force) return [prefix stringByAppendingString:@"兼容播放（HLS）的转码流仍不可用，请稍后重试或更换片源。"];
-    return [prefix stringByAppendingString:@"可点「兼容播放（HLS）」让服务器转码后再试。"];
+        return [prefix stringByAppendingString:force ? @"HLS 转码没有取得转码地址，请稍后重试或让管理员检查 Emby 转码配置。" : @"Emby 没有返回转码地址，请稍后重试或让管理员检查 Emby 转码配置。"];
+    if (force) return [prefix stringByAppendingString:@"HLS 转码流仍不可用，请稍后重试或更换片源。"];
+    return [prefix stringByAppendingString:@"请稍后重试或更换片源。"];
 }
 - (void)playbackFor:(NSString *)itemId completion:(void (^)(NSDictionary *))completion {
     [self preparePlaybackFor:itemId forceTranscode:NO completion:completion];

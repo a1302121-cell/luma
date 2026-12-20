@@ -189,7 +189,7 @@ test('电影独立详情不用 TMDB，海报背景评分简介演员与缺字段
   p.context.embyDetailLayer(layer);const html=p.el('#overlay').innerHTML;
   assert.match(html,/embyHero/);assert.match(html,/embyBackdrop/);assert.match(html,/自己的简介 &lt;script&gt;/);
   assert.match(html,/演员甲/);assert.match(html,/★ 8.3/);assert.match(html,/90 分钟/);
-  assert.match(html,/动作/);assert.match(html,/embyPlay:m1/);assert.match(html,/兼容播放（HLS）/);
+  assert.match(html,/动作/);assert.match(html,/embyPlay:m1/);assert.doesNotMatch(html,/兼容播放/);
   assert.doesNotMatch(html,/缓存片段限制|DTS\/TrueHD/);
   assert.match(html,/embyCastSection/);assert.match(html,/embyCastCard/);assert.match(html,/主角/);
   assert.equal(p.messages.some(m=>m.kind==='tmdbGet'),false);
@@ -236,6 +236,10 @@ test('切季旧响应隔离；季集多时服务端分页与本地范围网格�
   assert.equal((html.match(/class="embyEpCard(?: current)?"/g)||[]).length,30);assert.match(html,/loading="lazy"/);
   p.context.embySetEpisodeView(l,'grid');assert.equal(l.epViewMode,'grid');p.context.embyDetailLayer(l);html=p.el('#overlay').innerHTML;
   assert.equal((html.match(/class="embyEp(?: current)?"/g)||[]).length,30);assert.ok(l.episodes.items.length>30);assert.match(html,/data-emby-range="episodes:/);assert.match(html,/class="embyRange current"/);
+  assert.match(html,/embyEpsCount">共 121 集/);
+  p.context.embyJumpRange(l,'episodes',1);await settle();
+  assert.equal(l.episodes.group,1);
+  assert.match(p.context.embyPageControls(l,'episodes',30,'集').ranges,/data-emby-range="episodes:1" aria-pressed="true"/);
   l.seasons.hasMore=true;l.seasons.nextStart=2;
   const seasonMore=p.context.embyLoadSeasons(l,true);assert.equal(query(last(p).path).get('Limit'),'24');
   assert.equal(query(last(p).path).get('StartIndex'),'2');
@@ -375,13 +379,14 @@ test('真实 app.js 操作分派与 embyDetail kind、popLayer 失效均已接�
   const p=page(true,true);profile(p);const l=home(p,{items:[movie]});
   p.click('embyItem:m1');const dl=p.run('layers.at(-1)');assert.equal(dl.kind,'embyDetail');
   reply(p,movie);await settle();p.context.showLayer();assert.match(p.el('#overlay').innerHTML,/Emby 详情/);
-  p.click('embyCompat:m1');assert.equal(last(p,'embyPlay').forceTranscode,true);playReply(p);await settle();
+  p.click('embyPlay:m1');assert.equal(last(p,'embyPlay').forceTranscode,false);assert.equal(last(p,'embyPlay').aether,true);playReply(p);await settle();
   assert.equal(p.sent[0].origin,'emby');assert.equal(p.sent[0].itemId,'m1');
   const seq=dl.seq;p.context.popLayer();assert.equal(dl.seq>seq,true);assert.equal(p.run('layers.at(-1)')===l,true);
   p.click('embyType:Series');assert.equal(query(last(p).path).get('IncludeItemTypes'),'Series');reply(p,{Items:[]});await settle();
   const source=read('app.js');for(const action of ['embyLibrary','embyMode','embyClear','embyMore','embySeason','embyEpisode',
     'embyEpisodeDetail','embyMediaRetry','embySeasonsMore','embyEpisodesMore','embySeasonsRetry','embyEpisodesRetry','embySignOutPage'])assert.match(source,new RegExp("case '"+action+"'"));
   assert.match(source,/if\(kind==='embyDetail'\)embyDetailLayer\(l\)/);
+  assert.match(source,/case 'embyRange':.*Number\(y\)/);
   assert.match(source,/embyInvalidate\(previous\)/);
 });
 
