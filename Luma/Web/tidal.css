@@ -535,7 +535,7 @@ nav#nav .tab.on svg{color:var(--ds-accent)}
 nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 
 /* P-02 片库页：原型 .td 选择器优先级更高，统一用 .page.libPage 提权；数值全部来自 DESIGN.md */
-.page.libPage .page-top{padding:var(--ds-space-2) 0 var(--ds-space-4)}
+.page.libPage .page-top{padding:var(--ds-space-2) 0 calc(var(--ds-space-4) - 2px)}/* 标题底→内容顶 32px，与记录页一致 */
 .page.libPage .page-top .kicker{margin:0;font-size:var(--ds-font-micro);letter-spacing:var(--ds-tracking-label);color:var(--ds-text-3)}
 .page.libPage .page-top h1{margin:var(--ds-space-1) 0;font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);color:var(--ds-text)}
 .page.libPage .page-top p{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
@@ -554,7 +554,7 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.libPage .empty b{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text)}
 
 /* P-03 我的页：原型 .td 选择器优先级更高，统一用 .page.mePage 提权；数值全部来自 DESIGN.md */
-.page.mePage .page-top{padding:var(--ds-space-2) 0 var(--ds-space-4)}
+.page.mePage .page-top{padding:var(--ds-space-2) 0 calc(var(--ds-space-4) - 2px)}/* 标题底→内容顶 32px，与记录页一致 */
 .page.mePage .page-top .kicker{margin:0;font-size:var(--ds-font-micro);letter-spacing:var(--ds-tracking-label);color:var(--ds-text-3)}
 .page.mePage .page-top h1{margin:var(--ds-space-1) 0;font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);color:var(--ds-text)}
 .page.mePage .page-top p{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
