@@ -835,7 +835,7 @@ function shMeta(item){
 }
 // 先展示全局项，即使片库请求失败也可以改设置。
 async function inspectExternal(layer){
- popup.innerHTML=`<div class="page">${header(escapeText(layer.title))}<div id="extBody"><div class="empty">正在读取模块…</div></div></div>`;
+ popup.innerHTML=`<div class="page">${header(escapeText(layer.title))}<div id="extBody"><div class="empty loading" role="status">正在读取模块…</div></div></div>`;
  const reply=await runExternal(layer.moduleId,{op:'inspect'});
  if(layers.at(-1)!==layer||reply.error==='cancelled')return;
  if(!reply.ok||!reply.view){renderExternalError(layer,reply.error||'entry');return}
@@ -930,14 +930,14 @@ async function loadExternal(layer){
  cancelExternal();
  const body=$('#extBody'),{page,keyword,pages}=layer;
  if(!body)return;
- if(!keyword&&!layer.entryId){body.innerHTML='<div class="empty">输入关键词开始搜索</div>';return}
+ if(!keyword&&!layer.entryId){body.innerHTML=`<div class="empty">${icon('search',24)}<b>搜索内容</b><small>输入关键词后在模块中查找。</small></div>`;return}
  const request={op:keyword?'search':'list',page,offset:layer.offsets[page]||0,view:1,
   params:{...layer.shared,...(keyword?layer.searchParams:layer.local)}};
  if(keyword)request.keyword=keyword;else request.entryId=layer.entryId;
  let reply=pages.get(page);
  if(!reply){
   layer.reply=null;
-  body.innerHTML='<div class="empty" role="status">正在加载…</div>';
+  body.innerHTML='<div class="empty loading" role="status">正在加载…</div>';
   reply=await runExternal(layer.moduleId,request);
   if(layers.at(-1)!==layer||layer.pages!==pages||layer.page!==page||reply.error==='cancelled')return;
   if(!reply.ok||!Array.isArray(reply.items)){renderExternalError(layer,reply.error);return}
@@ -955,7 +955,7 @@ async function loadExternal(layer){
 function renderExternalError(layer,code){
  const box=$('#extBody');
  if(!box)return;
- box.innerHTML=`<div class="empty">${icon('info',32)}${escapeText(moduleErrors[code]||'模块没有返回可用数据')}${act('extRetry','重试','btn')}${layer.page>1?act('extPrev','返回上一页','pill'):''}</div>`;
+ box.innerHTML=`<div class="empty">${icon('info',32)}<b>${escapeText(moduleErrors[code]||'模块没有返回可用数据')}</b>${act('extRetry','重试','btn')}${layer.page>1?act('extPrev','返回上一页','pill'):''}</div>`;
 }
 function renderExternal(layer,reply){
  layer.reply=reply;
@@ -966,7 +966,7 @@ function renderExternal(layer,reply){
  const body=$('#extBody');
  if(!body)return;
  body.innerHTML=`<div class="section-title"><h2>${summary}</h2><small>第 ${layer.page} 页 · ${rows.length} 条</small></div>`+
-  (cards?`<div class="grid">${cards}</div>`:`<div class="empty">${layer.page>1?'已经浏览完全部结果':'没有找到内容'}</div>`)+
+  (cards?`<div class="grid">${cards}</div>`:`<div class="empty">${icon('search',24)}<b>${layer.page>1?'已经浏览完全部结果':'没有找到内容'}</b><small>${layer.page>1?'可以返回上一页或换个入口。':'换个关键词或入口试试。'}</small></div>`)+
   `<div class="journeyPages">${layer.page>1?act('extPrev',icon('back',16)+'上一页','pill'):''}${reply.hasNext?act('extNext','下一页'+icon('next',16),'pill on'):''}</div>`+
   `<div class="foot">${escapeText(reply.meta?.title||layer.title||'')} · v${escapeText(reply.meta?.version||'')}</div>`;
 }
@@ -1122,7 +1122,7 @@ function extPage(delta){
  if(delta>0&&!layer.reply.hasNext)return;
  layer.page+=delta;layer.reply=null;
  popup.scrollTop=layer.scroll=0;
- $('#extBody').innerHTML='<div class="empty">正在读取…</div>';
+ $('#extBody').innerHTML='<div class="empty loading" role="status">正在读取…</div>';
  loadExternal(layer);
 }
 function extInfo(index){
