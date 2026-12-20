@@ -84,8 +84,8 @@ function playReply(p,extra={},message=last(p,'embyPlay')){
 function query(path){return new URL('https://fixture/'+path).searchParams}
 const movie={Id:'m1',Name:'电影一',Type:'Movie',ProductionYear:2020,RunTimeTicks:5400*1e7,CommunityRating:8.25,
   ImageTags:{Primary:'p1'},BackdropImageTags:['b1'],UserData:{PlaybackPositionTicks:600*1e7}};
-const series={Id:'s1',Name:'剧集一',Type:'Series',Overview:'Emby 简介',Genres:['科幻'],People:[{Id:'person',Name:'演员甲',Role:'主角'}]};
-const episode=(n,season='season1')=>({Id:'e'+n,Name:'单集 '+n,Type:'Episode',SeriesId:'s1',SeasonId:season,IndexNumber:n,Overview:'本集介绍'});
+const series={Id:'s1',Name:'剧集一',Type:'Series',Overview:'Emby 简介',Genres:['科幻'],People:[{Id:'person',Name:'演员甲',Type:'Actor',Role:'主角'}]};
+const episode=(n,season='season1')=>({Id:'e'+n,Name:'单集 '+n,Type:'Episode',SeriesId:'s1',SeasonId:season,IndexNumber:n,ImageTags:{Primary:'epface'+n},Overview:'本集介绍'});
 
 test('图片缺标签、继承剧集图、坏地址与年份 ticks 可靠降级',()=>{
   const p=page();profile(p);
@@ -185,19 +185,19 @@ test('电影独立详情不用 TMDB，海报背景评分简介演员与缺字段
   const job=p.context.embyOpenItem(h,'m1');const layer=p.run('layers.at(-1)');
   assert.equal(layer.kind,'embyDetail');assert.equal(h.scroll,510);
   assert.equal(last(p).path.startsWith('Users/u1/Items/m1?'),true);
-  reply(p,{...movie,Genres:['动作','科幻'],Overview:'自己的简介 <script>',People:[{Id:'person',Name:'演员甲',Role:'主角',PrimaryImageTag:'face'}]});await job;
+  reply(p,{...movie,Genres:['动作','科幻'],Overview:'自己的简介 <script>',People:[{Id:'person',Name:'演员甲',Type:'Actor',Role:'主角',PrimaryImageTag:'face'}]});await job;
   p.context.embyDetailLayer(layer);const html=p.el('#overlay').innerHTML;
-  assert.doesNotMatch(html,/embyBackdrop/);assert.match(html,/自己的简介 &lt;script&gt;/);
+  assert.match(html,/embyHero/);assert.match(html,/embyBackdrop/);assert.match(html,/自己的简介 &lt;script&gt;/);
   assert.match(html,/演员甲/);assert.match(html,/★ 8.3/);assert.match(html,/90 分钟/);
   assert.match(html,/动作/);assert.match(html,/embyPlay:m1/);assert.match(html,/兼容播放（HLS）/);
   assert.doesNotMatch(html,/缓存片段限制|DTS\/TrueHD/);
-  assert.match(html,/<details class="embyFold"><summary>演职员 · 1<\/summary>/);
+  assert.match(html,/embyCastSection/);assert.match(html,/embyCastCard/);assert.match(html,/主角/);
   assert.equal(p.messages.some(m=>m.kind==='tmdbGet'),false);
   p.context.popLayer();assert.equal(h.scroll,510);assert.equal(h.items[0].Id,'m1');
   const l=detail(p,{Id:'missing',Type:'Movie',Name:'无元数据'});const failed=p.context.embyLoadDetail(l);
   reply(p,'元数据不可用',last(p),false);await failed;p.context.embyDetailLayer(l);
   assert.match(p.el('#overlay').innerHTML,/Emby 暂未提供简介/);
-  assert.doesNotMatch(p.el('#overlay').innerHTML,/演职员/);
+  assert.doesNotMatch(p.el('#overlay').innerHTML,/embyCastSection/);
   assert.match(p.el('#overlay').innerHTML,/embyPlay:missing/);
   assert.doesNotMatch(p.el('#overlay').innerHTML,/NaN|undefined/);
 });
@@ -213,7 +213,9 @@ test('Series 使用 Shows Seasons 与带 UserId SeasonId 的 Episodes，数字�
   assert.equal(query(episodes.path).get('UserId'),'u1');assert.equal(query(episodes.path).get('SeasonId'),'season1');
   reply(p,{Items:[episode(1),episode(2)],TotalRecordCount:2},episodes);await job;
   assert.equal(l.selectedEpisode.Id,'e1');p.context.embySelectEpisode(l,'e2');assert.equal(l.selectedEpisode.Id,'e2');
-  p.context.embyDetailLayer(l);const html=p.el('#overlay').innerHTML;
+  p.context.embyDetailLayer(l);let html=p.el('#overlay').innerHTML;
+  assert.match(html,/embyEpCards/);assert.match(html,/data-act="embyEpisode:e2" class="embyEpCard current"/);assert.match(html,/loading="lazy"/);
+  p.context.embySetEpisodeView(l,'grid');assert.equal(l.epViewMode,'grid');p.context.embyDetailLayer(l);html=p.el('#overlay').innerHTML;
   assert.match(html,/embyEpGrid/);assert.match(html,/data-act="embyEpisode:e2" class="embyEp current"/);
   assert.match(html,/embyEpisodeDetail:e2/);assert.match(html,/embyPlay:e2/);
   assert.equal(p.messages.some(m=>m.kind==='tmdbGet'),false);
@@ -231,13 +233,15 @@ test('切季旧响应隔离；季集多时服务端分页与本地范围网格�
   reply(p,{Items:Array.from({length:60},(_,i)=>episode(i+121,'season2')),TotalRecordCount:121});await more;
   assert.equal(l.episodes.items.length,120);assert.equal(l.episodes.hasMore,true);
   p.context.embyDetailLayer(l);let html=p.el('#overlay').innerHTML;
-  assert.equal((html.match(/class="embyEp(?: current)?"/g)||[]).length,60);assert.match(html,/data-emby-range="episodes"/);
+  assert.equal((html.match(/class="embyEpCard(?: current)?"/g)||[]).length,30);assert.match(html,/loading="lazy"/);
+  p.context.embySetEpisodeView(l,'grid');assert.equal(l.epViewMode,'grid');p.context.embyDetailLayer(l);html=p.el('#overlay').innerHTML;
+  assert.equal((html.match(/class="embyEp(?: current)?"/g)||[]).length,30);assert.ok(l.episodes.items.length>30);assert.match(html,/data-emby-range="episodes"/);
   l.seasons.hasMore=true;l.seasons.nextStart=2;
   const seasonMore=p.context.embyLoadSeasons(l,true);assert.equal(query(last(p).path).get('Limit'),'24');
   assert.equal(query(last(p).path).get('StartIndex'),'2');
   reply(p,{Items:Array.from({length:24},(_,i)=>({Id:'season'+(i+3),Name:'第 '+(i+3)+' 季',Type:'Season'})),TotalRecordCount:30});await seasonMore;
   p.context.embyDetailLayer(l);html=p.el('#overlay').innerHTML;
-  assert.match(html,/data-emby-range="seasons"/);assert.equal((html.match(/class="embySeason(?: current)?"/g)||[]).length,24);
+  assert.match(html,/data-emby-season/);assert.equal((html.match(/<option value="season/g)||[]).length,26);
 });
 
 test('Season 自己进入详情且 SeriesId 正确；Episode 保留本集可播放并按原季选集',async()=>{
