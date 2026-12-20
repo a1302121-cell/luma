@@ -226,8 +226,14 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .embyPicked{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:12px 14px;border-radius:12px;background:#ffb56a14;font-size:13px;line-height:1.5;margin-bottom:10px}
 .embyPicked b{color:#ffd098}.embyPicked span{flex:1;min-width:100px}
 .embyEpisodeCopy{font-size:13px;margin:8px 0 13px}
-.embyRanges{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--muted);margin:12px 0}
-.embyRanges select{font:inherit;color:#ffd39e;background:var(--card);border:1px solid #ffffff14;padding:7px 10px;border-radius:9px}
+.embyRangeRow{display:flex;gap:8px;overflow:auto;margin:12px 0;padding-bottom:2px;scrollbar-width:none}
+.embyRangeRow::-webkit-scrollbar{display:none}
+.embyRange{flex:0 0 auto;min-height:32px;padding:0 13px;border-radius:10px;background:rgba(13,22,40,.72);border:1px solid #ffffff12;color:#aab2bf;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.embyRange.current{color:#2a1408;background:linear-gradient(115deg,#ffce91,#ffb471);border-color:transparent;box-shadow:0 6px 18px #ffb47138}
+.embyRange.pending{opacity:.6}
+.embyRange.played:not(.current){color:#ffd39e}
+.embyRangeHint{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin:-4px 0 10px}
+.embyRangeRetry{min-height:28px;padding:0 11px;border-radius:8px;background:var(--card);border:1px solid #ffffff14;color:#ffd39e;font-size:12px;font-weight:700}
 .embyCast{display:flex;gap:14px;overflow:auto;padding-bottom:8px;scrollbar-width:none}
 .embyPerson{flex:0 0 88px;min-width:0}
 .embyFace{height:112px;position:relative;overflow:hidden;display:grid;place-items:center;border-radius:11px;background:var(--card);color:#697180}
@@ -318,9 +324,16 @@ body.embyDetailOpen #nav{display:none}
 .embyDetail .embyEpsHead{padding:20px 0 10px;gap:10px;align-items:center}
 .embyEpsHead h2{font-size:18px;margin:0;white-space:nowrap}
 .embyEpsTools{display:flex;align-items:center;gap:8px;min-width:0;margin-left:auto}
-.embySeasonPick{position:relative;display:inline-flex;align-items:center;min-height:30px;padding:0 9px;border-radius:9px;background:rgba(13,22,40,.72);border:1px solid #ffffff12;color:#e6e9ee;font-size:12px;font-weight:600;min-width:0}
-.embySeasonPick select{appearance:none;-webkit-appearance:none;max-width:112px;min-width:0;padding:0 13px 0 0;background:none;border:0;color:inherit;font:inherit;font-weight:600;outline:none}
-.embySeasonPick>span{position:absolute;right:7px;font-size:9px;color:#9aa2ad;pointer-events:none}
+.embySeasonPick{position:relative;display:inline-flex;align-items:center;min-width:0}
+.embySeasonBtn{display:inline-flex;align-items:center;gap:7px;min-height:30px;padding:0 10px 0 11px;border-radius:9px;background:rgba(13,22,40,.72);border:1px solid #ffffff12;color:#e6e9ee;font-size:12px;font-weight:600;max-width:132px}
+.embySeasonBtn>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.embySeasonCaret{font-size:9px;color:#9aa2ad;transition:transform .18s}
+.embySeasonPick.open .embySeasonCaret{transform:rotate(180deg)}
+.embySeasonShade{position:fixed;inset:0;z-index:8;background:none;border:0}
+.embySeasonPop{position:absolute;right:0;top:calc(100% + 8px);z-index:9;min-width:142px;max-height:252px;overflow:auto;padding:6px;border-radius:14px;background:rgba(10,18,33,.96);border:1px solid #ffffff14;box-shadow:0 18px 44px #0009;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.embySeasonOption{display:flex;align-items:center;width:100%;min-height:38px;padding:0 10px;border-radius:9px;background:none;border:0;color:#d7dbe2;font-size:13px;text-align:left}
+.embySeasonOption.current{background:#ffb4711f;color:#ffcf9c;font-weight:700}
+.embySeasonOption.more{color:#9aa2ad;font-size:12px}
 .embyViewToggle{display:flex;align-items:center;gap:2px;padding:2px;border-radius:9px;background:rgba(13,22,40,.72);border:1px solid #ffffff12}
 .embyViewBtn{width:28px;height:26px;border-radius:7px;display:grid;place-items:center;color:#98a0ac;background:none}
 .embyViewBtn.current{color:#2a1408;background:linear-gradient(115deg,#ffce91,#ffb471)}

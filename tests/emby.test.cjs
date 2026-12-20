@@ -235,13 +235,15 @@ test('切季旧响应隔离；季集多时服务端分页与本地范围网格�
   p.context.embyDetailLayer(l);let html=p.el('#overlay').innerHTML;
   assert.equal((html.match(/class="embyEpCard(?: current)?"/g)||[]).length,30);assert.match(html,/loading="lazy"/);
   p.context.embySetEpisodeView(l,'grid');assert.equal(l.epViewMode,'grid');p.context.embyDetailLayer(l);html=p.el('#overlay').innerHTML;
-  assert.equal((html.match(/class="embyEp(?: current)?"/g)||[]).length,30);assert.ok(l.episodes.items.length>30);assert.match(html,/data-emby-range="episodes"/);
+  assert.equal((html.match(/class="embyEp(?: current)?"/g)||[]).length,30);assert.ok(l.episodes.items.length>30);assert.match(html,/data-emby-range="episodes:/);assert.match(html,/class="embyRange current"/);
   l.seasons.hasMore=true;l.seasons.nextStart=2;
   const seasonMore=p.context.embyLoadSeasons(l,true);assert.equal(query(last(p).path).get('Limit'),'24');
   assert.equal(query(last(p).path).get('StartIndex'),'2');
   reply(p,{Items:Array.from({length:24},(_,i)=>({Id:'season'+(i+3),Name:'第 '+(i+3)+' 季',Type:'Season'})),TotalRecordCount:30});await seasonMore;
   p.context.embyDetailLayer(l);html=p.el('#overlay').innerHTML;
-  assert.match(html,/data-emby-season/);assert.equal((html.match(/<option value="season/g)||[]).length,26);
+  assert.match(html,/class="embySeasonBtn"/);
+  l.seasonMenu=true;p.context.embyDetailLayer(l);html=p.el('#overlay').innerHTML;
+  assert.match(html,/class="embySeasonOption current"/);assert.equal((html.match(/data-act="embySeason:/g)||[]).length,26);
 });
 
 test('Season 自己进入详情且 SeriesId 正确；Episode 保留本集可播放并按原季选集',async()=>{
