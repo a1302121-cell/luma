@@ -268,11 +268,11 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 /* ---------- Emby 详情页新装帧 ---------- */
 body.embyDetailOpen #nav{display:none}
 #overlay .embyDetail{padding:0;max-width:760px}
-.embyDetail .embyHero{position:relative;height:35vh;min-height:250px;max-height:380px;display:flex;align-items:flex-end;overflow:hidden;isolation:isolate;background:#0b0e14;touch-action:pan-y}
+.embyDetail .embyHero{position:relative;height:35vh;min-height:250px;max-height:380px;display:flex;align-items:flex-end;overflow:hidden;isolation:isolate;background:#070c18;touch-action:pan-y}
 .embyHeroMedia{position:absolute;top:-44px;right:0;bottom:0;left:0;z-index:0;overflow:hidden;will-change:transform;transform:scale(1.04)}
 .embyHeroMedia .embyHeroBlur{position:absolute;inset:-34px;background-size:cover;background-position:center;filter:blur(28px) saturate(1.1);opacity:.55}
 .embyHeroMedia img.embyBackdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:1}
-.embyHeroShade{position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(180deg,#05070b1f 0%,#05070b00 30%,#0a0c10a8 66%,#0a0c10 100%)}
+.embyHeroShade{position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(180deg,#05070b1f 0%,#05070b00 30%,#070c18a8 66%,#070c18 100%)}
 .embyHeroTop{position:absolute;top:calc(10px + var(--safe));left:14px;z-index:4}
 .embyHeroTop .round{background:#0b0e1380;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .embyHeroCopy{position:relative;z-index:3;width:100%;min-width:0;padding:78px 18px 15px}
@@ -283,7 +283,7 @@ body.embyDetailOpen #nav{display:none}
 .embyHeroMeta{flex-wrap:wrap;row-gap:6px;gap:6px;color:#dde1e8}
 .embyHeroMeta span{display:inline-block;padding:3px 8px;border-radius:7px;background:#ffffff16;font-size:11px;font-weight:600;line-height:1.5;white-space:nowrap}
 .embyHeroMeta span+span:before{display:none}
-.embyBody{position:relative;z-index:3;padding:0 16px calc(32px + var(--b));background:linear-gradient(180deg,#0a0c1000 0,#0a0c10 24px)}
+.embyBody{position:relative;z-index:3;padding:0 16px calc(32px + var(--b));background:radial-gradient(620px 420px at 92% 0,rgba(141,139,255,.26),transparent 62%),radial-gradient(520px 380px at -14% 24%,rgba(255,126,107,.16),transparent 62%),radial-gradient(560px 420px at 50% 108%,rgba(95,227,192,.09),transparent 65%),linear-gradient(180deg,#070c18 0%,#060a14 100%)}
 .embyPlayRow{display:flex;align-items:center;gap:9px;margin:14px 0 4px}
 .embyPlayBtn{position:relative;flex:1;min-width:0;min-height:52px;padding:0 16px 3px;border-radius:15px;display:flex;align-items:center;justify-content:center;gap:8px;overflow:hidden;color:#fff;font-size:16px;font-weight:750;text-shadow:0 1px 2px #0004;background:linear-gradient(105deg,#ff7e6b 0%,#ff6f9c 46%,#8d8bff 100%);box-shadow:0 8px 26px #ff7e6b33,inset 0 1px 0 #ffffff42}
 .embyPlayLabel{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -318,10 +318,10 @@ body.embyDetailOpen #nav{display:none}
 .embyDetail .embyEpsHead{padding:20px 0 10px;gap:10px;align-items:center}
 .embyEpsHead h2{font-size:18px;margin:0;white-space:nowrap}
 .embyEpsTools{display:flex;align-items:center;gap:8px;min-width:0;margin-left:auto}
-.embySeasonPick{position:relative;display:inline-flex;align-items:center;min-height:30px;padding:0 9px;border-radius:9px;background:#171b22;border:1px solid #ffffff12;color:#e6e9ee;font-size:12px;font-weight:600;min-width:0}
+.embySeasonPick{position:relative;display:inline-flex;align-items:center;min-height:30px;padding:0 9px;border-radius:9px;background:rgba(13,22,40,.72);border:1px solid #ffffff12;color:#e6e9ee;font-size:12px;font-weight:600;min-width:0}
 .embySeasonPick select{appearance:none;-webkit-appearance:none;max-width:112px;min-width:0;padding:0 13px 0 0;background:none;border:0;color:inherit;font:inherit;font-weight:600;outline:none}
 .embySeasonPick>span{position:absolute;right:7px;font-size:9px;color:#9aa2ad;pointer-events:none}
-.embyViewToggle{display:flex;align-items:center;gap:2px;padding:2px;border-radius:9px;background:#171b22;border:1px solid #ffffff12}
+.embyViewToggle{display:flex;align-items:center;gap:2px;padding:2px;border-radius:9px;background:rgba(13,22,40,.72);border:1px solid #ffffff12}
 .embyViewBtn{width:28px;height:26px;border-radius:7px;display:grid;place-items:center;color:#98a0ac;background:none}
 .embyViewBtn.current{color:#2a1408;background:linear-gradient(115deg,#ffce91,#ffb471)}
 .embyDetail .embyEpisodeSection{margin-top:0}
@@ -343,10 +343,12 @@ body.embyDetailOpen #nav{display:none}
 .embyEpCardText span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:3px;font-size:10.5px;line-height:1.4;color:#9aa1ad;min-height:29px}
 .embyEpCard>small{display:block;padding:4px 9px 9px;font-size:10px;color:#7d8592}
 /* 网格模式：一行 5–7 个数字格 */
-.embyDetail .embyEpGrid{grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:8px;margin:6px 0 8px}
-.embyEpisodeSection .embyEp.current{color:#ffd7cf;background:#ff7e6b1f;box-shadow:inset 0 0 0 1.5px #ff7e6b}
+.embyDetail .embyEpGrid{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px 9px;margin:6px 0 8px}
+.embyDetail .embyEpGrid .embyEp{min-height:0;height:34px;border-radius:12px;background:#ffffff0d;border:1px solid #ffffff0a;font-size:13px;font-weight:650;color:#eef1f6}
+.embyEpisodeSection .embyEp.current{color:#21100d;background:linear-gradient(135deg,#ffb9ab,#ff9b8b);border-color:transparent;box-shadow:0 6px 18px #ff8d7a2e;font-weight:800}
+@media(min-width:520px){.embyDetail .embyEpGrid{grid-template-columns:repeat(7,minmax(0,1fr))}}
 /* 本集信息折叠 */
-.embyEpisodeFold{margin:14px 0 8px;border-radius:13px;background:#12161e;border:1px solid #ffffff10;overflow:hidden}
+.embyEpisodeFold{margin:14px 0 8px;border-radius:13px;background:rgba(13,22,40,.62);border:1px solid #ffffff10;overflow:hidden}
 .embyEpisodeFold>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;color:#ffc3b9;font-size:13px;font-weight:650;cursor:pointer;list-style:none}
 .embyEpisodeFold>summary::-webkit-details-marker{display:none}
 .embyEpisodeFold>summary::after{content:'＋';font-size:16px;line-height:1;color:#a08a86}
