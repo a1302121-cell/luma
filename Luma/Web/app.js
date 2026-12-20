@@ -44,7 +44,7 @@ function home(){
 }
 function moduleLink(){
  const modules=(typeof moduleCache==='undefined'?[]:moduleCache||[]).filter(m=>m.enabled!==false);
- const sub=modules.length?modules.map(m=>m.title).slice(0,2).join(' · ')+(modules.length>2?' 等 '+modules.length+' 个':''):'导入 Rex 单文件模块';
+ const sub=modules.length?modules.map(m=>m.title).slice(0,2).join(' · ')+(modules.length>2?' 等 '+modules.length+' 个':''):'导入单文件模块';
  return act('modules',`<span class="showImages">${['sing','sprite','cosmos'].map(id=>`<img src="media/${id}-p.jpg" alt="">`).join('')}</span><span class="fill"><small>外部模块</small><strong>模块中心</strong></span><span class="moreMix"><span class="clip">${escapeText(sub)}</span>${icon('next',15)}</span>`,'showLink');
 }
 function tmdbLink(){
