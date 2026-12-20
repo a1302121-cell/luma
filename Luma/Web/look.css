@@ -315,8 +315,8 @@ body.embyDetailOpen #nav{display:none}
 .embySeasonPop .embySeasonOption.current::after{content:'✓';margin-left:auto;font-size:12px;font-weight:800;color:#ffb471}
 .embySeasonPop .embySeasonOption.more{justify-content:center;margin-top:4px;padding-top:3px;border-top:1px solid #ffffff10;border-radius:0 0 9px 9px;color:#9aa2ad;font-size:12px}
 .embyViewToggle{display:flex;align-items:center;gap:2px;padding:2px;border-radius:10px;background:rgba(13,22,40,.72);border:1px solid #ffffff12}
-.embyViewBtn{width:30px;height:26px;border-radius:8px;display:grid;place-items:center;color:#98a0ac;background:none;transition:background .18s ease,color .18s ease}
-.embyViewBtn.current{color:#ffb471;background:#ffb4711f}
+.embyViewToggle .embyViewBtn{width:30px;height:26px;border-radius:8px;display:grid;place-items:center;padding:0;color:#98a0ac;background:none;transition:background .18s ease,color .18s ease}
+.embyViewToggle .embyViewBtn.current{color:#ffb471;background:#ffb4711f}
 .embyDetail .embyEpisodeSection{margin-top:0}
 .embyDetail .embyEpisodeSection>.section-title{padding:20px 0 10px}
 /* 卡片模式：16:9 横滑缩略图 */
