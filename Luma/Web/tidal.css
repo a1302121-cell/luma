@@ -163,7 +163,7 @@ nav{
 nav button{
   flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--ds-nav-tab-gap);
   min-height:var(--ds-nav-tab-h);padding:var(--ds-nav-tab-pad);border-radius:var(--ds-nav-tab-radius);border:none;background:transparent;
-  color:#8593b0;font-size:10.5px;font-weight:650;letter-spacing:.4px;
+  color:var(--ds-text-3);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-control);
   transition:color .22s var(--ease),background .22s var(--ease),transform .2s var(--ease);
 }
 nav button svg{width:22px;height:22px;margin:0}
@@ -529,13 +529,14 @@ html{scrollbar-width:none;-ms-overflow-style:none}
 
 /* P-01 底部导航：原型 .tabbar/.tab 类选择器优先级更高，这里用 id 提权统一 */
 nav#nav{border-radius:var(--ds-radius-panel);border:1px solid var(--ds-border-glass)}
-nav#nav .tab{width:var(--ds-nav-tab-w);gap:var(--ds-nav-tab-gap);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-control);color:var(--ds-text-3)}
+nav#nav .tab{width:var(--ds-nav-tab-w);min-height:var(--ds-nav-tab-h);padding:var(--ds-nav-tab-pad);border-radius:var(--ds-nav-tab-radius);gap:var(--ds-nav-tab-gap);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-control);color:var(--ds-text-3)}
 nav#nav .tab.on{color:#fff}
 nav#nav .tab.on svg{color:var(--ds-accent)}
 nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 
 /* P-02 片库页：原型 .td 选择器优先级更高，统一用 .page.libPage 提权；数值全部来自 DESIGN.md */
-.page.libPage .page-top .kicker{margin:0;letter-spacing:var(--ds-tracking-label);color:var(--ds-text-3)}
+.page.libPage .page-top{padding:var(--ds-space-2) 0 var(--ds-space-4)}
+.page.libPage .page-top .kicker{margin:0;font-size:var(--ds-font-micro);letter-spacing:var(--ds-tracking-label);color:var(--ds-text-3)}
 .page.libPage .page-top h1{margin:var(--ds-space-1) 0;font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);color:var(--ds-text)}
 .page.libPage .page-top p{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
 .page.libPage .chips{gap:var(--ds-space-2);padding:0 0 var(--ds-space-3)}
@@ -543,8 +544,11 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.libPage .chip.on{color:var(--ds-on-accent);background:var(--ds-selected-grad);border-color:transparent;font-weight:var(--ds-weight-strong)}
 .page.libPage .lib-grid{gap:var(--ds-space-4) var(--ds-space-3)}
 .page.libPage .art{border-radius:var(--ds-radius-hero);border:1px solid var(--ds-border-glass);background:var(--ds-surface-glass)}
-.page.libPage .badge{border-radius:var(--ds-radius-sm);border:1px solid var(--ds-border-glass);background:var(--ds-media-chip-bg);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-strong)}
+.page.libPage .badge{padding:var(--ds-space-1) var(--ds-space-2);border-radius:var(--ds-radius-sm);border:1px solid var(--ds-border-glass);background:var(--ds-media-chip-bg);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-strong)}
 .page.libPage .score{border-radius:var(--ds-radius-sm);background:var(--ds-media-chip-bg);padding:var(--ds-space-1) var(--ds-space-2);color:var(--ds-warn);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-strong)}
 .page.libPage .cap{padding:var(--ds-space-2) 0 0}
 .page.libPage .cap b{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control)}
 .page.libPage .cap span{margin-top:var(--ds-space-1);font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.libPage .empty{display:flex;flex-direction:column;align-items:center;gap:var(--ds-space-2);margin:var(--ds-space-2) 0;padding:var(--ds-space-6);border-radius:var(--ds-radius-card);color:var(--ds-text-3);font-size:var(--ds-font-meta);text-align:center;background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass)}
+.page.libPage .empty svg{width:var(--ds-icon-strong);height:var(--ds-icon-strong);color:var(--ds-text-3)}
+.page.libPage .empty b{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text)}
