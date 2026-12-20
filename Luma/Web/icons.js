@@ -2,6 +2,7 @@ const brand=`<svg viewBox="0 0 34 32" aria-hidden="true"><defs><linearGradient i
 function icon(name,n=22){const p={bell:'<path d="M18 8a6 6 0 1 0-12 0c0 7-2 8-2 8h16s-2-1-2-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/>',
     home:'<path d="M9.8 3.6a3.7 3.7 0 0 1 4.4 0l6 4.8a3 3 0 0 1 1.1 2.4V18a3.2 3.2 0 0 1-3.2 3.1H5.9A3.2 3.2 0 0 1 2.7 18v-7.2a3 3 0 0 1 1.1-2.4Z"/><path d="M9.1 17.3h5.8"/>',
     library:'<rect x="3" y="3" height="7.7" width="7.7" rx="2.3"/><rect x="13.3" y="3" height="7.7" width="7.7" rx="2.3"/><rect x="3" y="13.3" height="7.7" width="7.7" rx="2.3"/><rect x="13.3" y="13.3" height="7.7" width="7.7" rx="2.3"/>',
+    card:'<rect x="3" y="4.6" width="18" height="14.8" rx="2.3"/><path d="M7.4 9.8h9.2M7.4 14.2h5.6"/>',
     player:'<rect x="2" y="4.2" width="20" height="15.6" rx="4"/>'+triangle(0.49),
     me:'<circle cx="12" cy="7.6" r="4.6"/><path d="M3.7 21c0-4.3 3.6-6.8 8.3-6.8s8.3 2.5 8.3 6.8"/>',
     search:'<circle cx="10.4" cy="10.4" r="7.4"/><path d="m16 16 5 5"/>',
