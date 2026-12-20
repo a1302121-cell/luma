@@ -585,7 +585,8 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.resume-page .page-top .kicker{margin:0;font-size:var(--ds-font-micro);letter-spacing:var(--ds-tracking-label);color:var(--ds-text-3)}
 .page.resume-page .page-top h1{margin:var(--ds-space-1) 0 0;font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);color:var(--ds-text)}
 .page.resume-page .round{width:var(--ds-control-h);height:var(--ds-control-h);border-radius:var(--ds-radius-pill);border-color:var(--ds-border-glass);color:var(--ds-text)}
-.page.resume-page .resume-filters{margin:0 0 var(--ds-space-2)}
+.page.resume-page .resume-filters{margin:var(--ds-space-7) 0 var(--ds-space-3)}
+.page.resume-page .resume-filters .seg-row{padding-bottom:0}
 .page.resume-page .chips{gap:var(--ds-space-2)}
 .page.resume-page .chip{height:var(--ds-chip-h);padding:0 var(--ds-chip-pad-x);border-radius:var(--ds-radius-pill);border:1px solid var(--ds-border-glass);background:var(--ds-surface-glass);color:var(--ds-text-2);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-body)}
 .page.resume-page .chip.on{color:var(--ds-on-accent);background:var(--ds-selected-grad);border-color:transparent;font-weight:var(--ds-weight-strong)}
