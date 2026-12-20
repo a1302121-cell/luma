@@ -646,7 +646,7 @@ function embyPageControls(layer,name,size,label){
   const complete=chunk.length===Math.min(size,total-from);
   const played=complete&&chunk.length>0&&chunk.every(row=>row&&row.UserData&&row.UserData.Played);
   const cls='embyRange'+(i===group?' current':'')+(i===pending?' pending':'')+(played?' played':'');
-  return act('embyRange:'+name+':'+i,`${from+1}–${to}${played?' ✓':''}`,cls,'',`data-emby-range="${name}:${i}" aria-pressed="${i===group}"`);
+  return act('embyRange:'+name+':'+i,`${from+1}–${to}`,cls,'',`data-emby-range="${name}:${i}" aria-pressed="${i===group}"`);
  }).join('')}</div>`:'';
  const more=state.moreError&&!state.loadingMore?`<div class="embyRangeHint">${escapeText(typeof state.moreError==='string'?state.moreError:'加载失败')}${act(name==='seasons'?'embySeasonsMore':'embyEpisodesMore','重试','embyRangeRetry')}</div>`:state.loadingMore?`<div class="embyRangeHint" role="status">正在加载…</div>`:'';
  return {shown,ranges,more,offset:group*size};

@@ -211,10 +211,11 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .embyEpisodeCopy{font-size:13px;margin:8px 0 13px}
 .embyRangeRow{display:flex;gap:8px;overflow:auto;margin:12px 0;padding-bottom:2px;scrollbar-width:none}
 .embyRangeRow::-webkit-scrollbar{display:none}
-.embyRange{flex:0 0 auto;min-height:32px;padding:0 13px;border-radius:10px;background:rgba(13,22,40,.72);border:1px solid #ffffff12;color:#aab2bf;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.embyRange{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;position:relative;min-width:88px;min-height:32px;padding:0 13px;border-radius:10px;background:rgba(13,22,40,.72);border:1px solid #ffffff12;color:#aab2bf;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
 .embyRange.current{color:#2a1408;background:linear-gradient(115deg,#ffce91,#ffb471);border-color:transparent;box-shadow:0 6px 18px #ffb47138}
 .embyRange.pending{opacity:.6}
 .embyRange.played:not(.current){color:#ffd39e}
+.embyRange.played:not(.current)::after{content:'✓';position:absolute;top:4px;right:5px;font-size:8px;opacity:.75}
 .embyRangeHint{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin:-4px 0 10px}
 .embyRangeRetry{min-height:28px;padding:0 11px;border-radius:8px;background:var(--card);border:1px solid #ffffff14;color:#ffd39e;font-size:12px;font-weight:700}
 .embyCast{display:flex;gap:14px;overflow:auto;padding-bottom:8px;scrollbar-width:none}
