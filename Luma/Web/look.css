@@ -31,18 +31,10 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 
 /* ---------- 外部模块 ---------- */
 .extItem{display:block;min-width:0}
-.extWide{display:flex;width:100%;align-items:center;gap:12px;padding:12px 0;margin:0}
-.extWide+.extWide{border-top:1px solid #ffffff0e}
-.extWide .widepic{width:32%;max-width:150px;aspect-ratio:1.62;border-radius:10px;flex:none}
-.extWide strong{display:block;font-size:15px;margin-bottom:5px}
-.extWide small{display:block;color:#b0b5c0;line-height:1.45}
-.extWide>svg{color:var(--muted)}
-.posterWrap{aspect-ratio:360/505;border-radius:13px;overflow:hidden;background:var(--card);position:relative}
 .extItem strong,.extItem small{display:block}
 .extItem strong{font-size:14px;font-weight:600;margin:9px 0 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .extItem small{color:var(--muted);font-size:12px}
 .noArt{display:grid;place-items:center;color:#767c88;min-height:120px}
-.extHero{aspect-ratio:1.89;border-radius:16px;overflow:hidden;background:var(--card);margin-bottom:18px}
 .externalPage .meta{flex-wrap:wrap;color:#c9ccd4}
 .moduleRow{display:flex;align-items:center;gap:10px;padding:14px 15px;background:var(--card);border-radius:16px;margin-bottom:11px}
 .moduleOpen{flex:1;min-width:0;display:block}
@@ -147,10 +139,6 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .showLink .moreMix{flex:0 1 auto;min-width:0;max-width:56%;overflow:hidden}
 .showLink .moreMix .clip{min-width:0;max-width:100%}
 /* TMDB 线路分组与加载态 */
-.tmdbGroup{margin-bottom:14px}
-.tmdbGroupHead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:0 2px 8px}
-.tmdbGroupHead strong{font-size:14px;color:#ffd39e;letter-spacing:.3px}
-.tmdbGroupHead small{font-size:12px;color:var(--muted)}
 .tmdbLines .extStreamRow{margin-bottom:8px}
 .tmdbLines.loading,.tmdbLines.empty{display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:var(--muted);font-size:13px;padding:10px 2px}
 .tmdbLines.foot-actions{padding:2px 0 4px}
@@ -206,12 +194,7 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .embySummary .poster{flex:0 0 clamp(96px,29vw,155px)}
 .embySummary h1{font-size:clamp(23px,5.8vw,32px);line-height:1.3;overflow-wrap:anywhere;margin:7px 0 12px}
 .embySummary .meta{flex-wrap:wrap;row-gap:6px}
-.embyGenres{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-.embyGenres span{font-size:11px;border-radius:6px;padding:3px 7px;background:#ffffff12;color:#d3d8e0}
-.embyPlayActions{flex-wrap:wrap;margin:8px 0 10px}
-.embyPlayActions .btn{flex:1;min-width:125px;padding:11px 14px}
 .embyDetail button:disabled{opacity:.55;pointer-events:none}
-.embyPlaybackHint{font-size:12px;color:var(--muted);line-height:1.7}
 .embyDetail .section-title{padding:24px 0 13px}
 .embyDetail .section-title h2{margin:0}
 .embyDetail .copy{white-space:pre-line;overflow-wrap:anywhere}
@@ -235,11 +218,6 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .embyRangeHint{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin:-4px 0 10px}
 .embyRangeRetry{min-height:28px;padding:0 11px;border-radius:8px;background:var(--card);border:1px solid #ffffff14;color:#ffd39e;font-size:12px;font-weight:700}
 .embyCast{display:flex;gap:14px;overflow:auto;padding-bottom:8px;scrollbar-width:none}
-.embyPerson{flex:0 0 88px;min-width:0}
-.embyFace{height:112px;position:relative;overflow:hidden;display:grid;place-items:center;border-radius:11px;background:var(--card);color:#697180}
-.embyFace img{position:absolute;inset:0}
-.embyPerson strong,.embyPerson small{display:block;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.embyPerson strong{font-size:13px;margin:7px 0 3px}.embyPerson small{font-size:11px}
 .embyMediaInfo{margin:14px 0 18px;padding:13px;border:1px solid #ffffff12;border-radius:14px;background:#11151dcc}
 .embyMediaInfo .section-title{padding:0 0 8px}
 .embyMediaInfo .section-title h2{font-size:17px}
@@ -255,8 +233,8 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .embyDetail .embySummary .poster{flex:0 0 86px;width:86px;height:122px;border-radius:10px}
 .embyDetail .embySummary h1{font-size:21px;line-height:1.22;margin:4px 0 8px}
 .embyDetail .embySummary .meta{gap:5px;margin:0 0 7px}
-.embyDetail .embySummary .meta span,.embyDetail .embyGenres span{padding:3px 7px;font-size:10px}
-.embyDetail .embyPlaybackHint,.embyDetail>.foot{display:none}
+.embyDetail .embySummary .meta span{padding:3px 7px;font-size:10px}
+.embyDetail>.foot{display:none}
 .embyDetail>h2{font-size:16px;margin:15px 0 8px}
 .embyFold{margin:11px 0;border:1px solid #ffffff12;border-radius:12px;background:#11151d80;overflow:hidden}
 .embyFold>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;color:#e9c28f;font-size:13px;font-weight:650;cursor:pointer;list-style:none}
@@ -268,8 +246,7 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .embyEpisodeFold{margin:8px 0}
 .embyEpisodeFold>summary{font-size:12px;padding:9px 12px}
 .embyDetail .embyCast{padding:11px 13px 13px}
-.embyDetail .embyPlayActions{margin:10px 0 12px}
-.embyDetail .embySeasonSection,.embyDetail .embyEpisodeSection{margin-top:16px}
+.embyDetail .embyEpisodeSection{margin-top:16px}
 
 /* ---------- Emby 详情页新装帧 ---------- */
 body.embyDetailOpen #nav{display:none}
@@ -301,8 +278,11 @@ body.embyDetailOpen #nav{display:none}
 .embySynopsis{display:block;margin:10px 0 16px}
 .embySynopsisText{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px;line-height:1.7;color:#c6cad3}
 .embySynopsis.open .embySynopsisText{display:block;overflow:visible;-webkit-line-clamp:unset}
-.embySynopsisMore{margin-top:6px;min-height:26px;padding:0;font-size:12px;font-weight:650;color:var(--amber);background:none;border:0}
-.embyServerCard{display:flex;align-items:center;gap:10px;margin:12px 0 18px;padding:11px 13px;border-radius:13px;background:#0f1d33;border:1px solid #ffffff12;box-shadow:inset 0 1px 0 #ffffff0a}
+.embySynopsisMore{display:flex;align-items:center;gap:5px;margin:4px 0 0 auto;min-height:24px;padding:2px 0;font-size:11.5px;font-weight:700;letter-spacing:.2px;color:#9fb0c4;background:none;border:0}
+.embySynopsisMore::after{content:'▾';font-size:9px;line-height:1;color:#7d8592}
+.embySynopsis.open .embySynopsisMore{color:#ffcf93}
+.embySynopsis.open .embySynopsisMore::after{content:'▴';color:#ffcf93}
+.embyServerCard{display:flex;align-items:center;gap:10px;margin:12px 0 18px;padding:11px 13px;border-radius:12px;background:#0f1d33;border:1px solid #ffffff12;box-shadow:inset 0 1px 0 #ffffff0a}
 .embyServerMark{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;color:#ffd39e;background:#ffffff0d}
 .embyServerText{display:grid;min-width:0;flex:1;gap:2px}
 .embyServerText b{font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -324,16 +304,17 @@ body.embyDetailOpen #nav{display:none}
 .embyEpsCount{font-size:11.5px;font-weight:600;letter-spacing:.2px;color:#8f97a4}
 .embyEpsTools{display:flex;align-items:center;gap:8px;min-width:0;margin-left:auto}
 .embySeasonPick{position:relative;display:inline-flex;align-items:center;min-width:0}
-.embySeasonBtn{display:inline-flex;align-items:center;gap:7px;min-height:30px;padding:0 10px 0 11px;border-radius:9px;background:rgba(13,22,40,.72);border:1px solid #ffffff12;color:#e6e9ee;font-size:12px;font-weight:600;max-width:132px}
-.embySeasonBtn>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.embySeasonCaret{font-size:9px;color:#9aa2ad;transition:transform .18s}
-.embySeasonPick.open .embySeasonCaret{transform:rotate(180deg)}
+.embyEpsTools .embySeasonBtn{display:inline-flex;align-items:center;gap:6px;height:32px;min-height:32px;padding:0 10px 0 12px;border-radius:10px;background:rgba(13,22,40,.72);border:1px solid #ffffff12;color:#e6e9ee;font-size:12.5px;font-weight:700;letter-spacing:.2px;max-width:132px}
+.embyEpsTools .embySeasonBtn>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.embyEpsTools .embySeasonCaret{width:9px;font-size:10px;line-height:1;text-align:center;color:#9aa2ad;transition:transform .18s}
+.embyEpsTools .embySeasonPick.open .embySeasonCaret{transform:rotate(180deg)}
 .embySeasonShade{position:fixed;inset:0;z-index:8;background:none;border:0}
-.embySeasonPop{position:absolute;right:0;top:calc(100% + 8px);z-index:9;min-width:142px;max-height:252px;overflow:auto;padding:6px;border-radius:14px;background:rgba(10,18,33,.96);border:1px solid #ffffff14;box-shadow:0 18px 44px #0009;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
-.embySeasonOption{display:flex;align-items:center;width:100%;min-height:38px;padding:0 10px;border-radius:9px;background:none;border:0;color:#d7dbe2;font-size:13px;text-align:left}
-.embySeasonOption.current{background:#ffb4711f;color:#ffcf9c;font-weight:700}
-.embySeasonOption.more{color:#9aa2ad;font-size:12px}
-.embyViewToggle{display:flex;align-items:center;gap:2px;padding:2px;border-radius:9px;background:rgba(13,22,40,.72);border:1px solid #ffffff12}
+.embySeasonPop{position:absolute;right:0;top:calc(100% + 8px);z-index:9;min-width:172px;max-height:264px;overflow:auto;padding:6px;border-radius:14px;background:#0e1729;border:1px solid #ffffff1a;box-shadow:0 24px 48px #000a,0 2px 8px #0006}
+.embySeasonPop .embySeasonOption{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:0 12px;border-radius:9px;background:none;border:0;color:#d7dbe2;font-size:13px;font-weight:600;text-align:left}
+.embySeasonPop .embySeasonOption.current{background:#ffb4711f;color:#ffcf9c;font-weight:700}
+.embySeasonPop .embySeasonOption.current::after{content:'✓';margin-left:auto;font-size:12px;font-weight:800;color:#ffb471}
+.embySeasonPop .embySeasonOption.more{justify-content:center;margin-top:4px;padding-top:3px;border-top:1px solid #ffffff10;border-radius:0 0 9px 9px;color:#9aa2ad;font-size:12px}
+.embyViewToggle{display:flex;align-items:center;gap:2px;padding:2px;border-radius:10px;background:rgba(13,22,40,.72);border:1px solid #ffffff12}
 .embyViewBtn{width:28px;height:26px;border-radius:7px;display:grid;place-items:center;color:#98a0ac;background:none}
 .embyViewBtn.current{color:#2a1408;background:linear-gradient(115deg,#ffce91,#ffb471)}
 .embyDetail .embyEpisodeSection{margin-top:0}
@@ -360,7 +341,7 @@ body.embyDetailOpen #nav{display:none}
 .embyEpisodeSection .embyEp.current{color:#21100d;background:linear-gradient(135deg,#ffb9ab,#ff9b8b);border-color:transparent;box-shadow:0 6px 18px #ff8d7a2e;font-weight:800}
 @media(min-width:520px){.embyDetail .embyEpGrid{grid-template-columns:repeat(7,minmax(0,1fr))}}
 /* 本集信息折叠 */
-.embyEpisodeFold{margin:14px 0 8px;border-radius:13px;background:rgba(13,22,40,.62);border:1px solid #ffffff10;overflow:hidden}
+.embyEpisodeFold{margin:14px 0 8px;border-radius:12px;background:#11151d80;border:1px solid #ffffff12;overflow:hidden}
 .embyEpisodeFold>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;color:#ffc3b9;font-size:13px;font-weight:650;cursor:pointer;list-style:none}
 .embyEpisodeFold>summary::-webkit-details-marker{display:none}
 .embyEpisodeFold>summary::after{content:'＋';font-size:16px;line-height:1;color:#a08a86}
