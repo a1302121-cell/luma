@@ -580,7 +580,8 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 
 /* P-03 继续观看 / 历史 / 收藏：同一套记录行、分段标签与空态 */
 .page.resume-page .resume-top{gap:var(--ds-space-3);padding:0}
-.page.resume-page .page-top{padding:0}
+.page.resume-page .resume-top{align-items:flex-end}
+.page.resume-page .page-top{margin-top:0;padding:0}
 .page.resume-page .page-top .kicker{margin:0;font-size:var(--ds-font-micro);letter-spacing:var(--ds-tracking-label);color:var(--ds-text-3)}
 .page.resume-page .page-top h1{margin:var(--ds-space-1) 0 0;font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);color:var(--ds-text)}
 .page.resume-page .round{width:var(--ds-control-h);height:var(--ds-control-h);border-radius:var(--ds-radius-pill);border-color:var(--ds-border-glass);color:var(--ds-text)}
