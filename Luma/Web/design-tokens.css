@@ -80,8 +80,24 @@
   --ds-control-h:44px;
   --ds-cta-h:52px;
   --ds-chip-h:34px;
+  --ds-chip-pad-x:13px;
   --ds-card-pad:var(--ds-space-4);
   --ds-panel-pad:var(--ds-space-5);
+
+  /* 控件尺寸 · 底部导航（P-01/P-02：从原型 .tabbar/.tab 收编） */
+  --ds-nav-h:62px;
+  --ds-nav-tab-w:58px;
+  --ds-nav-tab-h:52px;
+  --ds-nav-tab-gap:3px;
+  --ds-nav-tab-pad:5px 4px 4px;
+  --ds-nav-tab-radius:22px;
+
+  /* 媒体徽标（海报上的类型/时长标签） */
+  --ds-media-chip-bg:rgba(8,12,22,.62);
+
+  /* 排版细节 */
+  --ds-tracking-label:.24em;
+  --ds-tracking-title:-.025em;
 
   /* 状态与反馈 */
   --ds-press-scale:.97;

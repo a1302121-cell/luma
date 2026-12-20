@@ -161,14 +161,14 @@ nav{
   z-index:5;
 }
 nav button{
-  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-  min-height:52px;padding:5px 4px 4px;border-radius:22px;border:none;background:transparent;
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--ds-nav-tab-gap);
+  min-height:var(--ds-nav-tab-h);padding:var(--ds-nav-tab-pad);border-radius:var(--ds-nav-tab-radius);border:none;background:transparent;
   color:#8593b0;font-size:10.5px;font-weight:650;letter-spacing:.4px;
   transition:color .22s var(--ease),background .22s var(--ease),transform .2s var(--ease);
 }
 nav button svg{width:22px;height:22px;margin:0}
 nav button.on{color:#fff}
-nav button.on svg{color:#ff7e6b;filter:drop-shadow(0 0 8px rgba(255,126,107,.45))}
+nav button.on svg{color:var(--ds-accent);filter:drop-shadow(0 0 8px color-mix(in srgb,var(--ds-accent) 45%,transparent))}
 
 /* 二级页面（片库 / 我的 / 搜索） */
 .page{position:relative;max-width:520px;margin:0 auto;padding:calc(var(--safe) + 28px) 20px 0}
@@ -404,8 +404,8 @@ nav button{flex-direction:column;gap:3px;font-size:var(--ds-font-micro);font-wei
 nav button svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 
 .page.td{padding-left:16px;padding-right:16px}
-nav{width:min(408px,calc(100vw - 32px));height:62px;padding:0;border-radius:var(--ds-radius-panel);justify-content:space-around;gap:0;bottom:calc(16px + var(--b));background:rgba(13,18,32,.72)}
-nav button{flex:0 0 58px;width:58px}
+nav{width:min(408px,calc(100vw - 32px));height:var(--ds-nav-h);padding:0;border-radius:var(--ds-radius-panel);justify-content:space-around;gap:0;bottom:calc(16px + var(--b));background:rgba(13,18,32,.72)}
+nav button{flex:0 0 var(--ds-nav-tab-w)}
 
 /* v0.10.4 原型内边距：对应 .screen{padding:18px 16px 118px} */
 main.td{padding:calc(18px + var(--safe)) 16px 118px}
@@ -529,7 +529,22 @@ html{scrollbar-width:none;-ms-overflow-style:none}
 
 /* P-01 底部导航：原型 .tabbar/.tab 类选择器优先级更高，这里用 id 提权统一 */
 nav#nav{border-radius:var(--ds-radius-panel);border:1px solid var(--ds-border-glass)}
-nav#nav .tab{font-size:var(--ds-font-micro);font-weight:var(--ds-weight-control);color:var(--ds-text-3)}
+nav#nav .tab{width:var(--ds-nav-tab-w);gap:var(--ds-nav-tab-gap);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-control);color:var(--ds-text-3)}
 nav#nav .tab.on{color:#fff}
-nav#nav .tab.on svg{color:#ff7e6b}
+nav#nav .tab.on svg{color:var(--ds-accent)}
 nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
+
+/* P-02 片库页：原型 .td 选择器优先级更高，统一用 .page.libPage 提权；数值全部来自 DESIGN.md */
+.page.libPage .page-top .kicker{margin:0;letter-spacing:var(--ds-tracking-label);color:var(--ds-text-3)}
+.page.libPage .page-top h1{margin:var(--ds-space-1) 0;font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);color:var(--ds-text)}
+.page.libPage .page-top p{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.libPage .chips{gap:var(--ds-space-2);padding:0 0 var(--ds-space-3)}
+.page.libPage .chip{height:var(--ds-chip-h);padding:0 var(--ds-chip-pad-x);border-radius:var(--ds-radius-pill);border:1px solid var(--ds-border-glass);background:var(--ds-surface-glass);color:var(--ds-text-2);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-body)}
+.page.libPage .chip.on{color:var(--ds-on-accent);background:var(--ds-selected-grad);border-color:transparent;font-weight:var(--ds-weight-strong)}
+.page.libPage .lib-grid{gap:var(--ds-space-4) var(--ds-space-3)}
+.page.libPage .art{border-radius:var(--ds-radius-hero);border:1px solid var(--ds-border-glass);background:var(--ds-surface-glass)}
+.page.libPage .badge{border-radius:var(--ds-radius-sm);border:1px solid var(--ds-border-glass);background:var(--ds-media-chip-bg);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-strong)}
+.page.libPage .score{border-radius:var(--ds-radius-sm);background:var(--ds-media-chip-bg);padding:var(--ds-space-1) var(--ds-space-2);color:var(--ds-warn);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-strong)}
+.page.libPage .cap{padding:var(--ds-space-2) 0 0}
+.page.libPage .cap b{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control)}
+.page.libPage .cap span{margin-top:var(--ds-space-1);font-size:var(--ds-font-meta);color:var(--ds-text-3)}
