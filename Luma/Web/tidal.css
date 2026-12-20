@@ -849,7 +849,7 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail .embyEp.on{background:var(--ds-selected-grad);color:var(--ds-on-accent)}
 /* P-01 首页：范围用 #main:has(.home-top) 限定在首页，避免命中其它 tab 的同类组件 */
 /* H-01 页头问候 */
-#main:has(.home-top) .greet small{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+#main:has(.home-top) .greet small{margin-left:var(--ds-space-1);font-size:var(--ds-font-meta);color:var(--ds-text-3)}
 #main:has(.home-top) .greet h1{margin-top:var(--ds-space-1);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);color:var(--ds-text)}
 /* H-02 右上工具：32 视觉 + 44 热区 */
 #main:has(.home-top) .top-tools{gap:var(--ds-space-2)}
