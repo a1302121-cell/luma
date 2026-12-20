@@ -72,12 +72,14 @@
 
   /* 图标尺寸与线宽 */
   --ds-icon:18px;
+  --ds-icon-sm:16px;
   --ds-icon-nav:20px;
   --ds-icon-strong:24px;
   --ds-stroke:1.8px;
 
   /* 控件尺寸 */
   --ds-control-h:44px;
+  --ds-control-sm:32px;
   --ds-cta-h:52px;
   --ds-chip-h:34px;
   --ds-chip-pad-x:13px;
