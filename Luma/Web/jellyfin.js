@@ -280,7 +280,7 @@ function jellyfinHomeLayer(layer){
  if(!native||!jellyfinProfile?.configured){
   const message=!native?'网页预览不能连接 Jellyfin，请在 iPhone 应用中登录真实服务。':
    '连接自己的 Jellyfin 服务器，独立浏览视频媒体库、剧集与分季。播放与进度同步由原生播放器负责。';
-  popup.innerHTML=`<div class="page">${header('Jellyfin')}<div class="about"><p>${message}</p></div>
+  popup.innerHTML=`<div class="page jellyfinPage">${header('Jellyfin')}<div class="about"><p>${message}</p></div>
    ${layer.loading&&native?'<div class="hint" role="status">正在读取 Jellyfin 登录状态…</div>':''}
    <div id="jellyfinBox">${jellyfinLoginForm()}</div></div>`;
   jellyfinBindSettings($('#jellyfinBox'),layer);return;

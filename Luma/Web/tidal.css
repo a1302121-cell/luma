@@ -902,3 +902,24 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 #main:has(.home-top) .svc-info b{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control)}
 #main:has(.home-top) .svc-info span{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
 #main:has(.home-top) .svc > svg{width:var(--ds-icon-sm);height:var(--ds-icon-sm);color:var(--ds-text-3)}
+
+/* ---------- P-07：Jellyfin 设置页 / 媒体库列表页 ---------- */
+#overlay .page.jellyfinPage{padding-left:var(--ds-space-4);padding-right:var(--ds-space-4)}
+.page.jellyfinPage>h1{font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title)}
+.page.jellyfinPage .about{margin:var(--ds-space-4) 0 0;padding:var(--ds-card-pad);border-radius:var(--ds-radius-card);border:1px solid var(--ds-border-glass);background:var(--ds-surface-glass)}
+.page.jellyfinPage .about p{font-size:var(--ds-font-body);line-height:1.5;color:var(--ds-text-2)}
+.page.jellyfinPage .hint{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.jellyfinPage .extSettings{margin:var(--ds-space-4) 0 0;padding:0 var(--ds-space-4);border-radius:var(--ds-radius-card);border:1px solid var(--ds-border-glass);background:var(--ds-surface-glass)}
+.page.jellyfinPage .extSettings summary{min-height:var(--ds-control-h);padding:var(--ds-space-3) 0;font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text)}
+.page.jellyfinPage .extSettings summary small{font-size:var(--ds-font-meta);font-weight:400;color:var(--ds-text-3)}
+.page.jellyfinPage .extSettings .hint{margin:0 0 var(--ds-space-3)}
+.page.jellyfinPage form label{display:block;margin:0 0 var(--ds-space-3);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);color:var(--ds-text-3)}
+.page.jellyfinPage form input{height:var(--ds-control-h);min-height:var(--ds-control-h);margin-top:var(--ds-space-1);padding:0 var(--ds-space-3);border-radius:var(--ds-radius-control);border:1px solid var(--ds-border-glass);background:var(--ds-surface-solid);font-size:16px;color:var(--ds-text)}
+.page.jellyfinPage .inline{gap:var(--ds-space-2);padding:0 0 var(--ds-space-4)}
+.page.jellyfinPage .inline .pill{height:var(--ds-control-h);min-height:var(--ds-control-h);padding:0 var(--ds-space-4);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control)}
+.page.jellyfinPage .inline .pill.on{background:var(--ds-selected-grad);color:var(--ds-on-accent)}
+.page.embyPage .section-title h2{font-weight:var(--ds-weight-title)}
+.page.embyPage .inline{gap:var(--ds-space-2)}
+.page.embyPage .inline .pill{height:var(--ds-chip-h);min-height:var(--ds-chip-h);padding:0 var(--ds-chip-pad-x);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control)}
+.page.embyPage .section-title small{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.embyPage>h1{font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title)}
