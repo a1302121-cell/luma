@@ -390,8 +390,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:rgba(255,126,1
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
 .homeTop .greet{min-width:0}
-.homeTop .greet small{display:block;font-size:var(--ds-font-meta);font-weight:600;letter-spacing:.6px;color:#8fa2c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.homeTop .greet h1{margin:5px 0 0;font-size:var(--ds-font-title);line-height:1.15;font-weight:800;letter-spacing:-.4px;color:#f5f8ff;white-space:nowrap}
+.homeTop .greet small{display:block;font-size:var(--ds-font-meta);font-weight:600;letter-spacing:.6px;color:var(--ds-text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.homeTop .greet h1{margin:5px 0 0;font-size:var(--ds-font-title);line-height:1.15;font-weight:800;letter-spacing:-.4px;color:var(--ds-text);white-space:nowrap}
 .homeTop .greet h1 em{font-style:normal;color:var(--ds-accent)}
 .homeTop .row{display:flex;gap:8px;flex:0 0 auto}
 .homeTop .round{width:40px;height:40px;background:rgba(12,20,37,.5);border:1px solid var(--line-strong);color:#f3f6ff}
