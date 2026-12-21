@@ -14,6 +14,13 @@ static const NSTimeInterval kDanmuFixed = 4.0;
 static const NSUInteger kMaxSubtitleTracks = 4;
 // D-04：播放器控制层保持深色中性（黑底白字、优先画面可读），控件底用黑色半透明遮罩，
 // 只共用 Web 的尺寸、圆角、间距、字号与图标规格，不套用玻璃面板与珊瑚选中色。
+// 激活态：遮罩底不变，只加 1px 白色描边并换成实心图标（中性表达，不用暖金/珊瑚）。
+static void LumaApplyActivePill(UIButton *button, BOOL on) {
+    button.layer.cornerRadius = LumaDSControlH / 2;
+    button.layer.borderWidth = on ? 1 : 0;
+    button.layer.borderColor = on ? LumaTextColor().CGColor : NULL;
+}
+
 static NSString *LumaClockString(double seconds) {
     if(!isfinite(seconds)||seconds<0) seconds=0;
     int total=(int)lround(seconds);
@@ -1023,9 +1030,10 @@ static NSString *LumaClockString(double seconds) {
     } else if (!on) title = @"字幕 关";
     UIButtonConfiguration *config = self.subtitleButton.configuration;
     config.image = [UIImage systemImageNamed:on ? @"captions.bubble.fill" : @"captions.bubble"];
-    config.baseBackgroundColor = on ? LumaTextColor() : [UIColor colorWithWhite:0 alpha:LumaDSControlScrimAlpha];
-    config.baseForegroundColor = on ? LumaColor(LumaDSPageDeep, 1) : LumaTextColor();
+    config.baseBackgroundColor = [UIColor colorWithWhite:0 alpha:LumaDSControlScrimAlpha];
+    config.baseForegroundColor = LumaTextColor();
     self.subtitleButton.configuration = config;
+    LumaApplyActivePill(self.subtitleButton, on);
     self.subtitleButton.accessibilityLabel = title;
     [self refreshButtonsVisibility];
 }
@@ -1136,10 +1144,10 @@ static NSString *LumaClockString(double seconds) {
 - (void)refreshDanmuButton {
     UIButtonConfiguration *config = self.danmuButton.configuration;
     config.image = [UIImage systemImageNamed:self.danmuOn ? @"character.bubble.fill" : @"character.bubble"];
-    config.baseBackgroundColor = self.danmuOn ? LumaTextColor()
-                                              : [UIColor colorWithWhite:0 alpha:LumaDSControlScrimAlpha];
-    config.baseForegroundColor = self.danmuOn ? LumaColor(LumaDSPageDeep, 1) : LumaTextColor();
+    config.baseBackgroundColor = [UIColor colorWithWhite:0 alpha:LumaDSControlScrimAlpha];
+    config.baseForegroundColor = LumaTextColor();
     self.danmuButton.configuration = config;
+    LumaApplyActivePill(self.danmuButton, self.danmuOn);
     self.danmuButton.accessibilityLabel = self.danmuOn ? @"弹幕" : @"弹幕 关";
     [self refreshButtonsVisibility];
 }
