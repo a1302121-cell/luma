@@ -17,6 +17,8 @@
   --ds-surface-solid:#11151f;
   --ds-border-glass:rgba(255,255,255,.08);
   --ds-scrim:rgba(0,0,0,.60);
+  /* 控件轨道：滑杆/进度条未填充段，比边框重，保证视频上可见 */
+  --ds-track:rgba(255,255,255,.30);
 
   /* 配色 · 文字层级 */
   --ds-text:#f3f6fe;

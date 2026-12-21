@@ -7,6 +7,7 @@
 #import "Emby.h"
 #import "Jellyfin.h"
 #import "Overlay.h"
+#import "LumaStyle.h"
 #import "MediaSelection.h"
 #import "Remux.h"
 #import "Mp4Proxy.h"
@@ -150,24 +151,24 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         v.backgroundColor=UIColor.blackColor;
         v.translatesAutoresizingMaskIntoConstraints=NO;
         UIActivityIndicatorView *sp=[[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];
-        sp.color=UIColor.whiteColor;
+        sp.color=LumaTextColor();
         UILabel *lab=[UILabel new];
-        lab.textColor=[UIColor colorWithWhite:1 alpha:0.9];
-        lab.font=[UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+        lab.textColor=LumaText2Color();
+        lab.font=LumaFont(LumaDSFontBody, LumaDSWeightBody);
         lab.textAlignment=NSTextAlignmentCenter;
         UIStackView *stack=[[UIStackView alloc] initWithArrangedSubviews:@[sp,lab]];
         stack.axis=UILayoutConstraintAxisVertical;
         stack.alignment=UIStackViewAlignmentCenter;
-        stack.spacing=14;
+        stack.spacing=LumaDSSpace3;
         stack.translatesAutoresizingMaskIntoConstraints=NO;
         [v addSubview:stack];
         UIButton *cancel=[UIButton buttonWithType:UIButtonTypeCustom];
         cancel.translatesAutoresizingMaskIntoConstraints=NO;
         [cancel setTitle:@"取消" forState:UIControlStateNormal];
-        [cancel setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-        cancel.titleLabel.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-        cancel.backgroundColor=[UIColor colorWithWhite:1 alpha:0.14];
-        cancel.layer.cornerRadius=18;
+        [cancel setTitleColor:LumaTextColor() forState:UIControlStateNormal];
+        cancel.titleLabel.font=LumaFont(LumaDSFontMeta, LumaDSWeightControl);
+        cancel.backgroundColor=[UIColor colorWithWhite:0 alpha:LumaDSControlScrimAlpha];
+        cancel.layer.cornerRadius=LumaDSRadiusPill;
         cancel.clipsToBounds=YES;
         [cancel addTarget:self action:@selector(cancelLoadingTapped) forControlEvents:UIControlEventTouchUpInside];
         [v addSubview:cancel];
@@ -179,10 +180,10 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
             [v.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
             [stack.centerXAnchor constraintEqualToAnchor:v.centerXAnchor],
             [stack.centerYAnchor constraintEqualToAnchor:v.centerYAnchor],
-            [cancel.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:24],
-            [cancel.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:14],
+            [cancel.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:LumaDSSpace3],
+            [cancel.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:LumaDSSpace3],
             [cancel.widthAnchor constraintEqualToConstant:72],
-            [cancel.heightAnchor constraintEqualToConstant:36]
+            [cancel.heightAnchor constraintEqualToConstant:LumaDSChipH]
         ]];
         self.loadingView=v;
         self.loadingSpinner=sp;
@@ -333,10 +334,15 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     self.title=@"选集";
     // 播放器是深色场景：面板固定深色，避免浅色系统下白底白字。
     self.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
-    self.tableView.backgroundColor=[UIColor colorWithWhite:0.05 alpha:1];
-    self.tableView.separatorColor=[UIColor colorWithWhite:0.18 alpha:1];
+    self.tableView.backgroundColor=LumaColor(LumaDSPage, 1);
+    self.tableView.separatorColor=LumaBorderColor();
     self.tableView.rowHeight=64;
     self.navigationController.navigationBar.barStyle=UIBarStyleBlack;
+    self.navigationController.navigationBar.tintColor=LumaTextColor();
+    self.navigationController.navigationBar.titleTextAttributes=@{
+        NSFontAttributeName:LumaFont(LumaDSFontSection, LumaDSWeightStrong),
+        NSForegroundColorAttributeName:LumaTextColor()
+    };
     self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:@"关闭" style:UIBarButtonItemStyleDone target:self action:@selector(closePressed)];
 }
 - (void)viewDidAppear:(BOOL)animated {
@@ -362,14 +368,17 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     NSInteger season=[ep[@"ParentIndexNumber"] integerValue];
     NSInteger number=[ep[@"IndexNumber"] integerValue];
     cell.textLabel.text = season > 1 ? [NSString stringWithFormat:@"第 %ld 季 第 %ld 集", (long)season, (long)number] : [NSString stringWithFormat:@"第 %ld 集", (long)number];
-    cell.textLabel.font=[UIFont monospacedDigitSystemFontOfSize:15 weight:current ? UIFontWeightBold : UIFontWeightRegular];
-    cell.textLabel.textColor = current ? UIColor.systemOrangeColor : UIColor.whiteColor;
+    cell.textLabel.font=[UIFont monospacedDigitSystemFontOfSize:LumaDSFontBody weight:current ? LumaDSWeightStrong : LumaDSWeightBody];
+    cell.textLabel.textColor = LumaTextColor();
     NSString *subtitle=[ep[@"Name"] isKindOfClass:NSString.class] ? ep[@"Name"] : @"";
     double ticks=[ep[@"RunTimeTicks"] doubleValue];
     if(ticks > 0) subtitle=[subtitle stringByAppendingFormat:@"  ·  %ld 分钟", (long)llround(ticks / 600000000.0)];
     cell.detailTextLabel.text=subtitle;
-    cell.detailTextLabel.textColor=UIColor.secondaryLabelColor;
-    cell.backgroundColor = current ? [UIColor.systemOrangeColor colorWithAlphaComponent:0.16] : [UIColor secondarySystemGroupedBackgroundColor];
+    cell.detailTextLabel.textColor=LumaText3Color();
+    cell.detailTextLabel.font=LumaFont(LumaDSFontMeta, LumaDSWeightBody);
+    // D-04：当前集用中性反白区分，不用珊瑚色。
+    cell.backgroundColor = current ? [UIColor colorWithWhite:1 alpha:LumaDSBorderAlpha] : LumaGlassColor();
+    cell.tintColor = LumaTextColor();
     cell.accessoryType = current ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
     cell.selectionStyle=UITableViewCellSelectionStyleNone;
     return cell;
