@@ -904,6 +904,12 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 /* ---------- P-07：Jellyfin 设置页 / 媒体库列表页 ---------- */
 #overlay .page.jellyfinPage{padding-left:var(--ds-space-4);padding-right:var(--ds-space-4)}
 .page.jellyfinPage>h1{font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title)}
+/* 页头结构实际是 .head（返回钮 + b 标题 + 首页钮），与 Emby 登录页同一套数值 */
+.page:is(.jellyfinPage,.embyPage) .head{gap:var(--ds-space-3);margin-bottom:var(--ds-space-4);overflow:hidden;overflow:clip}
+.page:is(.jellyfinPage,.embyPage) .head b{flex:1;min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title)}
+.page:is(.jellyfinPage,.embyPage) .head .round{position:relative;width:var(--ds-control-sm);height:var(--ds-control-sm);min-width:var(--ds-control-sm);padding:0}
+.page:is(.jellyfinPage,.embyPage) .head .round::after{content:"";position:absolute;inset:-6px}
+.page:is(.jellyfinPage,.embyPage) .head .round svg{width:var(--ds-icon-sm);height:var(--ds-icon-sm)}
 .page.jellyfinPage .about{margin:var(--ds-space-4) 0 0;padding:var(--ds-card-pad);border-radius:var(--ds-radius-card);border:1px solid var(--ds-border-glass);background:var(--ds-surface-glass)}
 .page.jellyfinPage .about p{font-size:var(--ds-font-body);line-height:1.5;color:var(--ds-text-2)}
 .page.jellyfinPage .hint{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
