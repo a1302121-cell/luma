@@ -1086,3 +1086,11 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 /* P-09 Jellyfin/Emby 列表页：页脚长地址居中换行时避免孤字 */
 .page.embyPage .foot{text-wrap:balance}
 .page.embyPage .foot span{display:block}
+
+/* P-09 Jellyfin 媒体库/目录页：卡片标题居中、栏目标题基线对齐、胶囊统一 */
+.page.embyPage.jellyfinLibrary .tile{text-align:center}
+.page.embyPage.jellyfinLibrary .tile strong,
+.page.embyPage.jellyfinLibrary .tile small{text-align:center}
+.page.embyPage.jellyfinLibrary .section-title{align-items:baseline}
+.page.embyPage.jellyfinLibrary .inline{align-items:center;justify-content:flex-start;padding-left:0;padding-right:0}
+.page.embyPage.jellyfinLibrary .inline .pill{height:var(--ds-chip-h);min-height:var(--ds-chip-h);box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;padding-top:0;padding-bottom:0}
