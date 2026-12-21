@@ -1049,9 +1049,14 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.journey .journeyItem .fill small{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
 .page.journey .journeyItem>svg{width:var(--ds-icon-sm);height:var(--ds-icon-sm);color:var(--ds-text-3)}
 .page.journey .journeyPages{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:var(--ds-space-2)}
-.page.journey .journeyPages .pill svg{display:block;margin-left:var(--ds-space-1);margin-right:calc(-1 * var(--ds-space-1))}
-.page.journey .journeyPages .pill{display:inline-flex;width:auto;flex:none;min-height:var(--ds-chip-h);padding:0 var(--ds-space-4);gap:var(--ds-space-2);justify-content:center;border-radius:var(--ds-radius-pill);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);color:var(--ds-text-2)}
+/* 分页胶囊内：文字 + 箭头字形作为一组水平居中。箭头 svg 字形框左右自带约 6px 留白（18px 框 6.75/4.5px），
+   故 gap 设 0 让墨迹间距约 6px，并用负外边距抵消字形空白，左右 padding 相等时视觉居中 */
+.page:is(.journey,.externalPage,.extLibrary) .journeyPages .pill svg{display:block;flex:none;margin:0 calc(-1 * var(--ds-space-1)) 0 0}
+.page:is(.journey,.externalPage,.extLibrary) .journeyPages .pill svg:first-child:not(:last-child){margin:0 0 0 calc(-1 * var(--ds-space-1))}
+.page.journey .journeyPages .pill{display:inline-flex;width:auto;flex:none;min-height:var(--ds-chip-h);padding:0 calc(var(--ds-space-5) + 2px);gap:0;justify-content:center;border-radius:var(--ds-radius-pill);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);color:var(--ds-text-2)}
 .page.journey .journeyPages .pill.on{background:var(--ds-selected-grad);border-color:transparent;color:var(--ds-on-accent)}
+.page:is(.externalPage,.extLibrary) .journeyPages .pill{gap:0;padding-left:calc(var(--ds-space-5) + 1px);padding-right:calc(var(--ds-space-5) + 1px)}
+.page.extLibrary .journeyPages .pill{padding-left:calc(var(--ds-space-4) + 2px);padding-right:calc(var(--ds-space-4) + 2px)}
 .page.journey .foot{margin-top:var(--ds-space-4);font-size:var(--ds-font-meta);color:var(--ds-text-3)}
 
 /* 首页「光影漫游」入口卡 */
