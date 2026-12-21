@@ -287,8 +287,8 @@ function jellyfinHomeLayer(layer){
  }
  const items=layer.items||[];
  const body=layer.loading?'<div class="empty" role="status">正在读取 Jellyfin…</div>':layer.error?
-  `<div class="empty">${icon('info',30)}${escapeText(layer.error)}${act('jellyfinRetry','重试','pill')}</div>`:
-  (items.length?`<div class="grid">${items.map(jellyfinCard).join('')}</div>`:'<div class="empty">这里没有可显示的内容</div>');
+  `<div class="empty">${icon('info',24)}<b>${escapeText(layer.error)}</b>${act('jellyfinRetry','重试','pill')}</div>`:
+  (items.length?`<div class="grid">${items.map(jellyfinCard).join('')}</div>`:'<div class="empty">'+icon('search',24)+'<b>这里没有可显示的内容</b><small>可切换媒体库或稍后再试</small></div>');
  const crumb=layer.stack?.length?`<p class="hint">${escapeText(layer.stack.map(row=>row.title).filter(Boolean).join(' / '))}</p>`:'';
  const back=layer.stack?.length?act('jellyfinUp',icon('back',16)+'上一级','pill'):'';
  const more=layer.loadingMore?'<p class="hint" role="status">正在加载更多…</p>':layer.moreError?
@@ -299,7 +299,7 @@ function jellyfinHomeLayer(layer){
   <div class="section-title"><h2>${escapeText(layer.title||'Jellyfin 媒体库')}</h2><small>${escapeText(jellyfinProfile.serverName||jellyfinProfile.base||'')} · ${escapeText(jellyfinProfile.userName||'已登录')}</small></div>
   ${crumb}<div class="inline">${back}${act('jellyfinSignOutPage',layer.signingOut?'正在退出…':'退出登录','pill','',''+(layer.signingOut?'disabled':''))}</div>
   <div id="jellyfinBody">${body}${count}${more}</div>
-  <div class="foot">Jellyfin 数据来自 ${escapeText(jellyfinProfile.base||'')} · 凭据仅保存在本机</div></div>`;
+  <div class="foot"><span>Jellyfin 数据来自 ${escapeText(jellyfinProfile.base||'')}</span><span>凭据仅保存在本机</span></div></div>`;
 }
 
 /* ---------- 私有播放句柄：一次使用、五分钟有效，失败重试必须重新准备 ---------- */

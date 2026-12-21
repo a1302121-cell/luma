@@ -1082,3 +1082,7 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyPage .poster{background:var(--ds-surface-solid)}
 .page.embyPage .posterFallback{background:var(--ds-surface-solid);color:var(--ds-text-3)}
 .page.embyPage>.hint{margin:0 0 var(--ds-space-4)}
+
+/* P-09 Jellyfin/Emby 列表页：页脚长地址居中换行时避免孤字 */
+.page.embyPage .foot{text-wrap:balance}
+.page.embyPage .foot span{display:block}
