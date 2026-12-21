@@ -1077,3 +1077,8 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .showLink .fill strong{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text)}
 .showLink .fill small{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
 .showLink .moreMix{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+
+/* P-09 收尾：Jellyfin/Emby 列表与文件夹页（poster 底色/空海报底色取 token，与玻璃卡中性一致） */
+.page.embyPage .poster{background:var(--ds-surface-solid)}
+.page.embyPage .posterFallback{background:var(--ds-surface-solid);color:var(--ds-text-3)}
+.page.embyPage>.hint{margin:0 0 var(--ds-space-4)}

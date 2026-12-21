@@ -294,7 +294,7 @@ function jellyfinHomeLayer(layer){
  const more=layer.loadingMore?'<p class="hint" role="status">正在加载更多…</p>':layer.moreError?
   `<p class="hint">${escapeText(layer.moreError)}</p>${act('jellyfinRetry','重试加载更多','pill')}`:
   layer.hasMore?act('jellyfinMore','加载更多','pill'):'';
- const count=!layer.loading&&!layer.error?`<p class="hint">已显示 ${items.length} 项${layer.total!==null&&layer.total!==undefined?'，共 '+layer.total+' 项':''}</p>`:'';
+ const count=!layer.loading&&!layer.error?`<p class="hint embyCount">已显示 ${items.length} 项${layer.total!==null&&layer.total!==undefined?'，共 '+layer.total+' 项':''}</p>`:'';
  popup.innerHTML=`<div class="page extLibrary embyPage">${header('Jellyfin')}
   <div class="section-title"><h2>${escapeText(layer.title||'Jellyfin 媒体库')}</h2><small>${escapeText(jellyfinProfile.serverName||jellyfinProfile.base||'')} · ${escapeText(jellyfinProfile.userName||'已登录')}</small></div>
   ${crumb}<div class="inline">${back}${act('jellyfinSignOutPage',layer.signingOut?'正在退出…':'退出登录','pill','',''+(layer.signingOut?'disabled':''))}</div>
