@@ -958,17 +958,26 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page:is(.explorePage,.playerPage) .film-card .cap small,.page:is(.explorePage,.playerPage) .film-card .cap span{margin-top:var(--ds-space-1);font-size:var(--ds-font-meta);color:var(--ds-text-3)}
 
 /* 播放设置页 */
-.page.playerPage .group-title{padding:var(--ds-space-4) var(--ds-space-4) var(--ds-space-2);font-size:var(--ds-font-micro);letter-spacing:var(--ds-tracking-label);font-weight:var(--ds-weight-strong);color:var(--ds-text-3)}
+.page.playerPage .group{padding:var(--ds-space-4)}
+.page.playerPage .group-title{padding:0 0 var(--ds-space-2);font-size:var(--ds-font-micro);letter-spacing:var(--ds-tracking-label);font-weight:var(--ds-weight-strong);color:var(--ds-text-3)}
 .page.playerPage .group-title h2{margin:0;font-size:var(--ds-font-micro);font-weight:var(--ds-weight-strong);letter-spacing:var(--ds-tracking-label);color:var(--ds-text-3)}
-.page.playerPage .actionRow{margin-top:var(--ds-space-3);padding:var(--ds-space-3) var(--ds-space-4);gap:var(--ds-space-3);border-radius:var(--ds-radius-card);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);box-shadow:none}
+/* 本地：整张卡就是 group，行卡不再自带底框，与标题同列、四边留白都是 --ds-space-4 */
+.page.playerPage .group .actionRow{margin:0;padding:0;gap:var(--ds-space-3);border-radius:0;background:transparent;border:0;box-shadow:none}
 .page.playerPage .actionRow>svg:first-child{flex:none;width:var(--ds-control-h);height:var(--ds-control-h);padding:var(--ds-space-3);border-radius:var(--ds-radius-btn);color:var(--ds-selected);background:var(--ds-selected-soft);border:1px solid var(--ds-border-glass);box-sizing:border-box}
 .page.playerPage .actionRow .fill b{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text)}
 .page.playerPage .actionRow .fill small{margin-top:var(--ds-space-1);font-size:var(--ds-font-meta);color:var(--ds-text-3)}
-.page.playerPage .group form{margin-top:var(--ds-space-3)}
-.page.playerPage .group .bar{height:var(--ds-control-h);min-height:var(--ds-control-h);padding:0 var(--ds-space-3);gap:var(--ds-space-2);border-radius:var(--ds-radius-control);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass)}
-.page.playerPage .group .bar input{font-size:16px;color:var(--ds-text)} /* 16px 防 iOS 聚焦缩放 */
-.page.playerPage .group .btn{height:var(--ds-control-h);min-height:var(--ds-control-h);padding:0 var(--ds-space-5);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-on-accent)}
-.page.playerPage .group .hint{margin-top:var(--ds-space-2);font-size:var(--ds-font-meta);line-height:1.5;color:var(--ds-text-3)}
+.page.playerPage .group form{margin:var(--ds-space-3) 0 0;padding:0;flex-wrap:nowrap;overflow:visible;align-items:center;gap:var(--ds-space-2)}
+.page.playerPage .group .bar{flex:1;min-width:0;height:var(--ds-control-h);min-height:var(--ds-control-h);padding:0 var(--ds-space-3);gap:var(--ds-space-2);border-radius:var(--ds-radius-control);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass)}
+.page.playerPage .group .bar:focus-within{border-color:var(--ds-accent);box-shadow:0 0 0 3px var(--ds-glow-coral)}
+.page.playerPage .group .bar svg{flex:none}
+.page.playerPage .group .bar input{flex:1;min-width:0;width:auto;height:auto;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;-webkit-appearance:none;appearance:none;font-size:16px;line-height:1.2;color:var(--ds-text)} /* 16px 防 iOS 聚焦缩放；边框只在 .bar 一层 */
+.page.playerPage .group .bar input:focus{box-shadow:none}
+.page.playerPage .group .btn{flex:none;height:var(--ds-control-h);min-height:var(--ds-control-h);padding:0 var(--ds-space-5);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-on-accent)}
+.page.playerPage .group .hint{margin:var(--ds-space-2) 0 0;padding:0;font-size:var(--ds-font-meta);line-height:1.5;color:var(--ds-text-3)}
+/* 离线试播：标题与计数同一行两端对齐、垂直居中 */
+.page.playerPage .sec-head{display:flex;align-items:center;justify-content:space-between;gap:var(--ds-space-2);margin:var(--ds-space-6) 0 var(--ds-space-3)}
+.page.playerPage .sec-head h2{margin:0;line-height:1.2}
+.page.playerPage .sec-head span{line-height:1.2}
 
 /* 关于映屿 */
 .page.aboutPage .about{padding:var(--ds-card-pad);border-radius:var(--ds-radius-card);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);box-shadow:none}
