@@ -923,3 +923,4 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyPage .inline .pill{height:var(--ds-chip-h);min-height:var(--ds-chip-h);padding:0 var(--ds-chip-pad-x);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control)}
 .page.embyPage .section-title small{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
 .page.embyPage>h1{font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title)}
+.page.jellyfinPage .inline .pill.on{box-shadow:none}
