@@ -1,4 +1,4 @@
-.td{--bg:#070c18; --panel:rgba(255,255,255,.06); --panel-2:rgba(255,255,255,.09); --line:rgba(255,255,255,.10); --text:#f4f7ff; --muted:#8e9ab8; --coral:#ff7e6b; --mint:#5fe3c0; --violet:#8f8cff; --gold:#ffcf70; --grad:linear-gradient(135deg,#ff9a7a,#ff6f91 45%,#8f8cff);}
+/* 旧变量名（--bg/--panel/--grad 等）已在 design-tokens.css 统一为 --ds-* 的别名，本文件不再单独定义色板。 */
 /* 潮汐玻璃原型样式（方向 C），作用域限定在 .td 容器内，由 tidal.css 之后加载。 */
 .td button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
 .td svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}

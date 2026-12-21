@@ -111,4 +111,22 @@
   --ds-spinner:22px;
   --ds-skeleton-radius:var(--ds-radius-xs);
   --ds-skeleton-cycle:1.2s;
+
+  /* ── 旧变量名 → token（第 5 节 §1：全局色板合并为单一来源，只在 design-tokens.css 定义数值）──
+     look.css / tidal.css / proto.css 里的旧组件仍写 var(--muted)、var(--panel) 等，值一律指向上面的 --ds-*；
+     新代码只写 --ds-*。下一轮清理旧组件时可逐条删除。 */
+  --bg:var(--ds-page);
+  --card:var(--ds-surface-glass);
+  --panel:var(--ds-surface-glass);
+  --panel-2:var(--ds-surface-glass-2);
+  --line:var(--ds-border-glass);
+  --line-strong:rgba(255,255,255,.16); /* 暂无同义 token */
+  --text:var(--ds-text);
+  --muted:var(--ds-text-3);
+  --amber:var(--ds-accent);
+  --coral:var(--ds-accent);
+  --mint:var(--ds-success);
+  --violet:var(--ds-accent-3);
+  --gold:var(--ds-warn);
+  --grad:var(--ds-accent-grad);
 }

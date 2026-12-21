@@ -3,9 +3,7 @@
    本文件在 look.css 之后加载，只做主题与组件层的覆盖，不改动既有交互。 */
 :root{
   color-scheme:dark;
-  --bg:#070c18;--card:rgba(255,255,255,.065);--muted:#8f9bb8;--amber:#ff7e6b;
-  --coral:#ff7e6b;--coral-deep:#ff5f8a;--mint:#64e6c2;--violet:#8d8bff;
-  --text:#f3f6ff;--line:rgba(255,255,255,.1);--line-strong:rgba(255,255,255,.16);
+  /* 色值一律来自 design-tokens.css（--ds-* 及其旧别名 --bg/--card/--muted/--line 等），本文件不再单独定义颜色。 */
   --glass:rgba(13,22,40,.62);--glass-strong:rgba(12,20,37,.84);
   --radius-card:20px;--radius-sheet:30px;--radius-pill:999px;
   --shadow-float:0 18px 44px rgba(0,0,0,.5);--shadow-card:0 22px 48px rgba(0,0,0,.34);
@@ -106,7 +104,7 @@ h2{font-weight:780}
 }
 .btn svg{width:18px;height:18px}
 .gold,.btn.gold{
-  color:#200c09;background:linear-gradient(135deg,#ffa084 0%,#ff6e60 52%,#ff5f8a 100%);
+  color:var(--ds-on-accent);background:var(--ds-accent-grad);
   box-shadow:var(--shadow-coral),inset 0 1px 0 rgba(255,255,255,.38);
   border:none;
 }
@@ -192,8 +190,8 @@ nav button.on svg{color:var(--ds-accent);filter:drop-shadow(0 0 8px color-mix(in
   transition:background .2s var(--ease),color .2s var(--ease),border-color .2s var(--ease);
 }
 .pill.on{
-  color:#230e0c;border-color:transparent;
-  background:linear-gradient(135deg,#ffa084,#ff6e60 55%,#ff5f8a);
+  color:var(--ds-on-accent);border-color:transparent;
+  background:var(--ds-accent-grad);
   box-shadow:0 8px 22px rgba(255,108,95,.3);
 }
 .chips{
@@ -442,12 +440,12 @@ main#main.td{padding-bottom:calc(118px + var(--b))}
 body,#main,#overlay{background:radial-gradient(620px 420px at 92% -6%,rgba(143,140,255,.38),transparent 62%),radial-gradient(520px 380px at -14% 22%,rgba(255,126,107,.24),transparent 62%),radial-gradient(560px 420px at 50% 108%,rgba(95,227,192,.13),transparent 65%),linear-gradient(180deg,#0a1122 0%,#070c18 48%,#060a14 100%);background-attachment:fixed}
 
 /* 模块中心与设置类页面的控件统一为原型主按钮 */
-.td .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 20px;border:none;border-radius:16px;background:linear-gradient(135deg,var(--coral),#ffa06e);color:#1a0f0c;font-weight:800;font-size:13px;letter-spacing:.02em;box-shadow:0 10px 24px rgba(255,126,107,.22)}
-.td .btn.gold{background:linear-gradient(135deg,var(--coral),#ffa06e);color:#1a0f0c}
+.td .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 20px;border:none;border-radius:16px;background:var(--ds-accent-grad);color:var(--ds-on-accent);font-weight:800;font-size:13px;letter-spacing:.02em;box-shadow:0 10px 24px rgba(255,126,107,.22)}
+.td .btn.gold{background:var(--ds-accent-grad);color:var(--ds-on-accent)}
 .td .btn.block,.td .btn.fill{display:flex;width:100%}
 .td .inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .td .pill{display:inline-flex;align-items:center;justify-content:center;padding:9px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:var(--text);font-weight:700;font-size:12px}
-.td .pill.on{border-color:transparent;background:linear-gradient(135deg,var(--coral),#ffa06e);color:#1a0f0c}
+.td .pill.on{border-color:transparent;background:var(--ds-accent-grad);color:var(--ds-on-accent)}
 .td .pill:disabled,.td .pill[disabled]{opacity:.4}
 #overlay .page{padding-bottom:calc(104px + var(--b))}
 
@@ -473,7 +471,7 @@ body,#main,#overlay{background:radial-gradient(620px 420px at 92% -6%,rgba(143,1
 .td .hero-slide{flex:0 0 100%;scroll-snap-align:center}
 .td .hero-dots{display:flex;justify-content:center;gap:6px;margin-top:12px}
 .td .hero-dot{width:6px;height:6px;padding:0;border:none;border-radius:99px;background:rgba(255,255,255,.22);transition:width .25s,background .25s}
-.td .hero-dot.on{width:20px;background:linear-gradient(90deg,var(--coral),#ffa06e)}
+.td .hero-dot.on{width:20px;background:var(--ds-accent-grad)}
 /* 继续观看页 */
 .resume-top{display:flex;align-items:center;gap:12px;padding:0 2px}
 .resume-top .round{flex:none}
@@ -488,7 +486,7 @@ body,#main,#overlay{background:radial-gradient(620px 420px at 92% -6%,rgba(143,1
 .rw-info strong{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rw-info small{font-size:11px;color:var(--muted)}
 .rw-bar{display:block;height:4px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
-.rw-bar b{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--coral),#ffa06e)}
+.rw-bar b{display:block;height:100%;border-radius:99px;background:var(--ds-accent-grad)}
 .rw svg{color:var(--muted);flex:none}
 /* 继续观看页 v2：分类切换 + 顶部安全区 */
 #overlay .page{padding-top:calc(10px + var(--safe))}
@@ -648,7 +646,7 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.modulePage details.extSettings input{height:var(--ds-control-h);padding:0 var(--ds-space-3);border-radius:var(--ds-radius-control);border:1px solid var(--ds-border-glass);background:rgba(0,0,0,.25);font-size:16px;color:var(--ds-text)}
 .page.modulePage details.extSettings .inline{margin-top:var(--ds-space-3);padding-bottom:var(--ds-space-4);gap:var(--ds-space-2)}
 .page.modulePage details.extSettings .pill{height:var(--ds-control-h);padding:0 var(--ds-space-4);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control)}
-.page.modulePage details.extSettings .pill.on{border-color:transparent;background:var(--ds-selected-grad);color:var(--ds-on-accent)}
+.page.modulePage details.extSettings .pill.on{border-color:transparent;background:var(--ds-accent-grad);color:var(--ds-on-accent)}
 
 /* ---------- P-04b 模块库 / 搜索结果（extLibrary） ---------- */
 .page.extLibrary{padding:calc(var(--ds-space-3) + var(--safe)) var(--ds-space-4) 0}
@@ -917,7 +915,7 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.jellyfinPage form input{height:var(--ds-control-h);min-height:var(--ds-control-h);margin-top:var(--ds-space-1);padding:0 var(--ds-space-3);border-radius:var(--ds-radius-control);border:1px solid var(--ds-border-glass);background:var(--ds-surface-solid);font-size:16px;color:var(--ds-text)}
 .page.jellyfinPage .inline{gap:var(--ds-space-2);padding:0 0 var(--ds-space-4)}
 .page.jellyfinPage .inline .pill{height:var(--ds-control-h);min-height:var(--ds-control-h);padding:0 var(--ds-space-4);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control)}
-.page.jellyfinPage .inline .pill.on{background:var(--ds-selected-grad);color:var(--ds-on-accent)}
+.page.jellyfinPage .inline .pill.on{background:var(--ds-accent-grad);color:var(--ds-on-accent)}
 .page.embyPage .section-title h2{font-weight:var(--ds-weight-title)}
 .page.embyPage .inline{gap:var(--ds-space-2)}
 .page.embyPage .inline .pill{height:var(--ds-chip-h);min-height:var(--ds-chip-h);padding:0 var(--ds-chip-pad-x);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control)}
