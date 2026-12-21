@@ -924,3 +924,137 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyPage .section-title small{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
 .page.embyPage>h1{font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title)}
 .page.jellyfinPage .inline .pill.on{box-shadow:none}
+
+/* ===== P-09 其它 Web 弹层 / 错误与加载页 ===== */
+/* 页头：探索 / 播放设置 / 关于（与片库页同一套：标题 24/800，标题底→内容 32） */
+.page:is(.explorePage,.playerPage,.aboutPage) .page-top{padding:var(--ds-space-2) 0 calc(var(--ds-space-4) - 2px)}
+.page:is(.explorePage,.playerPage,.aboutPage) .page-top .kicker{margin:0;font-size:var(--ds-font-micro);letter-spacing:var(--ds-tracking-label);font-weight:var(--ds-weight-strong);color:var(--ds-text-3)}
+.page:is(.explorePage,.playerPage,.aboutPage) .page-top h1{margin:var(--ds-space-1) 0;font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);line-height:1.2;color:var(--ds-text)}
+.page:is(.explorePage,.playerPage,.aboutPage) .page-top p{margin:0;font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+
+/* 探索 / 搜索结果 */
+.page.explorePage .search-box{height:var(--ds-control-h);min-height:var(--ds-control-h);border-radius:var(--ds-radius-card);padding:0 var(--ds-space-4);gap:var(--ds-space-2);margin:0 0 var(--ds-space-5);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);box-shadow:none}
+.page.explorePage .search-box svg{width:var(--ds-icon);height:var(--ds-icon);color:var(--ds-text-3)}
+.page.explorePage .search-box input{height:100%;font-size:16px;color:var(--ds-text)} /* 16px 防 iOS 聚焦缩放 */
+.page.explorePage .search-box input::placeholder{color:var(--ds-text-3)}
+.page.explorePage .search-box .clearBtn{font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);color:var(--ds-text-3)}
+.page.explorePage .sec-head{margin:0 0 var(--ds-space-3)}
+.page.explorePage .sec-head h2{margin:0;font-size:var(--ds-font-section);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);color:var(--ds-text)}
+.page.explorePage .sec-head b,.page.explorePage .sec-head button{font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);color:var(--ds-text-3)}
+.page.explorePage .idx-list{gap:var(--ds-space-2)}
+.page.explorePage .idx-row{padding:var(--ds-space-2) var(--ds-space-3);gap:var(--ds-space-3);border-radius:var(--ds-radius-card);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass)}
+.page.explorePage .idx-rank{font-size:var(--ds-font-body);font-weight:var(--ds-weight-title);color:var(--ds-text-3)}
+.page.explorePage .idx-row:first-child .idx-rank{background:var(--ds-selected-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.page.explorePage .idx-thumb{width:40px;height:54px;border-radius:var(--ds-radius-control)}
+.page.explorePage .idx-info b{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text)}
+.page.explorePage .idx-info small,.page.explorePage .idx-info span{margin-top:var(--ds-space-1);font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.explorePage .idx-row>svg{width:var(--ds-icon-sm);height:var(--ds-icon-sm);color:var(--ds-text-3)}
+
+/* 影片卡（探索、播放设置与片库页同规格） */
+.page:is(.explorePage,.playerPage) .grid{gap:var(--ds-space-4) var(--ds-space-3)}
+.page:is(.explorePage,.playerPage) .film-card .art{border-radius:var(--ds-radius-hero);border:1px solid var(--ds-border-glass);background:var(--ds-surface-glass)}
+.page:is(.explorePage,.playerPage) .film-card .badge{font-size:var(--ds-font-micro);font-weight:var(--ds-weight-strong);letter-spacing:.06em;padding:var(--ds-space-1) var(--ds-space-2);border-radius:var(--ds-radius-pill);background:var(--ds-media-chip-bg);border:1px solid var(--ds-border-glass);color:var(--ds-text)}
+.page:is(.explorePage,.playerPage) .film-card .score{font-size:var(--ds-font-micro);font-weight:var(--ds-weight-strong);padding:var(--ds-space-1) var(--ds-space-2);border-radius:var(--ds-radius-pill);background:var(--ds-media-chip-bg);border:1px solid var(--ds-border-glass);color:var(--ds-warn)}
+.page:is(.explorePage,.playerPage) .film-card .cap{padding-top:var(--ds-space-2)}
+.page:is(.explorePage,.playerPage) .film-card .cap b{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text)}
+.page:is(.explorePage,.playerPage) .film-card .cap small,.page:is(.explorePage,.playerPage) .film-card .cap span{margin-top:var(--ds-space-1);font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+
+/* 播放设置页 */
+.page.playerPage .group-title{padding:var(--ds-space-4) var(--ds-space-4) var(--ds-space-2);font-size:var(--ds-font-micro);letter-spacing:var(--ds-tracking-label);font-weight:var(--ds-weight-strong);color:var(--ds-text-3)}
+.page.playerPage .group-title h2{margin:0;font-size:var(--ds-font-micro);font-weight:var(--ds-weight-strong);letter-spacing:var(--ds-tracking-label);color:var(--ds-text-3)}
+.page.playerPage .actionRow{margin-top:var(--ds-space-3);padding:var(--ds-space-3) var(--ds-space-4);gap:var(--ds-space-3);border-radius:var(--ds-radius-card);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);box-shadow:none}
+.page.playerPage .actionRow>svg:first-child{flex:none;width:var(--ds-control-h);height:var(--ds-control-h);padding:var(--ds-space-3);border-radius:var(--ds-radius-btn);color:var(--ds-selected);background:var(--ds-selected-soft);border:1px solid var(--ds-border-glass);box-sizing:border-box}
+.page.playerPage .actionRow .fill b{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text)}
+.page.playerPage .actionRow .fill small{margin-top:var(--ds-space-1);font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.playerPage .group form{margin-top:var(--ds-space-3)}
+.page.playerPage .group .bar{height:var(--ds-control-h);min-height:var(--ds-control-h);padding:0 var(--ds-space-3);gap:var(--ds-space-2);border-radius:var(--ds-radius-control);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass)}
+.page.playerPage .group .bar input{font-size:16px;color:var(--ds-text)} /* 16px 防 iOS 聚焦缩放 */
+.page.playerPage .group .btn{height:var(--ds-control-h);min-height:var(--ds-control-h);padding:0 var(--ds-space-5);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-on-accent)}
+.page.playerPage .group .hint{margin-top:var(--ds-space-2);font-size:var(--ds-font-meta);line-height:1.5;color:var(--ds-text-3)}
+
+/* 关于映屿 */
+.page.aboutPage .about{padding:var(--ds-card-pad);border-radius:var(--ds-radius-card);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);box-shadow:none}
+.page.aboutPage .about .brand{font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);color:var(--ds-text);margin-bottom:var(--ds-space-3)}
+.page.aboutPage .about .brand svg{width:var(--ds-icon-strong);height:var(--ds-icon-strong)}
+.page.aboutPage .about p{font-size:var(--ds-font-body);line-height:1.65;color:var(--ds-text-2)}
+.page.aboutPage .about small,.page.aboutPage .about .ver{display:inline-block;margin-top:var(--ds-space-3);padding:var(--ds-space-1) var(--ds-space-3);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-meta);color:var(--ds-text-3);background:var(--ds-surface-glass)}
+
+/* 片单弹层（首页片单 → 全部） */
+.page.group.td{padding-top:calc(var(--ds-space-3) + var(--safe));padding-left:var(--ds-space-4);padding-right:var(--ds-space-4)}
+.page.group .head{gap:var(--ds-space-3)}
+.page.group .head b{font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);color:var(--ds-text)}
+.page.group .head .round,.page.group .list .round{position:relative;width:var(--ds-control-sm);height:var(--ds-control-sm);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass)}
+.page.group .round::after{content:'';position:absolute;inset:-6px}
+.page.group .round svg{width:var(--ds-icon-sm);height:var(--ds-icon-sm);color:var(--ds-text)}
+.page.group .montage{border-radius:var(--ds-radius-card);overflow:hidden}
+.page.group .list{gap:var(--ds-space-2)}
+.page.group .list button{padding:var(--ds-space-3);gap:var(--ds-space-3);border-radius:var(--ds-radius-card);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);box-shadow:none}
+.page.group .list button.on{background:var(--ds-selected-soft);border-color:var(--ds-selected)}
+.page.group .list .num{font-size:var(--ds-font-meta);font-weight:var(--ds-weight-strong);color:var(--ds-text-3)}
+.page.group .list button.on .num{color:var(--ds-selected)}
+.page.group .list .widepic{border-radius:var(--ds-radius-btn);overflow:hidden}
+.page.group .list .fill strong{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text)}
+.page.group .list .fill small{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.group .list .fill span{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.group .list button>svg{color:var(--ds-text-3)}
+
+/* 内置影片详情 */
+.detail.td .back-fab{position:absolute;width:var(--ds-control-sm);height:var(--ds-control-sm);border-radius:50%;background:var(--ds-scrim);display:grid;place-items:center}
+.detail.td .back-fab::after{content:'';position:absolute;inset:-6px}
+.detail.td .back-fab svg{width:var(--ds-icon-sm);height:var(--ds-icon-sm)}
+.detail.td .d-poster{border-radius:var(--ds-radius-panel)}
+.detail.td .d-title h1{font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);line-height:1.2;color:var(--ds-text)}
+.detail.td .latin{font-size:var(--ds-font-micro);letter-spacing:var(--ds-tracking-label);font-weight:var(--ds-weight-strong);color:var(--ds-text-3)}
+.detail.td .d-meta{font-size:var(--ds-font-meta);color:var(--ds-text-2);gap:var(--ds-space-2)}
+.detail.td .d-meta span{padding:var(--ds-space-1) var(--ds-space-2);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-control);background:var(--ds-media-chip-bg);border:1px solid var(--ds-border-glass)}
+.detail.td .d-actions{gap:var(--ds-space-2)}
+.detail.td .btn-main{height:var(--ds-control-h);min-height:var(--ds-control-h);padding:0 var(--ds-space-5);gap:var(--ds-space-2);border-radius:var(--ds-radius-btn);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-on-accent)}
+.detail.td .icon-act{width:var(--ds-control-h);height:var(--ds-control-h);border-radius:var(--ds-radius-btn);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);color:var(--ds-text)}
+.detail.td .icon-act.on{color:var(--ds-selected);background:var(--ds-selected-soft);border-color:var(--ds-border-glass)}
+.detail.td .ep-grid{gap:var(--ds-space-2)}
+.detail.td .ep{min-height:var(--ds-chip-h);border-radius:var(--ds-radius-control);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);color:var(--ds-text-2);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass)}
+.detail.td .ep.on{background:var(--ds-selected-grad);border-color:transparent;color:var(--ds-on-accent)}
+.detail.td .sec-line{font-size:var(--ds-font-section);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);color:var(--ds-text)}
+.detail.td .epmeta,.detail.td .src-info{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.detail.td .lbl{font-size:var(--ds-font-micro);letter-spacing:var(--ds-tracking-label);font-weight:var(--ds-weight-strong);color:var(--ds-text-3)}
+.detail.td .d-desc{font-size:var(--ds-font-body);line-height:1.7;color:var(--ds-text-2)}
+.detail.td .src,.detail.td .credit{padding:var(--ds-space-3) var(--ds-space-4);border-radius:var(--ds-radius-card);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.detail.td .d-tags span{padding:var(--ds-space-1) var(--ds-space-2);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-strong);letter-spacing:.06em;background:var(--ds-media-chip-bg);border:1px solid var(--ds-border-glass);color:var(--ds-text-2)}
+
+/* 光影漫游 */
+.page.journey{padding:calc(var(--ds-space-3) + var(--safe)) var(--ds-space-4) 0}
+.page.journey .head{gap:var(--ds-space-3)}
+.page.journey .head b{font-size:var(--ds-font-title);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);color:var(--ds-text)}
+.page.journey .head .round{position:relative;width:var(--ds-control-sm);height:var(--ds-control-sm);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass)}
+.page.journey .round::after{content:'';position:absolute;inset:-6px}
+.page.journey .round svg{width:var(--ds-icon-sm);height:var(--ds-icon-sm);color:var(--ds-text)}
+.page.journey .journeyCover{border-radius:var(--ds-radius-panel);overflow:hidden;margin-top:var(--ds-space-4);margin-bottom:var(--ds-space-3)}
+.page.journey .journeyCover>div{padding:var(--ds-card-pad)}
+.page.journey .journeyCover h1{font-size:var(--ds-font-hero);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);line-height:1.15;color:var(--ds-text)}
+.page.journey .journeyCover small{font-size:var(--ds-font-micro);letter-spacing:var(--ds-tracking-label);font-weight:var(--ds-weight-strong);color:var(--ds-text-2)}
+.page.journey #journeyControls{margin-top:var(--ds-space-4);gap:var(--ds-space-2) var(--ds-space-3)}
+.page.journey .journeyTabs{gap:var(--ds-space-4)}
+.page.journey .journeyTabs button{min-height:var(--ds-control-h);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text-3)}
+.page.journey .journeyTabs .active{color:var(--ds-selected)}
+.page.journey .journeyTabs .active:after{background:var(--ds-selected);border-radius:var(--ds-radius-pill);height:2px}
+.page.journey .journeyFilter{min-height:var(--ds-chip-h);padding:0 var(--ds-space-3);gap:var(--ds-space-1);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);color:var(--ds-text-2);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass)}
+.page.journey .journeyFilter svg{width:var(--ds-icon-sm);height:var(--ds-icon-sm);color:var(--ds-text-3)}
+.page.journey .journeyFilter:focus-within{outline:none;border-color:var(--ds-selected)}
+.page.journey .section-title{padding:var(--ds-space-5) 0 0;line-height:22px;font-size:var(--ds-font-micro);letter-spacing:var(--ds-tracking-label);font-weight:var(--ds-weight-strong);color:var(--ds-text-3)}
+.page.journey .section-title h2{font-size:var(--ds-font-section);font-weight:var(--ds-weight-title);letter-spacing:var(--ds-tracking-title);color:var(--ds-text)}
+.page.journey .section-title small{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.journey .journeyItem{min-height:var(--ds-control-h);gap:var(--ds-space-3);padding:var(--ds-space-2) 0;border-radius:var(--ds-radius-card)}
+.page.journey .journeyItem .widepic{border-radius:var(--ds-radius-btn);overflow:hidden;width:112px}
+.page.journey .journeyItem .fill strong{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text)}
+.page.journey .journeyItem .fill small{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.journey .journeyItem>svg{width:var(--ds-icon-sm);height:var(--ds-icon-sm);color:var(--ds-text-3)}
+.page.journey .journeyPages{gap:var(--ds-space-2)}
+.page.journey .journeyPages .pill{min-height:var(--ds-chip-h);padding:0 var(--ds-space-4);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);color:var(--ds-text-2)}
+.page.journey .journeyPages .pill.on{background:var(--ds-selected-grad);border-color:transparent;color:var(--ds-on-accent)}
+.page.journey .foot{margin-top:var(--ds-space-4);font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+
+/* 首页「光影漫游」入口卡 */
+.showLink{padding:var(--ds-space-3) var(--ds-space-4);gap:var(--ds-space-3);border-radius:var(--ds-radius-card);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);box-shadow:none;margin-bottom:var(--ds-space-5)}
+.showLink .fill strong{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);color:var(--ds-text)}
+.showLink .fill small{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.showLink .moreMix{font-size:var(--ds-font-meta);color:var(--ds-text-3)}
