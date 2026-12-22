@@ -1113,7 +1113,7 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 
 
 /* P-11 Emby 详情页：连续背景、无外发光与信息行布局 */
-.page.embyDetail{min-height:100vh;background:linear-gradient(180deg,#070c18 0%,#060a14 100%);}
+.page.embyDetail{min-height:100vh;background:transparent}
 .page.embyDetail .embyHero{background:transparent}
 .page.embyDetail .embyHeroMedia{background-color:transparent}
 .page.embyDetail .embyHeroShade{background:linear-gradient(180deg,rgba(7,12,24,0) 42%,rgba(7,12,24,.46) 70%,#070c18 100%)}
@@ -1130,4 +1130,6 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail .embyCastCard :is(.embyCastName,.embyCastRole){display:block;width:100%;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box}
 .page.embyDetail .embyRange.current{box-shadow:none!important;filter:none!important}
 .page.embyDetail .embyEpCard.current{box-shadow:none!important;filter:none!important}
-.page.embyDetail .embyEpCard .embyEpName,.page.embyDetail .embyEpCard .embyEpTitle,.page.embyDetail .embyEpCard .embyEpMeta,.page.embyDetail .embyEpCard strong,.page.embyDetail .embyEpCard small{text-align:center}
+.page.embyDetail .embyEpCard{text-align:center}
+.page.embyDetail .embyEpCard .embyEpCardText b,.page.embyDetail .embyEpCard>small{display:block;max-width:100%;padding-left:0;padding-right:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.page.embyDetail .embyEpCard .embyEpCardText span{margin-left:auto;margin-right:auto;padding-left:0;padding-right:0;max-width:100%;text-align:center}

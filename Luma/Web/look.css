@@ -186,7 +186,7 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .embyCount{padding-top:18px}
 .embyPage .grid .tile small{line-height:1.5;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .embyPage .posterFallback,.embyDetail .posterFallback{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(145deg,#202731,#12151b);color:#78818f}
-.embyDetail{position:relative;isolation:isolate;min-height:100vh;background:radial-gradient(620px 420px at 92% 0,rgba(141,139,255,.26),transparent 62%),radial-gradient(520px 380px at -14% 24%,rgba(255,126,107,.16),transparent 62%),radial-gradient(560px 420px at 50% 108%,rgba(95,227,192,.09),transparent 65%),linear-gradient(180deg,#070c18 0%,#060a14 100%)}
+.embyDetail{position:relative;isolation:isolate;min-height:100vh;background:transparent}
 .embyDetail .head{position:relative;z-index:2}
 .embyBackdrop{position:absolute;top:0;left:0;right:0;height:clamp(260px,70vw,420px);z-index:-1;overflow:hidden;background:var(--card);pointer-events:none}
 .embyBackdrop:after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,var(--bg),#090b1060 75%)}
