@@ -396,16 +396,20 @@ function embyRememberLastPlayed(itemId,seriesId='',seasonId=''){
  if(typeof itemId!=='string'||!itemId)return;
  try{localStorage.setItem(EMBY_LAST_PLAYED_KEY,JSON.stringify({itemId,seriesId:seriesId||'',seasonId:seasonId||'',at:Date.now()}))}catch(e){}
 }
+function embyRevealRow(wrap,el){
+ if(!wrap||!el||typeof wrap.scrollLeft!=='number'||typeof wrap.getBoundingClientRect!=='function')return;
+ const box=wrap.getBoundingClientRect(),row=el.getBoundingClientRect();
+ if(!box.width)return;
+ if(row.left<box.left)wrap.scrollLeft=Math.max(0,wrap.scrollLeft-(box.left-row.left));
+ else if(row.right>box.right)wrap.scrollLeft+=row.right-box.right;
+}
 function embyRevealEpisode(layer){
  const el=popup.querySelector?.('.embyEp.current,.embyEpCard.current');
  if(!el)return false;
- const wrap=el.closest?.('.embyEpCards');
- if(wrap&&typeof wrap.scrollTo==='function'){
-  const left=Number(el.offsetLeft)||0,width=Number(el.offsetWidth)||0,view=Number(wrap.clientWidth)||0;
-  wrap.scrollTo({left:Math.max(0,left-(view-width)/2),behavior:'auto'});
- }else{
-  el.scrollIntoView?.({block:'center'});
- }
+ const wrap=el.closest?.('.embyEpCards')||popup.querySelector?.('.embyRangeRow');
+ const range=popup.querySelector?.('.embyRangeRow');
+ if(wrap)embyRevealRow(wrap,el);
+ if(range)embyRevealRow(range,range.querySelector('.embyRange.current'));
  if(layer)layer.scroll=popup.scrollTop;
  return true;
 }
@@ -641,7 +645,7 @@ function embyPageControls(layer,name,size,label){
  const group=Math.min(Math.max(0,Math.floor(state.group||0)),groups-1);state.group=group;
  const shown=items.slice(group*size,(group+1)*size);
  const pending=state.pendingGroup;
- const ranges=groups>1?`<div class="embyRangeRow" role="group" aria-label="${escapeText(label)}范围">${Array.from({length:groups},(_,i)=>{
+ const ranges=groups>1?`<div class="embyRangeRow" data-emby-range-row="${escapeText(label)}" role="group" aria-label="${escapeText(label)}范围">${Array.from({length:groups},(_,i)=>{
   const from=i*size,to=Math.min((i+1)*size,total),chunk=items.slice(from,to);
   const complete=chunk.length===Math.min(size,total-from);
   const played=complete&&chunk.length>0&&chunk.every(row=>row&&row.UserData&&row.UserData.Played);
@@ -797,16 +801,16 @@ function embySetEpisodeView(layer,mode){
  layer.scroll=popup.scrollTop;
  embyRender(layer);
 }
-function embyEpisodeThumb(row){
+function embyEpisodeThumb(row,seriesFallback=''){
  const image=embyImage(row,'Primary',420);
  if(image)return `<img class="embyEpThumb" src="${escapeText(image)}" alt="" loading="lazy" decoding="async">`;
- const fallback=embyImage(row,'Backdrop',420)||embyPoster(row);
+ const fallback=embyImage(row,'Backdrop',420)||embyPoster(row)||seriesFallback;
  if(fallback)return `<span class="embyEpThumb embyEpThumbFallback" style="background-image:url('${escapeText(fallback)}')" aria-hidden="true"></span>`;
  return `<span class="embyEpThumb embyEpThumbEmpty" aria-hidden="true">${icon('player',20)}</span>`;
 }
-function embyEpCardMarkup(row,on,number){
+function embyEpCardMarkup(row,on,number,seriesFallback=''){
  const progress=embyEpisodeProgress(row),runtime=embyRuntime(row);
- const label=`<span class="embyEpShot">${embyEpisodeThumb(row)}${on?'<span class="embyEpNow">已选</span>':''}</span>${progress>0?`<span class="embyEpProgress" aria-hidden="true"><b style="width:${progress.toFixed(1)}%"></b></span>`:''}<span class="embyEpCardText"><b>第 ${escapeText(String(number))} 集</b><span>${escapeText(row.Name||'未命名单集')}</span></span>${runtime?`<small>${runtime} 分钟</small>`:''}`;
+ const label=`<span class="embyEpShot">${embyEpisodeThumb(row,seriesFallback)}${on?'<span class="embyEpNow">已选</span>':''}</span>${progress>0?`<span class="embyEpProgress" aria-hidden="true"><b style="width:${progress.toFixed(1)}%"></b></span>`:''}<span class="embyEpCardText"><b>第 ${escapeText(String(number))} 集</b><span>${escapeText(row.Name||'未命名单集')}</span></span>${runtime?`<small>${runtime} 分钟</small>`:''}`;
  return act('embyEpisode:'+encodeURIComponent(row.Id),label,'embyEpCard'+(on?' current':''),'',`aria-pressed="${on}" aria-label="${escapeText('第 '+number+' 集 '+(row.Name||''))}"`);
 }
 function embySeasonPicker(layer){
@@ -827,12 +831,13 @@ function embyEpisodeSection(layer,selected){
  const mode=layer.epViewMode==='grid'?'grid':'card';
  const seasonPick=embySeasonPicker(layer);
  const viewToggle=`<div class="embyViewToggle" role="group" aria-label="选集显示方式">${act('embyEpView:grid',icon('library',16),'embyViewBtn'+(mode==='grid'?' current':''),'',`aria-pressed="${mode==='grid'}" title="网格模式"`)}${act('embyEpView:card',icon('card',16),'embyViewBtn'+(mode==='card'?' current':''),'',`aria-pressed="${mode==='card'}" title="卡片模式"`)}</div>`;
+ const seriesBackdrop=embyImage(layer.item,'Backdrop',420)||embyPoster(layer.item);
  const rows=page.shown.map((row,i)=>{
   const number=row.IndexNumber??(page.offset+i+1),on=row.Id===selected?.Id;
   if(mode==='grid')return act('embyEpisode:'+encodeURIComponent(row.Id),escapeText(String(number)),'embyEp'+(on?' current':''),'',`aria-pressed="${on}" aria-label="${escapeText('第 '+number+' 集 '+(row.Name||''))}" title="${escapeText(row.Name||'')}"`);
-  return embyEpCardMarkup(row,on,number);
+  return embyEpCardMarkup(row,on,number,seriesBackdrop);
  }).join('');
- return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集${totalEpisodes>0?`<small class="embyEpsCount">共 ${totalEpisodes} 集</small>`:''}</h2><div class="embyEpsTools">${seasonPick}${viewToggle}</div></div>${seasons.error?`<div class="embyNotice">${escapeText(seasons.error)}${act('embySeasonsRetry','重试读取季','pill')}</div>`:''}${!seasons.loading&&!seasons.error&&!seasons.items?.length?'<p class="hint">未提供分季信息，尝试显示剧集直属单集。</p>':''}${episodes.loading?'<p class="hint" role="status">正在读取分集…</p>':''}${episodes.error?`<div class="embyNotice">${escapeText(episodes.error)}${act('embyEpisodesRetry','重试读取分集','pill')}</div>`:''}${page.ranges}<div class="${mode==='grid'?'embyEpGrid':'embyEpCards'}">${rows}</div>${page.more}${!episodes.loading&&!episodes.error&&!episodes.items?.length?'<p class="hint">暂无可显示的单集，可稍后重试。</p>':''}</section>`;
+ return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集${totalEpisodes>0?`<small class="embyEpsCount">共 ${totalEpisodes} 集</small>`:''}</h2><div class="embyEpsTools">${seasonPick}${viewToggle}</div></div>${seasons.error?`<div class="embyNotice">${escapeText(seasons.error)}${act('embySeasonsRetry','重试读取季','pill')}</div>`:''}${!seasons.loading&&!seasons.error&&!seasons.items?.length?'<p class="hint">未提供分季信息，尝试显示剧集直属单集。</p>':''}${episodes.loading?'<p class="hint" role="status">正在读取分集…</p>':''}${episodes.error?`<div class="embyNotice">${escapeText(episodes.error)}${act('embyEpisodesRetry','重试读取分集','pill')}</div>`:''}${page.ranges}<div class="${mode==='grid'?'embyEpGrid':'embyEpCards'}" data-emby-cards-key="${escapeText(mode+':'+(page.shown[0]?.Id||'')+':'+(page.shown[page.shown.length-1]?.Id||''))}">${rows}</div>${page.more}${!episodes.loading&&!episodes.error&&!episodes.items?.length?'<p class="hint">暂无可显示的单集，可稍后重试。</p>':''}</section>`;
 }
 function embyEpisodeFold(layer,selected){
  if(!selected)return '';
@@ -846,8 +851,15 @@ function embyDetailLayer(layer){
  const playable=layer.selectedEpisode||(embyIsPlayable(item)?item:null);
  const isSeries=!!layer.seriesId;
  const movieMedia=!isSeries?embyMediaInfoMarkup(layer,item):'';
+ const prevRange=popup.querySelector?.('.embyRangeRow'),prevCards=popup.querySelector?.('.embyEpCards');
+ const keepRange={key:prevRange?.getAttribute?.('data-emby-range-row')||'',left:Number(prevRange?.scrollLeft)||0};
+ const keepCards={key:prevCards?.getAttribute?.('data-emby-cards-key')||'',left:Number(prevCards?.scrollLeft)||0};
  popup.innerHTML=`<article class="page externalPage embyDetail" aria-label="Emby 详情">${embyHeroMarkup(item)}<div class="embyBody">${layer.loading?'<p class="hint" role="status">正在读取 Emby 详情…</p>':''}${layer.error?`<div class="embyNotice">${escapeText(layer.error)}${act('embyRetry','重试','pill')}</div>`:''}${embyPlayRow(layer,playable)}${embyPlayErrorMarkup(layer)}${embySynopsisMarkup(layer,item)}${embyServerCard(layer)}${embyCastMarkup(item)}${isSeries?embyEpisodeFold(layer,playable):''}${embyEpisodeSection(layer,playable)}${!isSeries?`<details class="embyFold embyMovieMedia"><summary>媒体信息</summary>${movieMedia}</details>`:''}</div></article>`;
  embyBindImages();
+ const nextRange=popup.querySelector?.('.embyRangeRow');
+ if(nextRange){if(keepRange.key&&nextRange.getAttribute('data-emby-range-row')===keepRange.key)nextRange.scrollLeft=keepRange.left;embyRevealRow(nextRange,nextRange.querySelector('.embyRange.current'))}
+ const nextCards=popup.querySelector?.('.embyEpCards');
+ if(nextCards){if(keepCards.key&&nextCards.getAttribute('data-emby-cards-key')===keepCards.key)nextCards.scrollLeft=keepCards.left;embyRevealRow(nextCards,nextCards.querySelector('.embyEpCard.current'))}
  const synopsis=popup.querySelector?.('.embySynopsisText'),more=popup.querySelector?.('.embySynopsisMore');
  if(synopsis&&more&&!layer.summaryOpen&&Number(synopsis.scrollHeight)>Number(synopsis.clientHeight)+2)more.hidden=false;
  else if(synopsis&&more&&!layer.summaryOpen)more.hidden=true;

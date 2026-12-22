@@ -403,3 +403,13 @@ test('Episode 详情的播放按钮跟随新选集，切季和切回原季不残
 });
 
 test.after(()=>console.log('EMBY_ASSERTIONS='+assertions));
+test('无缩略图集卡回退剧集 backdrop，有缩略图不改',async()=>{
+  const p=page();profile(p);
+  const row={Id:'205',IndexNumber:205};
+  const fallback='https://nas.test/emby/Items/series/Images/Backdrop/0?maxWidth=420';
+  const html=await p.run(`embyEpisodeThumb(${JSON.stringify(row)},${JSON.stringify(fallback)})`);
+  assert.match(html,/embyEpThumbFallback/);assert.match(html,/Backdrop\/0\?maxWidth=420/);
+  const label=await p.run(`embyEpCardMarkup(${JSON.stringify(Object.assign({},row,{ImageTags:{Primary:'p'}}))},false,205,${JSON.stringify(fallback)})`);
+  assert.match(label,/<img class="embyEpThumb"/);assert.doesNotMatch(label,/embyEpThumbFallback/);
+  await p.close?.();
+});

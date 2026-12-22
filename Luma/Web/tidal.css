@@ -1133,3 +1133,6 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail .embyEpCard{text-align:center}
 .page.embyDetail .embyEpCard .embyEpCardText b,.page.embyDetail .embyEpCard>small{display:block;max-width:100%;padding-left:0;padding-right:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
 .page.embyDetail .embyEpCard .embyEpCardText span{margin-left:auto;margin-right:auto;padding-left:0;padding-right:0;max-width:100%;text-align:center}
+
+/* R2: no-thumbnail episode card placeholder uses unified surface instead of blank black */
+.page.embyDetail .embyEpThumbEmpty{background:var(--ds-surface-solid);color:var(--ds-text-3)}
