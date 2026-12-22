@@ -104,7 +104,7 @@ const header=t=>`<div class="head">${circle('back','back','返回')}<b>${t}</b>$
 function results(){const q=query.trim(),r=films.filter(f=>[f.title,f.en,f.year,...f.types].join(' ').toLowerCase().includes(q.toLowerCase()));const g=$('#results');if(g)g.innerHTML=r.length?r.map(f=>filmCard(f.id)).join(''):`<div class="empty">${icon('search',30)}没有匹配的影片</div>`;const h=g&&g.closest('.sec')&&g.closest('.sec').querySelector('.sec-head');if(h)h.innerHTML=`<h3>${q?'搜索结果':'全部影片'}</h3><span>${r.length} 部</span>`;const c=document.querySelector('.clearBtn');if(c)c.hidden=!q}
 function about(){return screenPage(pageHead('About','关于映屿','版本、片源与许可')+`<div class="about">${discover()}<p>v0.11.56 · 个人试用版</p><p>内置 8 部开放电影的节选。片单中的每一集是独立短片。仅在此设备保存样片的收藏和播放记录。本地文件和网络直链不会加入历史。</p><p>${native?'iOS 系统播放器':'WebKit 网页预览'} · 播放格式取决于设备。内置离线片单可直接播放；导入模块后可在模块中心启用，模块在独立沙箱中运行，仅能访问 HTTPS 公网地址。模块提供的外挂字幕与弹幕会在系统播放器上叠加显示。</p></div><div class="about license"><h3>影片与美术署名</h3><p>© Blender Foundation / Blender Studio，Spring 导演 Andy Goralczyk。视频选段通过 Wikimedia Commons 获取，封面和字标来自各影片项目页。为试播截取转码，配图有裁切、调色与排版。</p><p>《宇宙洗衣店》相关素材及改编采用 CC BY-SA 3.0，其他 7 部采用 CC BY 4.0。</p><p>https://creativecommons.org/licenses/by/4.0/<br>https://creativecommons.org/licenses/by-sa/3.0/</p>${films.map(f=>`<p>${f.en}<br><small>https://studio.blender.org/projects/${f.slug}/</small></p>`).join('')}</div>`,'aboutPage')}
 function lock(){document.body.classList.toggle('lock',!watch.hidden||!popup.hidden)}
-function showLayer(focus=false){let l=layers.at(-1);document.body.classList.toggle('embyDetailOpen',l?.kind==='embyDetail');stopDiscovery();popup.hidden=!l;lock();if(!l){popup.innerHTML='';layerDepth=0;cancelExternal();popup.style.transition='none';popup.style.transform='';popup.style.opacity='';requestAnimationFrame(()=>{popup.style.transition=''});return}
+function showLayer(focus=false){let l=layers.at(-1);document.body.classList.toggle('embyDetailOpen',['embyDetail','jellyfinDetail'].includes(l?.kind));stopDiscovery();popup.hidden=!l;lock();if(!l){popup.innerHTML='';layerDepth=0;cancelExternal();popup.style.transition='none';popup.style.transform='';popup.style.opacity='';requestAnimationFrame(()=>{popup.style.transition=''});return}
  // 打开新层前清掉上一次手势可能留下的位移，避免弹层停在半屏。
  if(!popup.dataset.sliding&&(popup.style.transform||popup.style.opacity)){popup.style.transition='none';popup.style.transform='';popup.style.opacity='';requestAnimationFrame(()=>{if(!popup.dataset.sliding)popup.style.transition=''})}
  // 层级变化时给一层轻量过渡：进入从右侧浮入，返回从左侧浮回，
@@ -124,6 +124,7 @@ function showLayer(focus=false){let l=layers.at(-1);document.body.classList.togg
  if(kind==='embyHome')embyHomeLayer(l);
  if(kind==='embyDetail')embyDetailLayer(l);
  if(kind==='jellyfinHome')jellyfinHomeLayer(l);
+ if(kind==='jellyfinDetail')jellyfinDetailLayer(l);
  if(kind==='modules')moduleCenter(l);
  if(kind==='moduleLogs')renderModuleLogs(l);
  if(kind==='tmdbHome')tmdbHomeLayer(l);
@@ -159,7 +160,7 @@ document.addEventListener('input',e=>{if(e.target.id==='query'){query=e.target.v
 function popLayer(quiet=false){
  const previous=layers.pop();
  if(previous?.kind==='external'||previous?.kind==='externalDetail')cancelExternal();
- if(previous?.kind==='jellyfinHome'&&typeof jellyfinInvalidate==='function')jellyfinInvalidate(previous);
+ if(['jellyfinHome','jellyfinDetail'].includes(previous?.kind)&&typeof jellyfinInvalidate==='function')jellyfinInvalidate(previous);
  if(['embyHome','embyDetail'].includes(previous?.kind)&&typeof embyInvalidate==='function')embyInvalidate(previous);
  if(quiet)suppressLayerAnim=true;
  showLayer();
@@ -191,6 +192,18 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b
  case 'jellyfinRetry':{const l=layers.at(-1);if(l?.kind==='jellyfinHome')jellyfinRetry(l);break}
  case 'jellyfinMore':{const l=layers.at(-1);if(l?.kind==='jellyfinHome')jellyfinMore(l);break}
  case 'jellyfinSignOutPage':{const l=layers.at(-1);if(l?.kind==='jellyfinHome')jellyfinSignOut(l);break}
+ case 'jellyfinDetail':{const l=layers.at(-1);if(l?.kind==='jellyfinHome')jellyfinOpenDetail(l,x);break}
+ case 'jellyfinRetryDetail':{const l=layers.at(-1);if(l?.kind==='jellyfinDetail')jellyfinDetailRetry(l);break}
+ case 'jellyfinSeason':{const l=layers.at(-1);if(l?.kind==='jellyfinDetail')jellyfinSelectSeason(l,x);break}
+ case 'jellyfinEpisode':{const l=layers.at(-1);if(l?.kind==='jellyfinDetail')jellyfinSelectEpisode(l,x);break}
+ case 'jellyfinRange':{const l=layers.at(-1);if(l?.kind==='jellyfinDetail')jellyfinJumpRange(l,x);break}
+ case 'jellyfinEpView':{const l=layers.at(-1);if(l?.kind==='jellyfinDetail')jellyfinSetEpisodeView(l,x);break}
+ case 'jellyfinDetailPlay':{const l=layers.at(-1);if(l?.kind==='jellyfinDetail')jellyfinPlay(l,x);break}
+ case 'jellyfinEpisodesMore':{const l=layers.at(-1);if(l?.kind==='jellyfinDetail')jellyfinEpisodesMore(l);break}
+ case 'jellyfinEpisodesRetry':{const l=layers.at(-1);if(l?.kind==='jellyfinDetail')jellyfinEpisodesRetry(l);break}
+ case 'jellyfinSeasonsRetry':{const l=layers.at(-1);if(l?.kind==='jellyfinDetail')jellyfinSeasonsRetry(l);break}
+ case 'jellyfinSummary':{const l=layers.at(-1);if(l?.kind==='jellyfinDetail')jellyfinToggleSummary(l);break}
+ case 'jellyfinMediaRetry':{const l=layers.at(-1);if(l?.kind==='jellyfinDetail')jellyfinMediaRetry(l);break}
  case 'emby':openEmbyHome();break;
  case 'embyItem':{const l=layers.at(-1);if(l?.kind==='embyHome')embyOpenItem(l,embyActionValue(x));break}
  case 'embyPlay':{const l=layers.at(-1);if(['embyHome','embyDetail'].includes(l?.kind))embyPlay(l,embyActionValue(x));break}

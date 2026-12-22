@@ -1136,3 +1136,7 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 
 /* R2: no-thumbnail episode card placeholder uses unified surface instead of blank black */
 .page.embyDetail .embyEpThumbEmpty{background:var(--ds-surface-solid);color:var(--ds-text-3)}
+
+/* Jellyfin 详情页：复用 Emby 详情页样式，仅补 Jellyfin 独有的季选择控件（尺寸/色与 .embySeasonBtn 一致） */
+.page.jellyfinDetail .embySeasonSelect{appearance:none;-webkit-appearance:none;height:var(--ds-chip-h);min-height:var(--ds-chip-h);max-width:160px;padding:0 var(--ds-space-3);border:1px solid var(--ds-border-glass);border-radius:var(--ds-radius-control);background-color:var(--ds-surface-glass);color:var(--ds-text);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);line-height:1}
+.page.jellyfinDetail .embySeasonSelect:focus-visible{outline:2px solid var(--ds-accent);outline-offset:2px}
