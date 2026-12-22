@@ -346,12 +346,18 @@ static NSString *LumaClockString(double seconds) {
     UIButtonConfiguration *config = [UIButtonConfiguration tintedButtonConfiguration];
     config.title = title;
     config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-    config.contentInsets = NSDirectionalEdgeInsetsMake(5, LumaDSChipPadX, 5, LumaDSChipPadX);
+    // 胶囊比双字标题宽，水平内边距收紧到 --ds-space-2，文字留单行居中（不换行、不截断）。
+    config.contentInsets = NSDirectionalEdgeInsetsMake(5, LumaDSSpace2, 5, LumaDSSpace2);
+    config.titleLineBreakMode = NSLineBreakByClipping;
+    config.titleAlignment = UIButtonConfigurationTitleAlignmentCenter;
     config.baseForegroundColor = LumaTextColor();
     config.baseBackgroundColor = [UIColor colorWithWhite:0 alpha:LumaDSControlScrimAlpha];
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     button.configuration = config;
     button.titleLabel.font = LumaFont(LumaDSFontMeta, LumaDSWeightControl);
+    button.titleLabel.numberOfLines = 1;
+    button.titleLabel.lineBreakMode = NSLineBreakByClipping;
+    button.titleLabel.textAlignment = NSTextAlignmentCenter;
     button.exclusiveTouch = YES;
     // 默认没有字幕与弹幕，按钮先隐藏，等有内容再出现。
     button.hidden = YES;

@@ -719,7 +719,9 @@ function embyCastMarkup(item){
  return `<section class="embyCastSection"><div class="section-title"><h2>演员</h2></div><div class="embyCast">${cards}</div></section>`;
 }
 function embyQualityBadges(layer){
- const source=(layer?.mediaInfo?.sources||[])[0];
+ const info=layer?.mediaInfo,active=embyMediaActiveItem(layer);
+ if(!info||!active||info.itemId!==active.Id)return [];
+ const source=(info.sources||[])[0];
  const streams=Array.isArray(source?.MediaStreams)?source.MediaStreams:[];
  const video=streams.find(s=>String(s?.Type||'').toLowerCase()==='video');
  if(!video)return [];
@@ -738,33 +740,34 @@ function embyQualityBadges(layer){
  return badges.slice(0,3);
 }
 function embyMediaSummary(layer){
- const info=layer?.mediaInfo;
- if(!info)return '';
- if(info.loading)return '正在读取媒体信息…';
- if(info.error)return '';
+ const info=layer?.mediaInfo,active=embyMediaActiveItem(layer);
+ if(!info||!active||info.itemId!==active.Id)return [];
+ if(info.loading)return ['正在读取媒体信息…'];
+ if(info.error)return [];
  const source=(info.sources||[])[0];
- if(!source)return '';
+ if(!source)return [];
  const streams=Array.isArray(source.MediaStreams)?source.MediaStreams:[];
  const video=streams.find(s=>String(s.Type).toLowerCase()==='video');
  const audio=streams.find(s=>String(s.Type).toLowerCase()==='audio');
- const parts=[];
- if(source.Container)parts.push(String(source.Container).toUpperCase());
+ const first=[],second=[];
+ if(source.Container)first.push(String(source.Container).toUpperCase());
  if(video){
   const h=Number(video.Height);
-  if(h>0)parts.push(h>=2000?'4K':h+'p');
-  if(video.Codec)parts.push(String(video.Codec).toUpperCase());
+  if(h>0)first.push(h>=2000?'4K':h+'p');
+  if(video.Codec)first.push(String(video.Codec).toUpperCase());
  }
- if(audio?.Codec)parts.push(String(audio.Codec).toUpperCase());
+ if(audio?.Codec)second.push(String(audio.Codec).toUpperCase());
  const rate=embyMediaRate(source.Bitrate),size=embyMediaSize(source.Size);
- if(rate)parts.push(rate);
- if(size)parts.push(size);
- return parts.join(' · ');
+ if(rate)second.push(rate);
+ if(size)second.push(size);
+ return [first.join(' · '),second.join(' · ')].filter(Boolean);
 }
 function embyServerCard(layer){
  if(typeof embyProfile==='undefined'||!embyProfile?.configured)return '';
  const name=embyProfile.serverName||'Emby',who=embyProfile.userName||'';
  const media=embyMediaSummary(layer);
- return `<section class="embyServerCard"><span class="embyServerMark" aria-hidden="true">${icon('library',15)}</span><div class="embyServerText"><b>${escapeText(name)}</b><small>${who?escapeText(who)+' · ':''}<span class="embyServerPill">已连接</span></small></div>${media?`<span class="embyServerMedia">${escapeText(media)}</span>`:''}</section>`;
+ const mediaHtml=(media||[]).map((line,i)=>`<span class="embyServerMediaRow${i?' embyServerMediaSub':''}">${escapeText(line)}</span>`).join('');
+ return `<section class="embyServerCard"><span class="embyServerMark" aria-hidden="true">${icon('library',15)}</span><div class="embyServerText"><b>${escapeText(name)}</b><small>${who?`<span class="embyServerWho">${escapeText(who)}</span>`:''}<span class="embyServerPill">已连接</span></small></div>${mediaHtml?`<span class="embyServerMedia">${mediaHtml}</span>`:''}</section>`;
 }
 function embyPlayRow(layer,playable){
  const progress=playable?embyResumeProgress(playable):0;

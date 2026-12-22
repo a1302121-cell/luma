@@ -1094,3 +1094,20 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyPage.jellyfinLibrary .section-title{align-items:baseline}
 .page.embyPage.jellyfinLibrary .inline{align-items:center;justify-content:flex-start;padding-left:0;padding-right:0}
 .page.embyPage.jellyfinLibrary .inline .pill{height:var(--ds-chip-h);min-height:var(--ds-chip-h);box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;padding-top:0;padding-bottom:0}
+
+/* P-10 探索搜索框单层：图标与输入框同层居中，input 自身透明无边无内边距防套娃 */
+.page.explorePage .search-box{display:flex;align-items:center;gap:var(--ds-space-2);padding:0 var(--ds-space-4)}
+.page.explorePage .search-box input{flex:1;min-width:0;width:auto;height:100%;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;outline:none;-webkit-appearance:none;appearance:none;line-height:var(--ds-control-h)}
+.page.explorePage .search-box input:focus{border:0;box-shadow:none}
+.page.explorePage .search-box svg{flex:none;display:block}
+
+/* P-10 Emby 详情页：服务器卡单行胶囊、规格两行不截断；播放行徽章与按钮垂直居中 */
+.page.embyDetail .embyServerText small{flex-wrap:nowrap;min-width:0;gap:var(--ds-space-2)}
+.page.embyDetail .embyServerWho{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page.embyDetail .embyServerPill{flex:none;white-space:nowrap;line-height:1.4;display:inline-flex;align-items:center}
+.page.embyDetail .embyServerMedia{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap;max-width:none}
+.page.embyDetail .embyServerMediaRow{white-space:nowrap}
+.page.embyDetail .embyServerMediaSub{color:var(--ds-text-3)}
+.page.embyDetail .embyPlayRow{align-items:center}
+.page.embyDetail .embyQuality{flex-wrap:nowrap;max-width:none;align-items:center}
+.page.embyDetail .embyQualityBadge{line-height:1.2;white-space:nowrap;display:inline-flex;align-items:center}
