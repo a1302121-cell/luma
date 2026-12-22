@@ -789,8 +789,8 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail .embyServerCard{padding:var(--ds-space-3) var(--ds-card-pad);border-radius:var(--ds-radius-card);gap:var(--ds-space-3)}
 .page.embyDetail .embyServerMark{width:var(--ds-control-sm);height:var(--ds-control-sm);border-radius:var(--ds-radius-sm)}
 .page.embyDetail .embyServerMark svg{width:var(--ds-icon);height:var(--ds-icon)}
-.page.embyDetail .embyServerText b{font-size:var(--ds-font-body);font-weight:var(--ds-weight-control)}
-.page.embyDetail .embyServerText small{font-size:var(--ds-font-meta)}
+.page.embyDetail .embyServerText{display:flex;flex-direction:column;align-items:flex-start;gap:var(--ds-space-1)}
+.page.embyDetail .embyServerText b{max-width:100%;font-size:var(--ds-font-body);font-weight:var(--ds-weight-control)}
 .page.embyDetail .embyServerPill{padding:2px var(--ds-space-2);border-radius:var(--ds-radius-pill);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-strong)}
 .page.embyDetail .embyServerMedia{font-size:var(--ds-font-meta);line-height:1.35}
 
@@ -1103,8 +1103,6 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.explorePage .search-box svg{flex:none;display:block}
 
 /* P-10 Emby 详情页：服务器卡单行胶囊、规格两行不截断；播放行徽章与按钮垂直居中 */
-.page.embyDetail .embyServerText small{flex-wrap:nowrap;min-width:0;gap:var(--ds-space-2)}
-.page.embyDetail .embyServerWho{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .page.embyDetail .embyServerPill{flex:none;white-space:nowrap;line-height:1.4;display:inline-flex;align-items:center}
 .page.embyDetail .embyServerMedia{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap;max-width:none}
 .page.embyDetail .embyServerMediaRow{white-space:nowrap}

@@ -287,7 +287,6 @@ body.embyDetailOpen #nav{display:none}
 .embyServerMark{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;color:#84e0c2;background:rgba(132,224,194,.10);box-shadow:0 0 0 3px rgba(132,224,194,.05)}
 .embyServerText{display:grid;min-width:0;flex:1;gap:3px}
 .embyServerText b{font-size:13px;font-weight:650;color:#f3f6fe;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.embyServerText small{display:flex;align-items:center;gap:6px;font-size:11px;color:#9099b5}
 .embyServerPill{display:inline-block;padding:2px 7px;border-radius:999px;font-size:9.5px;font-weight:750;letter-spacing:.2px;color:#84e0c2;background:rgba(132,224,194,.10)}
 .embyServerMedia{font-size:10px;line-height:1.45;color:#9099b5;text-align:right;max-width:40%}
 .embyCastSection{margin:6px 0 18px}

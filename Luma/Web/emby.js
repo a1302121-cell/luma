@@ -764,10 +764,10 @@ function embyMediaSummary(layer){
 }
 function embyServerCard(layer){
  if(typeof embyProfile==='undefined'||!embyProfile?.configured)return '';
- const name=embyProfile.serverName||'Emby',who=embyProfile.userName||'';
+ const name=embyProfile.serverName||'Emby';
  const media=embyMediaSummary(layer);
  const mediaHtml=(media||[]).map((line,i)=>`<span class="embyServerMediaRow${i?' embyServerMediaSub':''}">${escapeText(line)}</span>`).join('');
- return `<section class="embyServerCard"><span class="embyServerMark" aria-hidden="true">${icon('library',15)}</span><div class="embyServerText"><b>${escapeText(name)}</b><small>${who?`<span class="embyServerWho">${escapeText(who)}</span>`:''}<span class="embyServerPill">已连接</span></small></div>${mediaHtml?`<span class="embyServerMedia">${mediaHtml}</span>`:''}</section>`;
+ return `<section class="embyServerCard"><span class="embyServerMark" aria-hidden="true">${icon('library',15)}</span><div class="embyServerText"><b>${escapeText(name)}</b><span class="embyServerPill">已连接</span></div>${mediaHtml?`<span class="embyServerMedia">${mediaHtml}</span>`:''}</section>`;
 }
 function embyPlayRow(layer,playable){
  const progress=playable?embyResumeProgress(playable):0;
