@@ -1110,3 +1110,24 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail .embyPlayRow{align-items:center}
 .page.embyDetail .embyQuality{flex-wrap:nowrap;max-width:none;align-items:center}
 .page.embyDetail .embyQualityBadge{line-height:1.2;white-space:nowrap;display:inline-flex;align-items:center}
+
+
+/* P-11 Emby 详情页：连续背景、无外发光与信息行布局 */
+.page.embyDetail{min-height:100vh;background:linear-gradient(180deg,#070c18 0%,#060a14 100%);}
+.page.embyDetail .embyHero{background:transparent}
+.page.embyDetail .embyHeroMedia{background-color:transparent}
+.page.embyDetail .embyHeroShade{background:linear-gradient(180deg,rgba(7,12,24,0) 42%,rgba(7,12,24,.46) 70%,#070c18 100%)}
+.page.embyDetail .embyBody{background:transparent;min-height:calc(100vh - 1px)}
+.page.embyDetail .embyPlayBtn{box-shadow:none!important;filter:none!important}
+.page.embyDetail .embySynopsis{display:block;position:relative}
+.page.embyDetail .embySynopsisText{display:inline}
+.page.embyDetail .embySynopsisMore{display:inline;margin:0 0 0 6px;vertical-align:baseline}
+.page.embyDetail .embyEpisodeFold>summary{display:flex;align-items:center;gap:8px}
+.page.embyDetail .embyEpisodeFold>summary>span{margin-right:auto;text-align:left;min-width:0}
+.page.embyDetail .embyEpisodeFold>summary>small{flex:none}
+.page.embyDetail .embyCastStrip{padding-right:16px;scroll-padding-inline:16px}
+.page.embyDetail .embyCastCard{flex:0 0 88px;width:88px;min-width:88px;box-sizing:border-box}
+.page.embyDetail .embyCastCard :is(.embyCastName,.embyCastRole){display:block;width:100%;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box}
+.page.embyDetail .embyRange.current{box-shadow:none!important;filter:none!important}
+.page.embyDetail .embyEpCard.current{box-shadow:none!important;filter:none!important}
+.page.embyDetail .embyEpCard .embyEpName,.page.embyDetail .embyEpCard .embyEpTitle,.page.embyDetail .embyEpCard .embyEpMeta,.page.embyDetail .embyEpCard strong,.page.embyDetail .embyEpCard small{text-align:center}
