@@ -6,7 +6,7 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
-      xcode: 27.x
+      xcode: 27.2   # Codemagic 当前支持的 Xcode 27 具体版本（27.2 为默认；27.3 为 edge）
       vars:
         XCODE_PROJECT: Luma.xcodeproj
         XCODE_SCHEME: Luma
