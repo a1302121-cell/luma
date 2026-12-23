@@ -1633,16 +1633,16 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 
 - (void)showEpisodesPicker {
     if(!self.episodeItems.count) return;
-    // 分组内嵌样式：左右留白、圆角分组，列表不会贴边显得拥挤。
-    LumaEpisodesController *list=[[LumaEpisodesController alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    // 右侧滑出侧边面板：占屏幕宽约 1/3，半透明深色，顶部标题选集+关闭，竖向滚动，点集切换不关播放器。
+    LumaEpisodesController *list=[[LumaEpisodesController alloc] initWithStyle:UITableViewStylePlain];
     list.episodes=self.episodeItems;
     list.currentId=self.playbackContext[@"itemId"];
     __weak LumaRoot *weakSelf=self;
     UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:list];
     __weak UINavigationController *weakNav=nav;
-    // 选集面板先收起，再切集；无感切换时播放页保持在下面不动。
     list.onPick=^(NSString *itemId){[weakNav dismissViewControllerAnimated:YES completion:^{[weakSelf switchToEpisode:itemId];}];};
     nav.modalPresentationStyle=UIModalPresentationPageSheet;
+    nav.preferredContentSize=CGSizeMake(280, 0);
     UIViewController *host=self.aetherScreen ?: self.screen;
     if(!host) return;
     [host presentViewController:nav animated:YES completion:nil];
