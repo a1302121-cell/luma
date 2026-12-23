@@ -1144,10 +1144,12 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 /* P-09 收尾：TMDB 详情 */
 .page.tmdbPage .tmdbBackdrop{border-radius:var(--ds-radius-card)}
 .page.tmdbPage .tmdbEpGrid{gap:var(--ds-space-2)}
-.page.tmdbPage .tmdbEp{min-height:var(--ds-control-h);border-radius:var(--ds-radius-control);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);color:var(--ds-text-2)}
-.page.tmdbPage .tmdbEp.current{background:var(--ds-selected-grad);border-color:transparent;color:var(--ds-on-accent);font-weight:var(--ds-weight-strong);box-shadow:none}
-.page.tmdbPage .tmdbSeasons .extEpisode{min-height:52px;font-size:var(--ds-font-meta)}
-.page.tmdbPage .tmdbSeasons .extEpisode small{margin-top:var(--ds-space-1);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-body);color:var(--ds-text-3)}
+.page.tmdbPage .tmdbEp{min-height:0;height:var(--ds-chip-h);padding:0;border-radius:var(--ds-radius-control);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);color:var(--ds-text-2)}
+.page.tmdbPage .tmdbEp.current{background:var(--ds-selected-grad);border-color:transparent;color:var(--ds-on-accent);box-shadow:none}
+.page.tmdbPage .tmdbSeasons .extEpisode{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:var(--ds-control-h);height:var(--ds-control-h);padding:0 var(--ds-space-2);border-radius:var(--ds-radius-control);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);color:var(--ds-text-2)}
+.page.tmdbPage .tmdbSeasons .extEpisode small{margin-top:0;font-size:var(--ds-font-micro);font-weight:var(--ds-weight-body);color:var(--ds-text-3)}
+.page.tmdbPage .tmdbSeasons .extEpisode.current{background:var(--ds-selected-grad);border-color:transparent;color:var(--ds-on-accent);box-shadow:none}
+.page.tmdbPage .tmdbSeasons .extEpisode.current small{color:var(--ds-on-accent)}
 .page.tmdbPage .tmdbCast{gap:var(--ds-space-3);padding:0 0 var(--ds-space-2)}
 .page.tmdbPage .tmdbPerson img,.page.tmdbPage .tmdbFace{border-radius:var(--ds-radius-control)}
 .page.tmdbPage .tmdbPerson strong{font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);color:var(--ds-text)}
