@@ -95,6 +95,7 @@ static NSString *LumaClockString(double seconds) {
 @property (nonatomic, strong) UIButton *subtitleButton;
 @property (nonatomic, strong) UIButton *danmuButton;
 @property (nonatomic, strong) UIButton *remuxCloseButton;
+@property (nonatomic, strong) UIButton *homeButton;
 @property (nonatomic, strong) UIButton *mediaSelectionButton;
 @property (nonatomic, strong) UIButton *speedButton;
 @property (nonatomic, strong) UIButton *prevEpisodeButton;
@@ -118,6 +119,7 @@ static NSString *LumaClockString(double seconds) {
 @property (nonatomic, copy) void (^remuxSeekBlock)(double);
 @property (nonatomic, copy) void (^remuxPlayPauseBlock)(void);
 @property (nonatomic, copy) void (^remuxCloseBlock)(void);
+@property (nonatomic, copy) void (^homeBlock)(void);
 @property (nonatomic) double remuxDuration;
 @property (nonatomic) BOOL remuxScrubbing;
 @property (nonatomic) BOOL controlsConfigured;
@@ -222,16 +224,26 @@ static NSString *LumaClockString(double seconds) {
         [gradient.layer addSublayer:layer];
     }
 
-    // 左上关闭：与右上图标钮同规格（44pt 圆形、遮罩底、17pt 图标），点击热区再加 10pt。
+    // 左上关闭：与右上图标钮同规格（44pt 圆形、遮罩底、17pt 图标），点击热区四周各外扩 10pt 到 64pt。
     UIButtonConfiguration *closeConfig=[UIButtonConfiguration tintedButtonConfiguration];
     closeConfig.cornerStyle=UIButtonConfigurationCornerStyleCapsule;
     closeConfig.contentInsets=NSDirectionalEdgeInsetsMake(0, 0, 0, 0);
     closeConfig.baseForegroundColor=LumaTextColor();
     closeConfig.baseBackgroundColor=[UIColor colorWithWhite:0 alpha:LumaDSControlScrimAlpha];
-    closeConfig.image=[UIImage systemImageNamed:@"xmark" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightSemibold]];
+    closeConfig.image=[UIImage systemImageNamed:@"xmark" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
     _remuxCloseButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _remuxCloseButton.configuration=closeConfig;
     _remuxCloseButton.hidden=YES;
+    [_remuxCloseButton addTarget:self action:@selector(remuxClosePressed) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_remuxCloseButton];
+    // 主页按钮（参考图：关闭钮右侧的 home 图标）
+    UIButtonConfiguration *homeConfig=[closeConfig copy];
+    homeConfig.image=[UIImage systemImageNamed:@"house.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
+    _homeButton=[UIButton buttonWithType:UIButtonTypeSystem];
+    _homeButton.configuration=homeConfig;
+    _homeButton.hidden=YES;
+    [_homeButton addTarget:self action:@selector(homePressed) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_homeButton];
     [_remuxCloseButton addTarget:self action:@selector(remuxClosePressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_remuxCloseButton];
     _mediaSelectionButton=[self makeIconButton:@"waveform" label:@"音轨"];
@@ -469,6 +481,10 @@ static NSString *LumaClockString(double seconds) {
         // 关闭钮视觉 44pt（与右上图标同尺寸），点击热区四周各外扩 10pt 到 64pt。
         if(CGRectContainsPoint(CGRectInset(self.remuxCloseButton.bounds, -10, -10), local))return self.remuxCloseButton;
     }
+    if (!self.homeButton.hidden) {
+        CGPoint local=[self.homeButton convertPoint:point fromView:self];
+        if(CGRectContainsPoint(CGRectInset(self.homeButton.bounds, -10, -10), local))return self.homeButton;
+    }
     // 未锁定时锁按钮也要能点到，否则点击会穿透给系统播放器。
     if (!self.lockButton.hidden) {
         CGPoint local=[self.lockButton convertPoint:point fromView:self];
@@ -511,6 +527,7 @@ static NSString *LumaClockString(double seconds) {
     self.topGradient.hidden=hidden;
     self.bottomGradient.hidden=hidden;
     self.remuxCloseButton.hidden=hidden;
+    self.homeButton.hidden=hidden;
     self.mediaSelectionButton.hidden=hidden;
     self.remuxPlayPauseButton.hidden=hidden;
     self.seekBackButton.hidden=hidden;
@@ -900,6 +917,7 @@ static NSString *LumaClockString(double seconds) {
 - (void)mediaSelectionPressed { if(self.mediaSelectionBlock)self.mediaSelectionBlock(); }
 - (void)remuxPlayPausePressed { if(self.remuxPlayPauseBlock)self.remuxPlayPauseBlock(); }
 - (void)remuxClosePressed { if(self.remuxCloseBlock)self.remuxCloseBlock(); }
+- (void)homePressed { if(self.homeBlock)self.homeBlock(); }
 - (void)setRemuxPlaying:(BOOL)playing {
     BOOL changed=self.controlsPlaying!=playing;
     self.controlsPlaying=playing;
@@ -982,26 +1000,31 @@ static NSString *LumaClockString(double seconds) {
 
     self.subtitle.frame = CGRectMake(LumaDSSpace5 + safeLeft, height - bottom - bottomLift - 176, width - LumaDSSpace5 * 2 - safeLeft - safeRight, 90);
 
-    // 顶栏一行：控件取 --ds-control-h，行中心按上边距 --ds-space-2 计；左右两侧同为 44pt 圆形图标钮。
+    // 顶栏：关闭、主页、片名/集数（居中）、右侧功能图标排（弹幕/字幕/音轨），全部 44pt 圆形、同间距。
     const CGFloat topRowCenterY = top + LumaDSSpace2 + LumaDSControlH / 2;
     const CGFloat iconSize = LumaDSControlH;
     const CGFloat iconGap = LumaDSSpace2;
-    CGFloat closeRight = safeLeft + LumaDSSpace2;
+    // 左侧：关闭 + 主页，紧凑排列。
+    CGFloat leftX = safeLeft + LumaDSSpace2;
     if (!self.remuxCloseButton.hidden) {
-        self.remuxCloseButton.frame = CGRectMake(safeLeft + LumaDSSpace2, topRowCenterY - iconSize / 2, iconSize, iconSize);
-        closeRight = safeLeft + LumaDSSpace2 + iconSize;
+        self.remuxCloseButton.frame = CGRectMake(leftX, topRowCenterY - iconSize / 2, iconSize, iconSize);
+        leftX += iconSize + iconGap;
     }
-    CGFloat iconX = width - safeRight - LumaDSSpace2;
-    // 从右往左排：音轨（波形）在最后，对应参考图右上角最右的入口。
+    if (!self.homeButton.hidden) {
+        self.homeButton.frame = CGRectMake(leftX, topRowCenterY - iconSize / 2, iconSize, iconSize);
+        leftX += iconSize + iconGap;
+    }
+    // 右侧：从右往左排（音轨 → 弹幕 → 字幕）。
+    CGFloat topIconX = width - safeRight - LumaDSSpace2;
     for (UIButton *button in @[self.mediaSelectionButton, self.danmuButton, self.subtitleButton]) {
         if (button.hidden) continue;
-        iconX -= iconSize;
-        button.frame = CGRectMake(iconX, topRowCenterY - iconSize / 2, iconSize, iconSize);
-        iconX -= iconGap;
+        topIconX -= iconSize;
+        button.frame = CGRectMake(topIconX, topRowCenterY - iconSize / 2, iconSize, iconSize);
+        topIconX -= iconGap;
     }
-    // 顶部片名 + 集数：夹在关闭钮与左侧第一个图标之间，居中显示单行。
-    const CGFloat titleLeft = closeRight + LumaDSSpace2;
-    const CGFloat titleRight = iconX + iconGap - LumaDSSpace2;
+    // 片名 + 集数：夹在左侧按钮与右侧按钮之间，居中。
+    const CGFloat titleLeft = leftX;
+    const CGFloat titleRight = topIconX + iconGap;
     if (!self.titleStack.hidden) {
         CGFloat available = MAX(0, titleRight - titleLeft);
         CGSize fit = [self.titleStack systemLayoutSizeFittingSize:CGSizeMake(10000, UILayoutFittingCompressedSize.height)];
@@ -1043,6 +1066,7 @@ static NSString *LumaClockString(double seconds) {
     const CGFloat controlSize = 40;          // 图标 20pt，可见图标同尺寸
     const CGFloat textWidth = 56;
     const CGFloat textHeight = LumaDSChipH;
+    const CGFloat controlGap = LumaDSSpace2; // 五钮同间距，靠左紧凑排
     CGFloat rightX = width - safeRight - LumaDSSpace3;
     if (!self.speedButton.hidden) {
         rightX -= textWidth;
@@ -1053,20 +1077,14 @@ static NSString *LumaClockString(double seconds) {
         rightX -= textWidth;
         self.episodesButton.frame = CGRectMake(rightX, controlsCenterY - textHeight / 2, textWidth, textHeight);
     }
-    // 五个图标钮在「左边距 → 右侧文字钮左缘 - --ds-space-3」之间等分排布，图标间距完全相等。
+    // 左侧五个图标钮：紧凑排列、同尺寸同间距，靠左不拉满整行。
     NSArray *controls = @[self.remuxPlayPauseButton, self.prevEpisodeButton, self.nextEpisodeButton,
                           self.seekBackButton, self.seekForwardButton];
-    NSMutableArray *visible = [NSMutableArray array];
-    for (UIButton *button in controls) if (!button.hidden) [visible addObject:button];
-    if (visible.count) {
-        CGFloat regionX = safeLeft + LumaDSSpace3;
-        CGFloat regionRight = rightX - LumaDSSpace3;
-        CGFloat slot = MAX(controlSize, (regionRight - regionX) / visible.count);
-        for (NSUInteger i = 0; i < visible.count; i++) {
-            UIButton *button = visible[i];
-            button.frame = CGRectMake(regionX + slot * i + (slot - controlSize) / 2,
-                                      controlsCenterY - controlSize / 2, controlSize, controlSize);
-        }
+    CGFloat x = safeLeft + LumaDSSpace3;
+    for (UIButton *button in controls) {
+        if (button.hidden) continue;
+        button.frame = CGRectMake(x, controlsCenterY - controlSize / 2, controlSize, controlSize);
+        x += controlSize + controlGap;
     }
     if (self.danmuOn) [self layoutDanmu];
 }
@@ -1400,6 +1418,7 @@ static NSString *LumaClockString(double seconds) {
     self.remuxSeekPending=NO;
     self.externalButtonsRequestedVisible=YES;
     self.danmuOn = YES;
+    self.homeButton.hidden=NO;
     [self clearSubtitles];
     [self clearDanmu];
     [self refreshDanmuButton];
