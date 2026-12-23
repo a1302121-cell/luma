@@ -15,6 +15,10 @@ public final class LumaAetherScreen: UIViewController {
     private let httpHeaders: [String: String]
     private let startAt: Double
     private var itemTitle: String?
+    /// 顶部集数标记（S01E02），由 ObjC 侧从播放上下文带入；为空时隐藏。
+    @objc public var episodeLabel: String?
+    /// 顶部主标题：剧集用剧名，电影/单集用条目标题；为空回退 itemTitle。
+    @objc public var displayTitle: String?
 
     private var kernel: LumaAetherKernel?
     private let overlay = LumaOverlay(frame: .zero)
@@ -111,6 +115,8 @@ public final class LumaAetherScreen: UIViewController {
         // 先用条目元数据里的总时长把进度条解锁，否则滑块一直处于禁用态，用户根本拖不动。
         let seedDuration = initialDuration.isFinite ? max(0, initialDuration) : 0
         overlay.prepareForSession()
+        // 顶部片名与集数（如 S01E02），无集数时只显示片名。
+        overlay.setTitle(displayTitle ?? itemTitle, episode: episodeLabel)
         overlay.mediaSelectionBlock = { [weak self] in
             self?.presentTrackSelection()
         }
@@ -265,6 +271,7 @@ public final class LumaAetherScreen: UIViewController {
         guard let kernel else { return }
         let start = (seconds.isFinite && seconds > 0) ? seconds : 0
         itemTitle = title
+        overlay.setTitle(displayTitle ?? title, episode: episodeLabel)
         switchingSource = true
         didApplyDuration = false
         didReportFailure = false

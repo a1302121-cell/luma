@@ -31,6 +31,10 @@ NS_ASSUME_NONNULL_BEGIN
                               playPauseBlock:(void (^)(void))playPauseBlock
                                   closeBlock:(void (^)(void))closeBlock;
 - (void)updateRemuxPosition:(double)position;
+// 已缓冲到的时间点（秒，同一时间轴）；三段进度条用，0 或不调用表示没有缓冲信息。
+- (void)updateBufferedEnd:(double)seconds;
+// 顶部片名与集数（如「S01E02」）；传 nil 隐藏。
+- (void)setTitle:(nullable NSString *)title episode:(nullable NSString *)episode;
 - (void)setRemuxSeekEnabled:(BOOL)enabled;
 // 同步播放/暂停键图标（播放中显示暂停，暂停时显示播放）。
 - (void)setRemuxPlaying:(BOOL)playing;

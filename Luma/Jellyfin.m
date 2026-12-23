@@ -411,7 +411,10 @@ static BOOL jfToken(NSString *text) {
             self->_pending = @{@"handle": handle, @"expiry": @(NSProcessInfo.processInfo.systemUptime + 300),
                 @"url": url, @"headers": @{@"Authorization": [self authorization:account[@"token"]]},
                 @"account": account, @"itemId": itemId, @"mediaSourceId": jfString(selected[@"Id"]),
-                @"playSessionId": session, @"method": method, @"resume": @(seconds), @"title": jfString(item[@"Name"])};
+                @"playSessionId": session, @"method": method, @"resume": @(seconds), @"title": jfString(item[@"Name"]),
+                // 顶部片名与集数标记用；剧集才有，电影为 0。
+                @"seriesName": jfString(item[@"SeriesName"]),
+                @"indexNumber": item[@"IndexNumber"] ?: @(0), @"parentIndexNumber": item[@"ParentIndexNumber"] ?: @(0)};
             completion(@{@"ok": @YES, @"playbackId": handle, @"resume": @(seconds), @"title": jfString(item[@"Name"]), @"method": method});
         }];
     }];

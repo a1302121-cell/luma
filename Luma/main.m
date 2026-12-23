@@ -950,6 +950,9 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         // 网页只有一次性句柄；取流 URL 与访问令牌在这里才交给 AVPlayer。
         NSDictionary *prepared=[self.jellyfin activatePlaybackHandle:msg[@"playbackId"]];
         if(!prepared) {[self rejectSource:@"access"];return;}
+        self.playbackContext=prepared;
+        self.nowPlayingTitle=prepared[@"title"];
+        self.playbackRate=1;
         self.knownDuration=[prepared[@"duration"] doubleValue];
         url=prepared[@"url"];
         headers=prepared[@"headers"];
@@ -968,6 +971,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         danmu=[self danmuItems:msg[@"danmu"]];
         session=[msg[@"session"] isKindOfClass:NSString.class] ? msg[@"session"] : nil;
         // 网络线路可以续播到任意位置，标记一下，起播时放宽 seek 上限。
+        self.playbackContext=nil;
         longResume=YES;
     } else return;
     if(url) {
@@ -1526,6 +1530,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
             r.playbackRate=1;
             r.nowPlayingTitle=prepared[@"title"];
             screen.initialDuration=MAX(0,[prepared[@"duration"] doubleValue]);
+            screen.displayTitle=[r displayTitleForPrepared:prepared];
+            screen.episodeLabel=[r episodeLabelForPrepared:prepared];
             [screen switchToURL:prepared[@"url"] headers:prepared[@"headers"]
                         startAt:MAX(0,[prepared[@"resume"] doubleValue]) title:prepared[@"title"]];
             NSLog(@"Luma switch -> aether: item=%@ host=%@ start=%.1f", itemId, [prepared[@"url"] host], [prepared[@"resume"] doubleValue]);
@@ -1708,6 +1714,21 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     [self showPlayerAlert:error.length ? error : @"换集失败，已回到当前集"];
 }
 
+// 顶部片名：剧集取剧名，电影/单集取条目标题。
+- (NSString *)displayTitleForPrepared:(NSDictionary *)prepared {
+    NSString *series=[prepared[@"seriesName"] isKindOfClass:NSString.class]?prepared[@"seriesName"]:@"";
+    if(series.length) return series;
+    NSString *title=[prepared[@"title"] isKindOfClass:NSString.class]?prepared[@"title"]:@"";
+    return title.length?title:self.nowPlayingTitle;
+}
+// 顶部集数：有季有集显示 S01E02，只有集号显示「第 2 集」，电影返回 nil。
+- (NSString *)episodeLabelForPrepared:(NSDictionary *)prepared {
+    NSInteger season=[prepared[@"parentIndexNumber"] integerValue];
+    NSInteger episode=[prepared[@"indexNumber"] integerValue];
+    if(season>0&&episode>0) return [NSString stringWithFormat:@"S%02ldE%02ld",(long)season,(long)episode];
+    if(episode>0) return [NSString stringWithFormat:@"第 %ld 集",(long)episode];
+    return nil;
+}
 - (void)openPreparedPlayback:(NSDictionary *)prepared aether:(BOOL)aether {
     if(![prepared isKindOfClass:NSDictionary.class]) {[self rejectSource:@"access"];return;}
     BOOL inPlaceSwitch=self.switchingInPlace && (self.screen || self.aetherScreen) && !self.loadingScreen;
@@ -1716,6 +1737,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     if(inPlaceSwitch && aether) {
         // 已经在 Aether 页：直接换源；还在系统页：只能换页（内核不同），保留原有行为。
         if(!self.screen) {
+            self.aetherScreen.displayTitle=[self displayTitleForPrepared:prepared];
+            self.aetherScreen.episodeLabel=[self episodeLabelForPrepared:prepared];
             [self.aetherScreen switchToURL:prepared[@"url"] headers:prepared[@"headers"] startAt:MAX(0,[prepared[@"resume"] doubleValue]) title:prepared[@"title"]];
             return;
         }
@@ -1829,6 +1852,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     if(!screen) {[self rejectSource:@"format"];return;}
     // Emby 条目自带总时长：引擎还没回报时长时先用它解锁进度条，否则滑块一直禁用、拖不动。
     screen.initialDuration=MAX(0,[prepared[@"duration"] doubleValue]);
+    screen.displayTitle=[self displayTitleForPrepared:prepared];
+    screen.episodeLabel=[self episodeLabelForPrepared:prepared];
     self.aetherScreen=screen;
     self.nowPlayingTitle=title;
     self.longResume=YES;
@@ -2006,6 +2031,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     item.preferredForwardBufferDuration=5;
     // 自有 AVPlayerLayer 不携带系统播放控制栏；所有控制由 LumaOverlay 统一处理。
     [self installOverlayWithTracks:tracks danmu:danmu];
+    [self.overlay setTitle:[self displayTitleForPrepared:self.playbackContext] episode:[self episodeLabelForPrepared:self.playbackContext]];
     if(reuse) [self.screen showLoading:@"正在加载…"];
     [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:nil];
     [[AVAudioSession sharedInstance] setActive:YES error:nil];
@@ -2018,6 +2044,16 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         double rate=root.screen.player.rate;
         if([root.screen isLoadingVisible] && ((isfinite(now)&&now>0.05)||rate>0.01)) [root.screen hideLoading];
         [root.overlay updateTime:isfinite(now) ? now : 0 rate:isfinite(rate) ? rate : 0];
+        // 缓冲进度来自 AVPlayerItem.loadedTimeRanges（同一时间轴，重封装时加 notChecked 偏移）。
+        double bufferedEnd=0;
+        NSValue *rangeValue=root.screen.player.currentItem.loadedTimeRanges.lastObject;
+        if(rangeValue) {
+            CMTimeRange range=CMTimeRangeMake(kCMTimeZero,kCMTimeZero);
+            [rangeValue getValue:&range size:sizeof(range)];
+            double end=CMTimeGetSeconds(range.start)+CMTimeGetSeconds(range.duration);
+            if(isfinite(end)&&end>0) bufferedEnd=end+(root.remux?root.remuxOffset:0);
+        }
+        [root.overlay updateBufferedEnd:bufferedEnd];
         if(root.remux) {
             if(root.remuxDuration<=0) {
                 double total=CMTimeGetSeconds(root.screen.player.currentItem.duration);
