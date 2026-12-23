@@ -1,0 +1,62 @@
+# Codemagic 构建配置：未签名 IPA，步骤与 .github/workflows/build.yml 一致。
+# 对应 GitHub Actions 的「真机构建 IPA」job（project.yml 由 XcodeGen 生成 Luma.xcodeproj）。
+workflows:
+  ios-unsigned-ipa:
+    name: Luma 未签名 IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: 27.x
+      vars:
+        XCODE_PROJECT: Luma.xcodeproj
+        XCODE_SCHEME: Luma
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: master
+          include: true
+          source: true
+    scripts:
+      - name: 安装 XcodeGen
+        script: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen --version
+      - name: 生成 Xcode 工程
+        script: |
+          xcodegen generate
+      - name: 解析 SPM 依赖
+        script: |
+          xcodebuild -resolvePackageDependencies \
+            -project "$XCODE_PROJECT" -scheme "$XCODE_SCHEME"
+      - name: 编译 iphoneos 真机目标
+        script: |
+          set -o pipefail
+          xcodebuild \
+            -project "$XCODE_PROJECT" \
+            -scheme "$XCODE_SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee xcodebuild.log
+      - name: 打包未签名 IPA
+        script: |
+          set -eu
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          [ -n "$APP" ] || { echo '没有找到 .app 产物'; exit 1; }
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          IPA="Luma-${VERSION}-build${BUILD}-unsigned.ipa"
+          rm -f "$IPA"
+          zip -qry "$IPA" Payload
+          ls -l "$IPA"
+          shasum -a 256 "$IPA"
+    artifacts:
+      - Luma-*-unsigned.ipa
+      - xcodebuild.log
