@@ -1173,3 +1173,7 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.journey .journeyFilter select{min-height:0}
 .page.journey .journeyItem+.journeyItem{border-top-color:var(--ds-border-glass)}
 .page.journey .journeyItem .fill small{margin-top:var(--ds-space-1)}
+
+/* P-09 续：光影漫游筛选下拉去掉原生外观，与外层胶囊一体 */
+.page.journey .journeyFilter select{-webkit-appearance:none;appearance:none;height:100%;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);color:var(--ds-text-2);line-height:1.2}
+.page.journey .journeyFilter select:focus{outline:none;box-shadow:none}
