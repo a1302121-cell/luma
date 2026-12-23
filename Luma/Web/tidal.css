@@ -1140,3 +1140,34 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 /* Jellyfin 详情页：复用 Emby 详情页样式，仅补 Jellyfin 独有的季选择控件（尺寸/色与 .embySeasonBtn 一致） */
 .page.jellyfinDetail .embySeasonSelect{appearance:none;-webkit-appearance:none;height:var(--ds-chip-h);min-height:var(--ds-chip-h);max-width:160px;padding:0 var(--ds-space-3);border:1px solid var(--ds-border-glass);border-radius:var(--ds-radius-control);background-color:var(--ds-surface-glass);color:var(--ds-text);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);line-height:1}
 .page.jellyfinDetail .embySeasonSelect:focus-visible{outline:2px solid var(--ds-accent);outline-offset:2px}
+
+/* P-09 收尾：TMDB 详情 */
+.page.tmdbPage .tmdbBackdrop{border-radius:var(--ds-radius-card)}
+.page.tmdbPage .tmdbEpGrid{gap:var(--ds-space-2)}
+.page.tmdbPage .tmdbEp{min-height:var(--ds-control-h);border-radius:var(--ds-radius-control);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);color:var(--ds-text-2)}
+.page.tmdbPage .tmdbEp.current{background:var(--ds-selected-grad);border-color:transparent;color:var(--ds-on-accent);font-weight:var(--ds-weight-strong);box-shadow:none}
+.page.tmdbPage .tmdbSeasons .extEpisode{min-height:52px;font-size:var(--ds-font-meta)}
+.page.tmdbPage .tmdbSeasons .extEpisode small{margin-top:var(--ds-space-1);font-size:var(--ds-font-micro);font-weight:var(--ds-weight-body);color:var(--ds-text-3)}
+.page.tmdbPage .tmdbCast{gap:var(--ds-space-3);padding:0 0 var(--ds-space-2)}
+.page.tmdbPage .tmdbPerson img,.page.tmdbPage .tmdbFace{border-radius:var(--ds-radius-control)}
+.page.tmdbPage .tmdbPerson strong{font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);color:var(--ds-text)}
+.page.tmdbPage .tmdbPerson small{font-size:var(--ds-font-micro);color:var(--ds-text-3)}
+.page.tmdbPage .tmdbPicked strong{color:var(--ds-selected);font-weight:var(--ds-weight-control)}
+.page.tmdbPage .tmdbPicked small{font-size:var(--ds-font-micro);color:var(--ds-text-3)}
+.page.tmdbPage .tmdbSettings,.page.tmdbPage .tmdbLines{margin:var(--ds-space-3) 0 var(--ds-space-4)}
+.page.tmdbPage .tmdbLines.loading,.page.tmdbPage .tmdbLines.empty{padding:var(--ds-space-3) 0;font-size:var(--ds-font-meta);color:var(--ds-text-3)}
+.page.tmdbPage .tmdbQuality{border-radius:var(--ds-radius-card);background:var(--ds-surface-solid)}
+.page.tmdbPage .tmdbModuleHead strong{font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control);color:var(--ds-text-2)}
+.page.tmdbPage .tmdbModuleHead small,.page.tmdbPage .tmdbQualityHead small{font-size:var(--ds-font-micro);color:var(--ds-text-3)}
+.page.tmdbPage .tmdbModule+.tmdbModule{border-top-color:var(--ds-border-glass)}
+
+/* P-09 收尾：光影漫游搜索栏 */
+.page.journey #journeyForm .bar{height:var(--ds-control-h);min-height:var(--ds-control-h);padding:0 var(--ds-space-3);gap:var(--ds-space-2);border-radius:var(--ds-radius-control);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass);box-shadow:none;color:var(--ds-text-2)}
+.page.journey #journeyForm .bar:focus-within{border-color:var(--ds-accent);box-shadow:0 0 0 3px var(--ds-glow-coral)}
+.page.journey #journeyForm .bar svg{flex:none;width:var(--ds-icon);height:var(--ds-icon);color:var(--ds-text-3)}
+.page.journey #journeyForm .bar input{flex:1;min-width:0;width:auto;height:auto;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;-webkit-appearance:none;appearance:none;font-size:16px;line-height:1.2;color:var(--ds-text)}
+.page.journey #journeyForm .bar input:focus{box-shadow:none}
+.page.journey #journeyForm .bar button{flex:none;display:grid;place-items:center;width:var(--ds-control-sm);height:var(--ds-control-sm);padding:0;border-radius:var(--ds-radius-pill);background:transparent;color:var(--ds-text-3)}
+.page.journey .journeyFilter select{min-height:0}
+.page.journey .journeyItem+.journeyItem{border-top-color:var(--ds-border-glass)}
+.page.journey .journeyItem .fill small{margin-top:var(--ds-space-1)}
