@@ -110,6 +110,17 @@ final class LumaAetherPiP: NSObject, @preconcurrency AVPictureInPictureControlle
             guard let self, c === self.controller, self.busy else { completionHandler(false); return }
             self.restoring = ok
             completionHandler(ok)
+            // AVKit normally dismisses PiP after successful UI restoration. Some
+            // sample-buffer PiP restores leave the PiP window active above the
+            // newly-presented player, so finish the stop explicitly if it is
+            // still active after AVKit has processed the completion handler.
+            if ok {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self, weak c] in
+                    guard let self, let c, c === self.controller, self.busy,
+                          c.isPictureInPictureActive else { return }
+                    c.stopPictureInPicture()
+                }
+            }
         }
     }
 
