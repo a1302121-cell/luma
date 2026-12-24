@@ -4,6 +4,8 @@
 NS_ASSUME_NONNULL_BEGIN
 
 @interface LumaOverlay : UIView
+@property(nonatomic,copy,nullable) void (^pipAction)(void);
+- (void)setPipAvailable:(BOOL)available;
 
 // 打开原生内嵌音轨/字幕选轨界面；仅在自绘播放控件配置后显示入口。
 @property (nonatomic, copy, nullable) void (^mediaSelectionBlock)(void);

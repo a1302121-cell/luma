@@ -7,6 +7,7 @@
 #import "Emby.h"
 #import "Jellyfin.h"
 #import "Overlay.h"
+#import "PictureInPicture.h"
 #import "LumaStyle.h"
 #import "MediaSelection.h"
 #import "Remux.h"
@@ -272,6 +273,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,assign) BOOL loadingScreen;
 @property(nonatomic,assign) double remuxOffset;
 @property(nonatomic,strong) LumaOverlay *overlay;
+@property(nonatomic,strong) LumaPictureInPicture *manualPiP;
 @property(nonatomic,strong) AVPlayerItem *sessionItem;
 @property(nonatomic,copy) NSDictionary *sessionContext;
 @property(nonatomic,assign) double playbackRate;
@@ -1240,6 +1242,38 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     }
     return out.count ? out : nil;
 }
+- (void)detachManualPiP {
+    [self.manualPiP invalidate];
+    self.manualPiP=nil;
+    self.overlay.pipAction=nil;
+}
+- (void)attachManualPiP:(AVPlayerItem *)item {
+    if (self.proxy || self.remux || self.aetherScreen || ![self.screen.view.layer isKindOfClass:AVPlayerLayer.class]) {
+        [self detachManualPiP];
+        return;
+    }
+    if (!self.manualPiP) {
+        self.manualPiP=[[LumaPictureInPicture alloc] initWithLayer:(AVPlayerLayer *)self.screen.view.layer];
+        if (!self.manualPiP) return;
+        __weak LumaRoot *weakRoot=self;
+        __weak LumaScreen *host=self.screen;
+        self.manualPiP.availabilityChanged=^(BOOL visible){ [weakRoot.overlay setPipAvailable:visible]; };
+        self.manualPiP.restorePlayer=^BOOL{
+            return host && host==weakRoot.screen && !host.isBeingDismissed && host.viewIfLoaded.window!=nil;
+        };
+        self.manualPiP.closed=^{
+            LumaRoot *r=weakRoot;
+            if (host && r.screen==host && !r.stopping && !r.kernelSwitching) [r remoteSetPlaying:NO];
+        };
+        self.overlay.pipAction=^{
+            LumaRoot *r=weakRoot;
+            if (!host || r.screen!=host || r.stopping || r.episodeSwitching || r.switchingInPlace ||
+                r.kernelSwitching || r.proxy || r.remux || r.preparingRemux || host.isBeingDismissed) return;
+            [r.manualPiP start];
+        };
+    }
+    [self.manualPiP bindItem:item];
+}
 // 自有 AVPlayerLayer 播放视图始终可用，叠加层直接铺在视频画面上方。
 - (void)installOverlayWithTracks:(NSArray *)tracks danmu:(NSArray *)danmu {
     if(!self.screen || self.overlay) {
@@ -2166,6 +2200,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     AVPlayer *player;
     if(reuse){
         player=self.screen.player;
+        if (self.remux || self.proxy) [self detachManualPiP];
         [player replaceCurrentItemWithPlayerItem:item];
     } else {
         player=[AVPlayer playerWithPlayerItem:item];
@@ -2193,9 +2228,11 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     [[AVAudioSession sharedInstance] setActive:YES error:nil];
     __weak typeof(self) weakSelf=self;
     self.sessionItem=item;
+    [self attachManualPiP:item];
     self.tick=[player addPeriodicTimeObserverForInterval:CMTimeMake(1,4) queue:dispatch_get_main_queue() usingBlock:^(CMTime t){
         LumaRoot *root=weakSelf;
         if(!root || root.stopping || root.screen.player.currentItem!=root.sessionItem) return;
+        [root.manualPiP bindItem:root.sessionItem];
         double now=CMTimeGetSeconds(t);
         double rate=root.screen.player.rate;
         if([root.screen isLoadingVisible] && ((isfinite(now)&&now>0.05)||rate>0.01)) [root.screen hideLoading];
@@ -2338,6 +2375,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     return item.length ? item : nil;
 }
 - (void)finish:(BOOL)error {
+    [self detachManualPiP];
     [self.overlay setBuffering:NO];
     self.switchSerial+=1;
     self.queuedEpisodeId=nil;

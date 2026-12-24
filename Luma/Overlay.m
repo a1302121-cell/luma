@@ -104,6 +104,8 @@ static NSString *LumaClockString(double seconds) {
 @property (nonatomic, strong) UIButton *danmuButton;
 @property (nonatomic, strong) UIButton *remuxCloseButton;
 @property (nonatomic, strong) UIButton *homeButton;
+@property (nonatomic, strong) UIButton *pipButton;
+@property (nonatomic) BOOL pipAllowed;
 @property (nonatomic, strong) UIButton *mediaSelectionButton;
 @property (nonatomic, strong) UIButton *speedButton;
 @property (nonatomic, strong) UIButton *prevEpisodeButton;
@@ -254,6 +256,14 @@ static NSString *LumaClockString(double seconds) {
     _homeButton.hidden=YES;
     [_homeButton addTarget:self action:@selector(homePressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_homeButton];
+    UIButtonConfiguration *pipConfig=[homeConfig copy];
+    pipConfig.image=[UIImage systemImageNamed:@"pip.enter" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
+    _pipButton=[UIButton buttonWithType:UIButtonTypeSystem];
+    _pipButton.configuration=pipConfig;
+    _pipButton.accessibilityLabel=@"进入画中画";
+    _pipButton.hidden=YES;
+    [_pipButton addTarget:self action:@selector(pipPressed) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_pipButton];
     [_remuxCloseButton addTarget:self action:@selector(remuxClosePressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_remuxCloseButton];
     _mediaSelectionButton=[self makeIconButton:@"waveform" label:@"音轨"];
@@ -505,6 +515,7 @@ static NSString *LumaClockString(double seconds) {
         CGPoint local=[self.lockButton convertPoint:point fromView:self];
         if([self.lockButton pointInside:local withEvent:event])return self.lockButton;
     }
+    if (!self.pipButton.hidden && [self.pipButton pointInside:[self.pipButton convertPoint:point fromView:self] withEvent:event]) return self.pipButton;
     if (!self.mediaSelectionButton.hidden && self.mediaSelectionButton.enabled) {
         CGPoint local=[self.mediaSelectionButton convertPoint:point fromView:self];
         if([self.mediaSelectionButton pointInside:local withEvent:event])return self.mediaSelectionButton;
@@ -537,12 +548,21 @@ static NSString *LumaClockString(double seconds) {
 
 #pragma mark - 控件显隐
 
+- (void)pipPressed {
+    if (self.pipAllowed && !self.pipButton.hidden && self.pipAction) self.pipAction();
+}
+- (void)setPipAvailable:(BOOL)available {
+    self.pipAllowed=available && self.pipAction && self.pipButton.configuration.image;
+    self.pipButton.hidden=!self.pipAllowed || !self.controlsConfigured || !self.controlsVisible || self.controlsLocked;
+    [self setNeedsLayout];
+}
 - (void)applyControlsVisibility {
     BOOL hidden=!self.controlsConfigured || !self.controlsVisible || self.controlsLocked;
     self.topGradient.hidden=hidden;
     self.bottomGradient.hidden=hidden;
     self.remuxCloseButton.hidden=hidden;
     self.homeButton.hidden=hidden;
+    self.pipButton.hidden=hidden || !self.pipAllowed;
     self.mediaSelectionButton.hidden=hidden;
     self.remuxPlayPauseButton.hidden=hidden;
     self.seekBackButton.hidden=hidden;
@@ -1074,7 +1094,7 @@ static NSString *LumaClockString(double seconds) {
     }
     // 右侧：从右往左排（音轨 → 弹幕 → 字幕）。
     CGFloat topIconX = width - safeRight - LumaDSSpace2;
-    for (UIButton *button in @[self.mediaSelectionButton, self.danmuButton, self.subtitleButton]) {
+    for (UIButton *button in @[self.mediaSelectionButton, self.danmuButton, self.subtitleButton, self.pipButton]) {
         if (button.hidden) continue;
         topIconX -= iconSize;
         button.frame = CGRectMake(topIconX, topRowCenterY - iconSize / 2, iconSize, iconSize);
