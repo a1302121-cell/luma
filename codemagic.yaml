@@ -18,6 +18,10 @@ workflows:
           include: true
           source: true
     scripts:
+      - name: 原生方法完整性、播放器状态、设计规范及前端回归
+        script: |
+          set -eu
+          python3 scripts/release_gate.py
       - name: 安装 XcodeGen
         script: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
@@ -54,7 +58,10 @@ workflows:
           cp -R "$APP" Payload/
           IPA="Luma-${VERSION}-build${BUILD}-unsigned.ipa"
           rm -f "$IPA"
-          zip -qry "$IPA" Payload
+          STAGE=$(mktemp -d)
+          zip -qry "$STAGE/check.ipa" Payload
+          python3 scripts/release_gate.py "$STAGE/check.ipa"
+          mv "$STAGE/check.ipa" "$IPA"
           ls -l "$IPA"
           shasum -a 256 "$IPA"
     artifacts:

@@ -95,6 +95,9 @@
   --ds-nav-tab-gap:3px;
   --ds-nav-tab-pad:5px 4px 4px;
   --ds-nav-tab-radius:22px;
+  --ds-nav-font:var(--ds-font-micro);
+  --ds-nav-weight:var(--ds-weight-control);
+  --ds-nav-tracking:0;
 
   /* 媒体徽标（海报上的类型/时长标签） */
   --ds-media-chip-bg:rgba(8,12,22,.62);
