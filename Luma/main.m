@@ -110,6 +110,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 // 不使用 AVPlayerViewController：它即使关闭 PiP/视频帧分析，系统仍可能通过长按/拖动进入浮层。
 // AVPlayerLayer 只负责画面；播放控制、时间轴、AirPlay、外置字幕与弹幕由 LumaOverlay 自己处理。
 @interface LumaScreen : UIViewController
+@property(nonatomic,strong) LumaPlayerSurface *videoSurface;
 @property(nonatomic,strong) AVPlayer *player;
 @property(nonatomic,assign) UIInterfaceOrientationMask lastLandscape;
 @property(nonatomic,copy) void (^onCancelLoading)(void);
@@ -122,14 +123,20 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @end
 @implementation LumaScreen
 - (void)loadView {
-    LumaPlayerSurface *surface=[[LumaPlayerSurface alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    // PiP 恢复时 AVPlayerLayer 可重排内部图层；控件必须是视频视图的兄弟节点。
+    UIView *host=[[UIView alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    host.backgroundColor=UIColor.blackColor;
+    LumaPlayerSurface *surface=[[LumaPlayerSurface alloc] initWithFrame:host.bounds];
+    surface.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    surface.userInteractionEnabled=NO;
     surface.player=self.player;
-    self.view=surface;
+    [host addSubview:surface];
+    self.videoSurface=surface;
+    self.view=host;
 }
 - (void)setPlayer:(AVPlayer *)player {
     _player=player;
-    if(self.isViewLoaded && [self.view isKindOfClass:LumaPlayerSurface.class])
-        ((LumaPlayerSurface *)self.view).player=player;
+    self.videoSurface.player=player;
 }
 // 播放期间只允许横屏，设备另一侧横握时跟随旋转。
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations {return UIInterfaceOrientationMaskLandscape;}
@@ -1248,12 +1255,12 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     self.overlay.pipAction=nil;
 }
 - (void)attachManualPiP:(AVPlayerItem *)item {
-    if (self.proxy || self.remux || self.aetherScreen || ![self.screen.view.layer isKindOfClass:AVPlayerLayer.class]) {
+    if (self.proxy || self.remux || self.aetherScreen || ![self.screen.videoSurface.layer isKindOfClass:AVPlayerLayer.class]) {
         [self detachManualPiP];
         return;
     }
     if (!self.manualPiP) {
-        self.manualPiP=[[LumaPictureInPicture alloc] initWithLayer:(AVPlayerLayer *)self.screen.view.layer];
+        self.manualPiP=[[LumaPictureInPicture alloc] initWithLayer:(AVPlayerLayer *)self.screen.videoSurface.layer];
         if (!self.manualPiP) return;
         __weak LumaRoot *weakRoot=self;
         __weak LumaScreen *host=self.screen;
@@ -2403,8 +2410,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     if(self.ended)[NSNotificationCenter.defaultCenter removeObserver:self.ended];self.ended=nil;
     [self.overlay removeFromSuperview];self.overlay=nil;
     // AVPlayerLayer 会强持有 player；关闭时显式断开，避免离屏播放器与媒体资源残留。
-    if([self.screen.view.layer isKindOfClass:AVPlayerLayer.class])
-        ((AVPlayerLayer *)self.screen.view.layer).player=nil;
+    if([self.screen.videoSurface.layer isKindOfClass:AVPlayerLayer.class])
+        ((AVPlayerLayer *)self.screen.videoSurface.layer).player=nil;
     self.screen.player=nil;
     self.pendingTracks=nil;self.pendingDanmu=nil;
     if(!keepSession)self.sessionToken=nil;
