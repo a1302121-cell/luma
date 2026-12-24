@@ -2464,8 +2464,19 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 
 @interface LumaScene : UIResponder <UIWindowSceneDelegate>
 @property(nonatomic,strong) UIWindow *window;
+@property(nonatomic,weak) LumaAetherScreen *backgroundPiPScreen;
 @end
 @implementation LumaScene
+- (void)sceneDidEnterBackground:(UIScene *)scene {
+    LumaRoot *root=(LumaRoot *)self.window.rootViewController;
+    self.backgroundPiPScreen=root.aetherScreen.pipParked ? root.aetherScreen : nil;
+}
+- (void)sceneDidBecomeActive:(UIScene *)scene {
+    LumaAetherScreen *screen=self.backgroundPiPScreen;
+    self.backgroundPiPScreen=nil;
+    LumaRoot *root=(LumaRoot *)self.window.rootViewController;
+    if(screen && screen==root.aetherScreen) [screen restoreActivePiPOnForeground];
+}
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     if(![scene isKindOfClass:UIWindowScene.class])return;
     self.window=[[UIWindow alloc]initWithWindowScene:(UIWindowScene *)scene];

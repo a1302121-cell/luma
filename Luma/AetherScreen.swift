@@ -166,6 +166,16 @@ public final class LumaAetherScreen: UIViewController {
         }
     }
 
+    @objc public func restoreActivePiPOnForeground() {
+        guard pipParked, !closedPiP, let pip = kernel?.manualPiP,
+              pip.canRestoreOnForeground else { return }
+        // Restore the existing screen first. Never issue play on scene activation.
+        restoreScreen { [weak pip] ok in
+            guard ok, let pip, pip.canRestoreOnForeground else { return }
+            pip.returnFromApp()
+        }
+    }
+
     @objc public func reopenParked() {
         restoreScreen { [weak self] ok in
             guard ok, let self else { return }

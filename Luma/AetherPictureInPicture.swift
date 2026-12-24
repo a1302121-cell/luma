@@ -18,6 +18,10 @@ final class LumaAetherPiP: NSObject, @preconcurrency AVPictureInPictureControlle
     var started: (() -> Void)?
     var restore: ((@escaping (Bool) -> Void) -> Void)?
 
+    var canRestoreOnForeground: Bool {
+        busy && !restoring && controller?.isPictureInPictureActive == true
+    }
+
     func returnFromApp() {
         guard busy, let controller else { return }
         restoring = true
