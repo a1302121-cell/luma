@@ -3,7 +3,7 @@ import AetherEngine
 
 /// One manual PiP session per Aether screen. The engine owns decoding and transport.
 @MainActor
-final class LumaAetherPiP: NSObject, AVPictureInPictureControllerDelegate {
+final class LumaAetherPiP: NSObject, @preconcurrency AVPictureInPictureControllerDelegate {
     private typealias Controller = AVPictureInPictureController
     private weak var engine: AetherEngine?
     private var controller: Controller?
