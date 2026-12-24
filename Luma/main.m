@@ -2469,13 +2469,28 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 @implementation LumaScene
 - (void)sceneDidEnterBackground:(UIScene *)scene {
     LumaRoot *root=(LumaRoot *)self.window.rootViewController;
-    self.backgroundPiPScreen=root.aetherScreen.pipParked ? root.aetherScreen : nil;
+    // 自动 PiP 可能在 scene 已经进入后台后才回调 DidStart，不能只记录
+    // 当下已经 pipParked 的状态；保留当前播放器，回前台时再检查真实状态。
+    self.backgroundPiPScreen=root.aetherScreen;
+}
+- (void)restoreAetherPiP:(LumaAetherScreen *)screen attempts:(NSInteger)attempts {
+    LumaRoot *root=(LumaRoot *)self.window.rootViewController;
+    if(!screen || screen!=root.aetherScreen) return;
+    [screen restoreActivePiPOnForeground];
+    // 自动 PiP 的 DidStart/park 回调可能晚于 sceneDidBecomeActive，给它一个
+    // 很短的主线程窗口；成功恢复后 pipParked 会变为 NO，后续调用自然退出。
+    if(attempts>0) {
+        __weak typeof(self) weakSelf=self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.18*NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [weakSelf restoreAetherPiP:screen attempts:attempts-1];
+        });
+    }
 }
 - (void)sceneDidBecomeActive:(UIScene *)scene {
-    LumaAetherScreen *screen=self.backgroundPiPScreen;
-    self.backgroundPiPScreen=nil;
     LumaRoot *root=(LumaRoot *)self.window.rootViewController;
-    if(screen && screen==root.aetherScreen) [screen restoreActivePiPOnForeground];
+    LumaAetherScreen *screen=root.aetherScreen ?: self.backgroundPiPScreen;
+    self.backgroundPiPScreen=nil;
+    if(screen && screen==root.aetherScreen) [self restoreAetherPiP:screen attempts:3];
 }
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     if(![scene isKindOfClass:UIWindowScene.class])return;

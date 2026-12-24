@@ -29,7 +29,13 @@ final class LumaAetherPiP: NSObject, @preconcurrency AVPictureInPictureControlle
     }
 
     func pictureInPictureControllerDidStartPictureInPicture(_ c: AVPictureInPictureController) {
-        guard c === controller, busy else { return }
+        guard c === controller else { return }
+        // 自动进入 PiP 时不会经过 start()，因此 busy 可能仍是 false。
+        // 统一标记为活动会话，确保桌面回前台可以恢复原播放器。
+        if !busy {
+            busy = true
+            show(false)
+        }
         started?()
     }
     var closed: (() -> Void)?
@@ -99,6 +105,11 @@ final class LumaAetherPiP: NSObject, @preconcurrency AVPictureInPictureControlle
 
     func pictureInPictureControllerWillStartPictureInPicture(_ c: AVPictureInPictureController) {
         guard c === controller else { return }
+        // 系统从后台自动启动时没有调用 start()，提前建立同样的状态。
+        if !busy {
+            busy = true
+            show(false)
+        }
         engine?.pictureInPictureActive = true
     }
 
