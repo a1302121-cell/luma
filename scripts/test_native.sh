@@ -1,4 +1,9 @@
 #!/bin/sh
+# A selector reference in the binary does not guarantee an implementation.
+if ! rg -q '^[[:space:]]*-[[:space:]]*\(void\)[[:space:]]*setBuffering:[[:space:]]*\(BOOL\)[[:space:]]*[[:alnum:]_]+[[:space:]]*\{' "$(dirname "$0")/../Luma/Overlay.m"; then
+  echo 'FAIL: LumaOverlay missing setBuffering: implementation' >&2
+  exit 1
+fi
 # 原生样式 token 与 design-tokens.css 的镜像一致性 + 播放器源码可编译性。
 set -u
 cd "$(dirname "$0")/.."

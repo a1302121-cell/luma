@@ -922,6 +922,26 @@ static NSString *LumaClockString(double seconds) {
     } completion:nil];
 }
 
+// bufferingShown 表示正在等待（含延迟窗口）；重复状态通知不能重置计时。
+- (void)lumaShowPendingBuffering {
+    if (self.bufferingShown && self.window) [self.bufferingSpinner startAnimating];
+}
+- (void)setBuffering:(BOOL)waiting {
+    if (![NSThread isMainThread]) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf setBuffering:waiting]; });
+        return;
+    }
+    if (waiting && self.bufferingShown) return;
+    self.bufferingShown = waiting;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(lumaShowPendingBuffering) object:nil];
+    if (!waiting) {
+        [self.bufferingSpinner stopAnimating];
+        return;
+    }
+    [self performSelector:@selector(lumaShowPendingBuffering) withObject:nil afterDelay:0.5];
+}
+
 - (void)remuxSliderDown {
     if(self.remuxSeekPending){ self.remuxScrubbing=NO; return; }
     [self setBuffering:NO];
