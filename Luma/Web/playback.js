@@ -85,10 +85,11 @@ function openSource(source){
  if(source.kind==='url'&&navigator.onLine===false){showIssue(source,'offline');return}
  playWeb(source);
 }
-window.lumaUpdate=({id,t,d,done,close,error,reason,detail,switch:swap})=>{
+window.lumaUpdate=({id,t,d,done,close,error,reason,detail,switch:swap,parked,parkedEnd})=>{
+ if(parked){nativeSource=null;return}
  const source=nativeSource;
  if(id)track(id,t,d,done);
- if(!close&&!error)return;
+ if(parkedEnd||(!close&&!error))return;
  nativeSource=null;
  if(id)refresh();
  // 用户在内置内核里点了「系统内核」：同一部片换回系统播放器，从回报的位置继续。

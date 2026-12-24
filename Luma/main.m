@@ -843,6 +843,20 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         return;
     }
     // Jellyfin 与 Emby 使用独立通道；准备播放只回复句柄，绝不把 token/URL 下发网页。
+    // Only AET has a parked session. Resolve it before issuing a new media handle.
+    LumaAetherScreen *parked=self.aetherScreen;
+    if(parked.pipParked && [kind isKindOfClass:NSString.class]) {
+        if([kind isEqual:@"embyPlay"] && [msg[@"token"] isKindOfClass:NSNumber.class] &&
+           [msg[@"itemId"] isKindOfClass:NSString.class] && [msg[@"itemId"] isEqual:self.playbackContext[@"itemId"]] &&
+           ![msg[@"aether"] isEqual:@NO] && ![msg[@"forceTranscode"] isEqual:@YES]) {
+            [parked reopenParked];
+            [self replyExternal:msg[@"token"] reply:@{@"ok":@YES,@"reopened":@YES}];
+            return;
+        }
+        if([@[@"embyPlay",@"jellyfinPlay",@"embyLogin",@"embyLogout",@"stream",@"url",@"clip",@"file"] containsObject:kind]) {
+            [parked endParked];
+        }
+    }
     if([@[@"jellyfinStatus", @"jellyfinLogin", @"jellyfinLogout", @"jellyfinGet", @"jellyfinPlay"] containsObject:kind]) {
         NSNumber *token=msg[@"token"];
         if(![token isKindOfClass:NSNumber.class]) return;
@@ -2044,6 +2058,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     screen.initialDuration=MAX(0,[prepared[@"duration"] doubleValue]);
     screen.displayTitle=[self displayTitleForPrepared:prepared];
     screen.episodeLabel=[self episodeLabelForPrepared:prepared];
+    self.playbackContext=prepared;
     self.aetherScreen=screen;
     if(self.episodeDrawer)[self.episodeDrawer removeFromSuperview];
     self.nowPlayingTitle=title;
@@ -2053,9 +2068,15 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     lumaSetOrient(UIInterfaceOrientationMaskLandscape);
     __weak typeof(self) weakSelf=self;
     NSString *itemId=[prepared[@"itemId"] isKindOfClass:NSString.class]?prepared[@"itemId"]:@"";
+    screen.onParkChange=^(BOOL hidden){
+        lumaSetOrient(hidden ? UIInterfaceOrientationMaskPortrait : UIInterfaceOrientationMaskLandscape);
+        if(hidden) [weakSelf notifyWeb:@{@"parked":@YES}];
+    };
     screen.onClose=^(double position,double duration){
         LumaRoot *root=weakSelf;
         if(!root)return;
+        BOOL hidden=root.aetherScreen.pipParked;
+        NSString *closingId=root.playbackContext[@"itemId"] ?: itemId;
         root.aetherScreen=nil;
         BOOL switching=root.episodeSwitching;
         if(!switching) {
@@ -2067,12 +2088,13 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         if(!switching) lumaSetOrient(UIInterfaceOrientationMaskPortrait);
         // 前端靠这条消息清掉 nativeSource，不发的话下一次点播放会被当成「已有播放在进行」而毫无反应。
         BOOL done=duration>0&&position>=duration-0.4;
-        [root notifyWeb:@{@"id":itemId,@"t":@(MAX(0,position)),@"d":@(MAX(0,duration)),@"done":@(done),@"close":@YES,@"error":@NO,@"reason":@"",@"switch":@NO}];
+        [root notifyWeb:@{@"id":closingId,@"parkedEnd":@(hidden),@"t":@(MAX(0,position)),@"d":@(MAX(0,duration)),@"done":@(done),@"close":@YES,@"error":@NO,@"reason":@"",@"switch":@NO}];
     };
     // 播完自动下一集：由 LumaRoot 决定是否连播，返回 YES 表示已接手。
     screen.onFinished=^BOOL{
         LumaRoot *root=weakSelf;
         if(!root) return NO;
+        if(root.aetherScreen.pipParked) return NO;
         if(root.episodeSwitching) return YES;
         NSString *next=[root episodeIdAtOffset:1];
         if(!next.length) return NO;

@@ -99,14 +99,14 @@ public final class LumaAetherScreen: UIViewController {
         let pip = kernel.manualPiP
         pip.visibility = { [weak self] visible in self?.overlay.setPipAvailable(visible) }
         overlay.pipAction = { [weak pip] in pip?.start() }
-        pip.restore = { [weak self] in
-            guard let self, self.viewIfLoaded?.window != nil, !self.isBeingDismissed else { return false }
-            self.view.setNeedsLayout()
-            self.view.layoutIfNeeded()
-            return true
+        pip.started = { [weak self] in self?.parkForPiP() }
+        pip.restore = { [weak self] done in
+            guard let self else { done(false); return }
+            self.restoreScreen(done)
         }
         pip.closed = { [weak self] in
             guard let self else { return }
+            self.closedPiP = true
             self.kernel?.pause()
             self.setPlaying(false)
             self.updateNowPlaying()
@@ -117,6 +117,72 @@ public final class LumaAetherScreen: UIViewController {
 
     public override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        guard !pipParked else { return }
+        finishSession()
+    }
+
+    @objc public private(set) var pipParked = false
+    @objc public var onParkChange: ((Bool) -> Void)?
+    private weak var pipHost: UIViewController?
+    private var closedPiP = false
+    private var leaving = false
+    private var pendingReturn: ((Bool) -> Void)?
+
+    private func parkForPiP() {
+        guard !didReportClose, !pipParked, !isBeingDismissed,
+              let host = presentingViewController else { return }
+        pipHost = host
+        closedPiP = false
+        pipParked = true
+        leaving = true
+        UIApplication.shared.isIdleTimerDisabled = false
+        onParkChange?(true)
+        dismiss(animated: false) { [weak self] in
+            guard let self else { return }
+            self.leaving = false
+            if let done = self.pendingReturn {
+                self.pendingReturn = nil
+                self.restoreScreen(done)
+            }
+        }
+    }
+
+    private func restoreScreen(_ done: @escaping (Bool) -> Void) {
+        guard !didReportClose else { done(false); return }
+        if leaving {
+            guard pendingReturn == nil else { done(false); return }
+            pendingReturn = done
+            return
+        }
+        guard pipParked else { done(viewIfLoaded?.window != nil && !isBeingDismissed); return }
+        guard let host = pipHost, host.viewIfLoaded?.window != nil,
+              host.presentedViewController == nil else { done(false); return }
+        pipParked = false
+        onParkChange?(false)
+        UIApplication.shared.isIdleTimerDisabled = true
+        host.present(self, animated: false) { [weak self] in
+            self?.view.layoutIfNeeded()
+            done(self?.viewIfLoaded?.window != nil)
+        }
+    }
+
+    @objc public func reopenParked() {
+        restoreScreen { [weak self] ok in
+            guard ok, let self else { return }
+            self.kernel?.manualPiP.returnFromApp()
+            if self.closedPiP { self.remoteSetPlaying(true) }
+        }
+    }
+
+    @objc public func endParked() {
+        guard pipParked else { return }
+        finishSession()
+    }
+
+    private func finishSession() {
+        guard !didReportClose else { return }
+        pendingReturn?(false)
+        pendingReturn = nil
         if !didReportClose {
             didReportClose = true
             onClose?(lastPosition, lastDuration > 0 ? lastDuration : max(0, initialDuration))
@@ -244,6 +310,7 @@ public final class LumaAetherScreen: UIViewController {
     }
 
     private func closePlayer() {
+        if pipParked { finishSession(); return }
         kernel?.stop()
         dismiss(animated: true)
     }
@@ -354,6 +421,7 @@ public final class LumaAetherScreen: UIViewController {
     private func showFailure(_ message: String) {
         guard !didReportFailure, presentedViewController == nil else { return }
         didReportFailure = true
+        if pipParked { finishSession(); return }
         let alert = UIAlertController(
             title: itemTitle ?? "Aether 播放失败",
             message: message,

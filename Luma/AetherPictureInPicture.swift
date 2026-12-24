@@ -15,7 +15,19 @@ final class LumaAetherPiP: NSObject, @preconcurrency AVPictureInPictureControlle
     private var loaded = false
     private let supported = Controller.isPictureInPictureSupported()
     var visibility: ((Bool) -> Void)?
-    var restore: (() -> Bool)?
+    var started: (() -> Void)?
+    var restore: ((@escaping (Bool) -> Void) -> Void)?
+
+    func returnFromApp() {
+        guard busy, let controller else { return }
+        restoring = true
+        controller.stopPictureInPicture()
+    }
+
+    func pictureInPictureControllerDidStartPictureInPicture(_ c: AVPictureInPictureController) {
+        guard c === controller, busy else { return }
+        started?()
+    }
     var closed: (() -> Void)?
 
     func loadedSource(_ engine: AetherEngine) {
@@ -92,8 +104,13 @@ final class LumaAetherPiP: NSObject, @preconcurrency AVPictureInPictureControlle
 
     func pictureInPictureController(_ c: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
         guard c === controller, busy else { completionHandler(false); return }
-        restoring = restore?() == true
-        completionHandler(restoring)
+        guard let restore else { completionHandler(false); return }
+        restoring = true
+        restore { [weak self] ok in
+            guard let self, c === self.controller, self.busy else { completionHandler(false); return }
+            self.restoring = ok
+            completionHandler(ok)
+        }
     }
 
     func pictureInPictureControllerDidStopPictureInPicture(_ c: AVPictureInPictureController) {

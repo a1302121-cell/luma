@@ -888,6 +888,7 @@ async function embyPlay(layer,itemId,forceTranscode=false,aether=true,options={}
   const reply=await embyBridge('embyPlay',{itemId,forceTranscode:!!forceTranscode,aether:!!aether});
   if(!embyValid(layer,seq,auth)||layer.playSeq!==playSeq||layer.signingOut)return;
   if(!reply?.ok)throw new Error(embyText(reply?.error));
+  if(reply.reopened===true)return;
   if(typeof reply.playbackId!=='string'||!reply.playbackId.trim())throw new Error('Emby 没有返回有效的播放句柄');
   const resume=Number(reply.resume),start=Number.isFinite(resume)&&resume>0?resume:0;
   // 内核切换时前端知道更精确的位置，随播放消息带给原生侧。
