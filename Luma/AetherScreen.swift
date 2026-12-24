@@ -31,6 +31,8 @@ public final class LumaAetherScreen: UIViewController {
     /// 拖动后到引擎完成 seek 之前锁住进度条；引擎回报离开 seeking 或 1.5 秒超时后解锁。
     private var seekPending = false
     private var seekDeadline: TimeInterval = 0
+    private var seekSerial = 0
+    private var seekTarget: Double = 0
     /// 关闭时回传最后播放位置与总时长（秒），供 ObjC 侧回写 Emby 进度、释放播放会话并通知前端。
     @objc public var onClose: ((Double, Double) -> Void)?
     /// 条目元数据里的总时长（秒）。引擎还没回报时长时用它先把进度条解锁，0 表示未知。
@@ -104,6 +106,7 @@ public final class LumaAetherScreen: UIViewController {
             didReportClose = true
             onClose?(lastPosition, lastDuration > 0 ? lastDuration : max(0, initialDuration))
         }
+        overlay.setBuffering(false)
         UIApplication.shared.isIdleTimerDisabled = false
         kernel?.delegate = nil
         kernel?.dispose()
@@ -125,7 +128,7 @@ public final class LumaAetherScreen: UIViewController {
             position: startAt,
             seekBlock: { [weak self] target in
                 guard let self else { return }
-                self.beginSeek()
+                self.beginSeek(to: target)
                 self.kernel?.seek(to: target)
             },
             playPause: { [weak self] in
@@ -261,7 +264,7 @@ public final class LumaAetherScreen: UIViewController {
         guard let kernel else { return }
         let upper = lastDuration > 0 ? lastDuration - 0.5 : Double.greatestFiniteMagnitude
         let target = max(0, min(upper, lastPosition + delta))
-        beginSeek()
+        beginSeek(to: target)
         kernel.seek(to: target)
     }
 
@@ -277,6 +280,7 @@ public final class LumaAetherScreen: UIViewController {
         didReportFailure = false
         seekPending = false
         seekDeadline = 0
+        overlay.setBuffering(false)
         lastPosition = start
         lastDuration = 0
         lastPlaying = true
@@ -312,15 +316,24 @@ public final class LumaAetherScreen: UIViewController {
     }
 
     /// 引擎 seek 是异步的：先锁住进度条，等状态回报或超时再解锁，避免拖动一次后永久禁用。
-    private func beginSeek() {
+    private func beginSeek(to target: Double? = nil) {
+        if seekPending { endSeek() }
         seekPending = true
+        seekTarget = target ?? lastPosition
         seekDeadline = ProcessInfo.processInfo.systemUptime + 1.5
+        overlay.setRemuxSeekEnabled(false)
+        overlay.setBuffering(false)
+        overlay.updateRemuxPosition(seekTarget)
     }
 
     private func endSeek() {
         guard seekPending else { return }
         seekPending = false
         overlay.setRemuxSeekEnabled(true)
+        overlay.setBuffering(false)
+    }
+    public func aetherKernelDidCompleteSeek(_ kernel: LumaAetherKernel) {
+        endSeek()
     }
 
     private func showFailure(_ message: String) {
@@ -348,7 +361,7 @@ extension LumaAetherScreen: LumaAetherKernelDelegate {
             overlay.setRemuxDurationIfNeeded(duration)
             overlay.setRemuxSeekEnabled(true)
         }
-        overlay.updateRemuxPosition(position)
+        if !seekPending { overlay.updateRemuxPosition(position) }
         updateNowPlaying()
     }
 
@@ -372,7 +385,10 @@ extension LumaAetherScreen: LumaAetherKernelDelegate {
             return
         }
         if state == "playing" || state == "paused" { switchingSource = false }
-        if state != "seeking" { endSeek() }
+        if state == "seeking" { if !seekPending { beginSeek() } }
+        else if seekPending, ProcessInfo.processInfo.systemUptime >= seekDeadline { endSeek() }
+        if state == "error" || state == "ended" { endSeek(); overlay.setBuffering(false) }
+        overlay.setBuffering(state == "loading" && !seekPending && !switchingSource)
         // seeking/loading 期间 playing 不代表用户意图，只在确定的播放态同步图标。
         if state == "playing" || state == "paused" || state == "idle" {
             setPlaying(playing)

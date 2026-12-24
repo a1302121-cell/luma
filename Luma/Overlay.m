@@ -126,6 +126,8 @@ static NSString *LumaClockString(double seconds) {
 @property (nonatomic) BOOL controlsVisible;
 @property (nonatomic) BOOL controlsPlaying;
 @property (nonatomic) BOOL remuxSeekPending;
+@property (nonatomic, strong) UIActivityIndicatorView *bufferingSpinner;
+@property (nonatomic) BOOL bufferingShown;
 @property (nonatomic) BOOL externalButtonsRequestedVisible;
 @property (nonatomic, strong) NSTimer *controlsHideTimer;
 @property (nonatomic, strong) CADisplayLink *link;
@@ -420,6 +422,11 @@ static NSString *LumaClockString(double seconds) {
     _gestureHintLabel.alpha=0;
     _gestureHintLabel.userInteractionEnabled=NO;
     [self addSubview:_gestureHintLabel];
+    _bufferingSpinner=[[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];
+    _bufferingSpinner.color=UIColor.whiteColor;
+    _bufferingSpinner.hidesWhenStopped=YES;
+    _bufferingSpinner.userInteractionEnabled=NO;
+    [self addSubview:_bufferingSpinner];
     return self;
 }
 
@@ -732,6 +739,7 @@ static NSString *LumaClockString(double seconds) {
                                  closeBlock:(void (^)(void))closeBlock {
     if(!seekBlock||!playPauseBlock||!closeBlock)return;
     BOOL timed=isfinite(duration)&&duration>0;
+    self.remuxScrubbing=NO; self.remuxSeekPending=NO; [self setBuffering:NO];
     self.remuxDuration=timed?duration:0;
     self.remuxSeekBlock=seekBlock;
     self.remuxPlayPauseBlock=playPauseBlock;
@@ -765,6 +773,7 @@ static NSString *LumaClockString(double seconds) {
     self.remuxCurrentLabel.text=[self remuxTimeString:0];
     self.remuxSeekPending=NO;
     self.remuxScrubbing=NO;
+    [self setBuffering:NO];
     self.remuxSlider.enabled=duration>0;
     self.remuxSlider.alpha=duration>0?1.0:0.55;
     self.lastTime=0;
@@ -775,6 +784,7 @@ static NSString *LumaClockString(double seconds) {
 - (void)updateRemuxPosition:(double)position {
     if(!isfinite(position)||position<0)position=0;
     position=MIN(position,self.remuxDuration);
+    if(self.remuxScrubbing || self.remuxSeekPending) return;
     self.lastTime=position;
     if(!self.remuxScrubbing) {
         self.remuxSlider.value=(float)position;
@@ -913,6 +923,8 @@ static NSString *LumaClockString(double seconds) {
 }
 
 - (void)remuxSliderDown {
+    if(self.remuxSeekPending){ self.remuxScrubbing=NO; return; }
+    [self setBuffering:NO];
     self.remuxScrubbing=YES;
     [self controlsInteracted];
 }
@@ -921,10 +933,12 @@ static NSString *LumaClockString(double seconds) {
     [self cancelControlsHide];
 }
 - (void)remuxSliderUp {
+    if(!self.remuxScrubbing)return;
     self.remuxScrubbing=NO;
     double target=MAX(0,MIN(self.remuxDuration,self.remuxSlider.value));
     self.remuxCurrentLabel.text=[self remuxTimeString:target];
     if(self.remuxSeekBlock) {
+        if(self.remuxSeekPending)return;
         [self setRemuxSeekEnabled:NO];
         self.remuxSeekBlock(target);
     }
@@ -1000,6 +1014,7 @@ static NSString *LumaClockString(double seconds) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
+    self.bufferingSpinner.center=CGPointMake(CGRectGetMidX(self.bounds),CGRectGetMidY(self.bounds));
     CGFloat bottom = self.safeAreaInsets.bottom;
     CGFloat top = self.safeAreaInsets.top;
     CGFloat safeLeft = self.safeAreaInsets.left;
@@ -1431,6 +1446,7 @@ static NSString *LumaClockString(double seconds) {
     self.controlsPlaying=NO;
     self.remuxScrubbing=NO;
     self.remuxSeekPending=NO;
+    [self setBuffering:NO];
     self.externalButtonsRequestedVisible=YES;
     self.danmuOn = YES;
     self.homeButton.hidden=NO;

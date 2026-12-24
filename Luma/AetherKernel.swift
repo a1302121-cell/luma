@@ -14,6 +14,7 @@ public protocol LumaAetherKernelDelegate: AnyObject {
     func aetherKernelTracksDidChange(_ kernel: LumaAetherKernel)
     /// 加载或播放失败。
     func aetherKernel(_ kernel: LumaAetherKernel, didFailWith message: String)
+    @objc optional func aetherKernelDidCompleteSeek(_ kernel: LumaAetherKernel)
 }
 
 /// AetherEngine 第二播放内核的 ObjC 桥接。
@@ -120,6 +121,7 @@ public final class LumaAetherKernel: NSObject {
             guard let engine = self?.engine else { return }
             await engine.seek(to: seconds)
             if let rate = self?.lastRate, rate != 1 { engine.setRate(rate) }
+            self?.delegate?.aetherKernelDidCompleteSeek?(self!)
         }
     }
 
