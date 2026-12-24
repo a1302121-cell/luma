@@ -22,6 +22,9 @@
 // 自动附加 X-Emby-Token，回包 {ok:true,body:<JSON>} 或 {ok:false,error:<中文>}。
 - (void)fetchPath:(NSString *)path completion:(void (^)(NSDictionary *reply))completion;
 
+// 返回未启动的取图任务，调用者负责启动与取消。
+- (NSURLSessionDataTask *)episodeThumbnail:(NSString *)item completion:(void (^)(NSData *))completion;
+
 // 进度回写：记录已看位置（ticks 为 100 纳秒单位，Emby 的标准单位）。
 - (void)reportProgress:(NSString *)itemId ticks:(long long)ticks played:(BOOL)played
             completion:(void (^)(NSDictionary *reply))completion;

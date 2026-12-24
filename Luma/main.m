@@ -277,6 +277,9 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,assign) double playbackRate;
 // 同一剧集的其它集数（按季/集排序）与所属剧集标识：选集面板、上一集/下一集与自动连播共用。
 @property(nonatomic,copy) NSArray *episodeItems;
+@property(nonatomic,weak) UIView *episodeDrawer;
+- (NSInteger)episodeIndex;
+- (BOOL)syncEmbyEpisodeDrawer;
 @property(nonatomic,copy) NSString *episodeSeriesId;
 // 正在切换剧集：关闭旧播放页时保持横屏、不把方向切回竖屏。
 @property(nonatomic,assign) BOOL episodeSwitching;
@@ -322,74 +325,166 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 }
 @end
 
-// 原生选集面板：深色列表、当前集高亮，点选后回调条目标识。
-@interface LumaEpisodesController : UITableViewController
-@property(nonatomic,copy) NSArray<NSDictionary *> *episodes;
-@property(nonatomic,copy) NSString *currentId;
-@property(nonatomic,copy) void (^onPick)(NSString *itemId);
+// Emby 原生选集：附在播放页上，不参与播放器的模态呈现或换流。
+@interface LumaEpisodeCell : UITableViewCell
+@property(nonatomic,strong) NSURLSessionDataTask *task;
 @end
-@implementation LumaEpisodesController
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.title=@"选集";
-    // 播放器是深色场景：面板固定深色，避免浅色系统下白底白字。
-    self.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
-    self.tableView.backgroundColor=LumaColor(LumaDSPage, 1);
-    self.tableView.separatorColor=LumaBorderColor();
-    self.tableView.rowHeight=64;
-    self.navigationController.navigationBar.barStyle=UIBarStyleBlack;
-    self.navigationController.navigationBar.tintColor=LumaTextColor();
-    self.navigationController.navigationBar.titleTextAttributes=@{
-        NSFontAttributeName:LumaFont(LumaDSFontSection, LumaDSWeightStrong),
-        NSForegroundColorAttributeName:LumaTextColor()
-    };
-    self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:@"关闭" style:UIBarButtonItemStyleDone target:self action:@selector(closePressed)];
+@implementation LumaEpisodeCell
+- (void)prepareForReuse {
+    [super prepareForReuse];
+    [self.task cancel]; self.task=nil;
 }
-- (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];
-    // 打开面板就停在正在播放的那一集，长剧集不用自己往下翻。
-    NSInteger row=[self rowForCurrent];
-    if(row >= 0) [self.tableView scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0] atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+@end
+
+@interface LumaEpisodeDrawer : UIView <UITableViewDelegate,UITableViewDataSource,NSURLSessionTaskDelegate>
+@property(nonatomic,weak) LumaRoot *owner;
+@property(nonatomic,copy) NSArray *items;
+@property(nonatomic,copy) NSString *current;
+@property(nonatomic,strong) UIView *panel;
+@property(nonatomic,strong) UILabel *heading;
+@property(nonatomic,strong) UIButton *closeButton;
+@property(nonatomic,strong) UITableView *table;
+@property(nonatomic,strong) NSCache *images;
+@property(nonatomic,copy) void (^pick)(NSString *);
+@end
+@implementation LumaEpisodeDrawer
+- (instancetype)initWithFrame:(CGRect)frame {
+    if(!(self=[super initWithFrame:frame]))return nil;
+    self.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    self.accessibilityViewIsModal=YES;
+    UIButton *outside=[UIButton buttonWithType:UIButtonTypeCustom];
+    outside.frame=self.bounds; outside.autoresizingMask=self.autoresizingMask;
+    outside.isAccessibilityElement=NO;
+    [outside addTarget:self action:@selector(closeDrawer) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:outside];
+    _panel=[UIView new]; _panel.backgroundColor=LumaScrimColor();
+    [self addSubview:_panel];
+    _heading=[UILabel new]; _heading.text=@"选集"; _heading.textColor=LumaTextColor();
+    _heading.font=LumaFont(LumaDSFontSection,LumaDSWeightStrong);
+    [_panel addSubview:_heading];
+    _closeButton=[UIButton buttonWithType:UIButtonTypeSystem];
+    [_closeButton setTitle:@"关闭" forState:UIControlStateNormal];
+    _closeButton.tintColor=LumaTextColor();
+    [_closeButton addTarget:self action:@selector(closeDrawer) forControlEvents:UIControlEventTouchUpInside];
+    [_panel addSubview:_closeButton];
+    _table=[[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
+    _table.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;
+    _table.backgroundColor=UIColor.clearColor; _table.separatorStyle=UITableViewCellSeparatorStyleNone;
+    _table.estimatedRowHeight=64; _table.rowHeight=UITableViewAutomaticDimension;
+    _table.dataSource=self; _table.delegate=self;
+    [_table registerClass:LumaEpisodeCell.class forCellReuseIdentifier:@"episode"];
+    [_panel addSubview:_table];
+    _images=[NSCache new]; _images.countLimit=48;
+    return self;
 }
-- (NSInteger)rowForCurrent {
-    if(!self.currentId.length) return -1;
-    for(NSInteger i=0;i<(NSInteger)self.episodes.count;i++)
-        if([self.episodes[i][@"Id"] isEqual:self.currentId]) return i;
-    return -1;
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    UIEdgeInsets insets=self.safeAreaInsets;
+    CGFloat w=self.bounds.size.width,h=self.bounds.size.height;
+    CGFloat width=MIN(w,MAX(round(w/3),LumaDSControlH*4+insets.right));
+    self.panel.bounds=CGRectMake(0,0,width,h); self.panel.center=CGPointMake(w-width/2,h/2);
+    CGFloat right=width-insets.right,top=insets.top;
+    self.heading.frame=CGRectMake(LumaDSSpace3,top,MAX(0,right-LumaDSControlH-LumaDSSpace3),LumaDSControlH);
+    self.closeButton.frame=CGRectMake(right-LumaDSControlH,top,LumaDSControlH,LumaDSControlH);
+    top+=LumaDSControlH;
+    self.table.frame=CGRectMake(0,top,right,MAX(0,h-insets.bottom-top));
 }
-- (void)closePressed {[self dismissViewControllerAnimated:YES completion:nil];}
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {return (NSInteger)self.episodes.count;}
-- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    static NSString *reuse = @"episode";
-    UITableViewCell *cell=[tableView dequeueReusableCellWithIdentifier:reuse];
-    if(!cell) cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:reuse];
-    NSDictionary *ep=indexPath.row < (NSInteger)self.episodes.count ? self.episodes[indexPath.row] : @{};
-    BOOL current=[ep[@"Id"] isKindOfClass:NSString.class] && [ep[@"Id"] isEqual:self.currentId];
-    NSInteger season=[ep[@"ParentIndexNumber"] integerValue];
-    NSInteger number=[ep[@"IndexNumber"] integerValue];
-    cell.textLabel.text = season > 1 ? [NSString stringWithFormat:@"第 %ld 季 第 %ld 集", (long)season, (long)number] : [NSString stringWithFormat:@"第 %ld 集", (long)number];
-    cell.textLabel.font=[UIFont monospacedDigitSystemFontOfSize:LumaDSFontBody weight:current ? LumaDSWeightStrong : LumaDSWeightBody];
-    cell.textLabel.textColor = LumaTextColor();
-    NSString *subtitle=[ep[@"Name"] isKindOfClass:NSString.class] ? ep[@"Name"] : @"";
-    double ticks=[ep[@"RunTimeTicks"] doubleValue];
-    if(ticks > 0) subtitle=[subtitle stringByAppendingFormat:@"  ·  %ld 分钟", (long)llround(ticks / 600000000.0)];
-    cell.detailTextLabel.text=subtitle;
-    cell.detailTextLabel.textColor=LumaText3Color();
-    cell.detailTextLabel.font=LumaFont(LumaDSFontMeta, LumaDSWeightBody);
-    // D-04：当前集用中性反白区分，不用珊瑚色。
-    cell.backgroundColor = current ? [UIColor colorWithWhite:1 alpha:LumaDSBorderAlpha] : LumaGlassColor();
-    cell.tintColor = LumaTextColor();
-    cell.accessoryType = current ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+- (void)syncSelection {
+    NSString *item=self.owner.playbackContext[@"itemId"];
+    if([self.current isEqual:item])return;
+    self.current=item;
+    [self.table reloadData];
+    NSInteger i=[self.owner episodeIndex];
+    if(i>=0 && i<(NSInteger)self.items.count)
+        [self.table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:i inSection:0] atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+}
+- (void)slide:(BOOL)open {
+    CGAffineTransform off=CGAffineTransformMakeTranslation(self.panel.bounds.size.width,0);
+    if(open)self.panel.transform=off;
+    else self.table.userInteractionEnabled=NO;
+    [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled()?0:0.24 delay:0 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionCurveEaseOut animations:^{
+        self.panel.transform=open?CGAffineTransformIdentity:off;
+    } completion:^(BOOL done){if(!open)[self removeFromSuperview];}];
+}
+- (void)closeDrawer {
+    if(!self.table.userInteractionEnabled)return;
+    [self slide:NO];
+}
+- (void)willMoveToSuperview:(UIView *)newSuperview {
+    if(!newSuperview) {
+        for(LumaEpisodeCell *row in self.table.visibleCells) {
+            [row.task cancel]; row.task=nil;
+        }
+        if(self.owner.episodeDrawer==self)self.owner.episodeDrawer=nil;
+    }
+    [super willMoveToSuperview:newSuperview];
+}
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)section {return self.items.count;}
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)path {
+    [t deselectRowAtIndexPath:path animated:NO];
+    NSString *item=self.items[path.row][@"Id"];
+    if([item isKindOfClass:NSString.class] && item.length && ![item isEqual:self.current])self.pick(item);
+}
+- (void)tableView:(UITableView *)t didEndDisplayingCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
+    LumaEpisodeCell *row=(LumaEpisodeCell *)cell;
+    [row.task cancel]; row.task=nil;
+}
+
+// 图片只从已配置的服务器读取，不跟随重定向。
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completion {
+    completion(nil);
+}
+- (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)path {
+    LumaEpisodeCell *cell=[t dequeueReusableCellWithIdentifier:@"episode" forIndexPath:path];
+    NSDictionary *ep=self.items[path.row];
+    NSString *item=ep[@"Id"];
+    BOOL current=[item isEqual:self.current];
     cell.selectionStyle=UITableViewCellSelectionStyleNone;
+    cell.backgroundColor=current?LumaBorderColor():UIColor.clearColor;
+    cell.tintColor=UIColor.whiteColor;
+    cell.accessoryType=current?UITableViewCellAccessoryCheckmark:UITableViewCellAccessoryNone;
+    cell.accessibilityTraits=UIAccessibilityTraitButton|(current?UIAccessibilityTraitSelected:0);
+    UIListContentConfiguration *c=[UIListContentConfiguration subtitleCellConfiguration];
+    c.directionalLayoutMargins=NSDirectionalEdgeInsetsMake(LumaDSSpace3/2,LumaDSSpace2,LumaDSSpace3/2,LumaDSSpace2);
+    c.imageToTextPadding=LumaDSSpace2;
+    c.textToSecondaryTextVerticalPadding=0;
+    c.textProperties.color=LumaTextColor(); c.textProperties.numberOfLines=0;
+    c.textProperties.font=LumaFont(LumaDSFontBody,current?LumaDSWeightStrong:LumaDSWeightControl);
+    c.secondaryTextProperties.color=LumaText2Color(); c.secondaryTextProperties.numberOfLines=0;
+    c.secondaryTextProperties.font=LumaFont(LumaDSFontMeta,LumaDSWeightBody);
+    NSInteger season=[ep[@"ParentIndexNumber"] respondsToSelector:@selector(integerValue)]?[ep[@"ParentIndexNumber"] integerValue]:0;
+    NSString *number=[ep[@"IndexNumber"] respondsToSelector:@selector(integerValue)]?[NSString stringWithFormat:@"第 %ld 集",(long)[ep[@"IndexNumber"] integerValue]]:@"单集";
+    c.text=season>1?[NSString stringWithFormat:@"第 %ld 季 · %@",(long)season,number]:number;
+    NSString *name=[ep[@"Name"] isKindOfClass:NSString.class]?ep[@"Name"]:@"";
+    double ticks=[ep[@"RunTimeTicks"] respondsToSelector:@selector(doubleValue)]?[ep[@"RunTimeTicks"] doubleValue]:0;
+    c.secondaryText=ticks>0?[name stringByAppendingFormat:@"%@%ld 分钟",name.length?@"\n":@"",(long)MAX(1,llround(ticks/600000000.0))]:name;
+    CGSize size=CGSizeMake(t.bounds.size.width<220?64:80,52);
+    c.imageProperties.reservedLayoutSize=size;
+    c.imageProperties.maximumSize=CGSizeMake(size.width,size.width*9/16);
+    c.imageProperties.cornerRadius=LumaDSRadiusXs;
+    UIImage *image=item?[self.images objectForKey:item]:nil;
+    c.image=image?:[UIImage systemImageNamed:@"film"];
+    cell.contentConfiguration=c;
+    if(!image && [item isKindOfClass:NSString.class] && item.length) {
+        __weak LumaEpisodeCell *weakCell=cell;
+        __weak typeof(self) weakSelf=self;
+        __block __weak NSURLSessionDataTask *pending=nil;
+        cell.task=[self.owner.emby episodeThumbnail:item completion:^(NSData *data){
+            dispatch_async(dispatch_get_main_queue(), ^{
+                LumaEpisodeCell *row=weakCell;
+                if(!pending || row.task!=pending)return;
+                row.task=nil;
+                UIImage *loaded=data.length?[UIImage imageWithData:data]:nil;
+                if(!loaded)return;
+                [weakSelf.images setObject:loaded forKey:item];
+                c.image=loaded; row.contentConfiguration=c;
+            });
+        }];
+        pending=cell.task;
+        cell.task.delegate=self;
+        [cell.task resume];
+    }
     return cell;
-}
-- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    [tableView deselectRowAtIndexPath:indexPath animated:NO];
-    NSDictionary *ep=indexPath.row < (NSInteger)self.episodes.count ? self.episodes[indexPath.row] : @{};
-    NSString *itemId=ep[@"Id"];
-    if(![itemId isKindOfClass:NSString.class] || !itemId.length || [itemId isEqual:self.currentId]) return;
-    void (^pick)(NSString *)=self.onPick;
-    [self dismissViewControllerAnimated:YES completion:^{if(pick) pick(itemId);}];
 }
 @end
 
@@ -1209,10 +1304,11 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 - (void)applyEpisodeControlsToOverlay:(LumaOverlay *)overlay {
     if(!overlay) return;
     BOOL hasEpisodes=self.episodeItems.count>1;
+    BOOL canPick=[self syncEmbyEpisodeDrawer];
     __weak LumaRoot *weakSelf=self;
     overlay.previousEpisodeBlock = hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:-1];} : nil;
     overlay.nextEpisodeBlock = hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:1];} : nil;
-    overlay.episodesBlock = hasEpisodes ? ^{[weakSelf showEpisodesPicker];} : nil;
+    overlay.episodesBlock = canPick ? ^{[weakSelf showEpisodesPicker];} : nil;
 }
 #pragma mark - 锁屏与控制中心
 
@@ -1456,7 +1552,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     if(![uid isKindOfClass:NSString.class] || !uid.length) return;
     self.episodeSeriesId=seriesId;
     self.episodeItems=@[];
-    NSString *path=[NSString stringWithFormat:@"Shows/%@/Episodes?UserId=%@&Fields=Name,IndexNumber,ParentIndexNumber,RunTimeTicks&SortBy=ParentIndexNumber,IndexNumber&EnableImages=false", seriesId, uid];
+    NSString *path=[NSString stringWithFormat:@"Shows/%@/Episodes?UserId=%@&Fields=Name,IndexNumber,ParentIndexNumber,RunTimeTicks&SortBy=ParentIndexNumber,IndexNumber&EnableImages=true&ImageTypeLimit=1&EnableImageTypes=Primary", seriesId, uid];
     __weak LumaRoot *weakSelf=self;
     [self.emby fetchPath:path completion:^(NSDictionary *reply) {
         LumaRoot *root=weakSelf;
@@ -1473,9 +1569,10 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 - (void)applyEpisodeControlsToAether:(LumaAetherScreen *)screen {
     if(!screen) return;
     BOOL hasEpisodes=self.episodeItems.count>1;
+    BOOL canPick=[self syncEmbyEpisodeDrawer];
     __weak LumaRoot *weakSelf=self;
     [screen updateEpisodeControlsWithAvailable:hasEpisodes
-                                    onEpisodes:hasEpisodes ? ^{[weakSelf showEpisodesPicker];} : nil
+                                    onEpisodes:canPick ? ^{[weakSelf showEpisodesPicker];} : nil
                                     onPrevious:hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:-1];} : nil
                                         onNext:hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:1];} : nil];
 }
@@ -1631,21 +1728,33 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     [self switchToEpisode:[self episodeIdAtOffset:offset]];
 }
 
+- (BOOL)hasEmbyEpisodes {
+    return self.episodeItems.count>1 && self.episodeSeriesId.length &&
+        [self.episodeSeriesId isEqual:self.playbackContext[@"seriesId"]] &&
+        (self.aetherScreen || [self.sessionToken hasPrefix:@"emby:"]) && [self episodeIndex]>=0;
+}
+- (BOOL)syncEmbyEpisodeDrawer {
+    BOOL available=[self hasEmbyEpisodes];
+    LumaEpisodeDrawer *drawer=(LumaEpisodeDrawer *)self.episodeDrawer;
+    if(drawer && available) {
+        [drawer.superview bringSubviewToFront:drawer];
+        [drawer syncSelection];
+    }
+    return available;
+}
 - (void)showEpisodesPicker {
-    if(!self.episodeItems.count) return;
-    // 右侧滑出侧边面板：占屏幕宽约 1/3，半透明深色，顶部标题选集+关闭，竖向滚动，点集切换不关播放器。
-    LumaEpisodesController *list=[[LumaEpisodesController alloc] initWithStyle:UITableViewStylePlain];
-    list.episodes=self.episodeItems;
-    list.currentId=self.playbackContext[@"itemId"];
+    UIView *host=self.aetherScreen.view ?: self.screen.view;
+    if(!host || self.episodeDrawer || ![self hasEmbyEpisodes])return;
+    LumaEpisodeDrawer *drawer=[[LumaEpisodeDrawer alloc] initWithFrame:host.bounds];
+    self.episodeDrawer=drawer;
+    drawer.items=self.episodeItems;
+    drawer.owner=self;
     __weak LumaRoot *weakSelf=self;
-    UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:list];
-    __weak UINavigationController *weakNav=nav;
-    list.onPick=^(NSString *itemId){[weakNav dismissViewControllerAnimated:YES completion:^{[weakSelf switchToEpisode:itemId];}];};
-    nav.modalPresentationStyle=UIModalPresentationPageSheet;
-    nav.preferredContentSize=CGSizeMake(280, 0);
-    UIViewController *host=self.aetherScreen ?: self.screen;
-    if(!host) return;
-    [host presentViewController:nav animated:YES completion:nil];
+    drawer.pick=^(NSString *item){[weakSelf switchToEpisode:item];};
+    [host addSubview:drawer];
+    [drawer layoutIfNeeded];
+    [drawer syncSelection];
+    [drawer slide:YES];
 }
 
 // 播放自然结束：同一剧集还有下一集就自动连播。

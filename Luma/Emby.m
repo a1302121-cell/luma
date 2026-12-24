@@ -283,6 +283,23 @@ static const long long kTicksPerSecond = 10000000LL;
 
 #pragma mark - 业务接口
 
+- (NSURLSessionDataTask *)episodeThumbnail:(NSString *)item completion:(void (^)(NSData *))completion {
+    NSCharacterSet *allowed=[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_"];
+    if(!item.length || [item rangeOfCharacterFromSet:allowed.invertedSet].location!=NSNotFound)return nil;
+    NSDictionary *account=[self loadConfig];
+    if(!account)return nil;
+    NSURL *base=[NSURL URLWithString:account[@"base"]];
+    NSString *path=[NSString stringWithFormat:@"Items/%@/Images/Primary",item];
+    NSURLComponents *parts=[NSURLComponents componentsWithURL:[base URLByAppendingPathComponent:path] resolvingAgainstBaseURL:NO];
+    parts.query=@"maxWidth=240&maxHeight=135";
+    if(!parts.URL)return nil;
+    NSMutableURLRequest *request=[NSMutableURLRequest requestWithURL:parts.URL];
+    [request setValue:account[@"token"] forHTTPHeaderField:@"X-Emby-Token"];
+    return [_session dataTaskWithRequest:request completionHandler:^(NSData *data,NSURLResponse *response,NSError *error){
+        completion(!error && [(NSHTTPURLResponse *)response statusCode]==200?data:nil);
+    }];
+}
+
 - (void)fetchPath:(NSString *)path completion:(void (^)(NSDictionary *))completion {
     void (^done)(NSDictionary *) = ^(NSDictionary *reply) {
         if (completion) completion(reply ?: @{@"ok": @NO, @"error": @"Emby 请求失败"});
