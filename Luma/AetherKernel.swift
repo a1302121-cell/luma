@@ -20,13 +20,14 @@ public protocol LumaAetherKernelDelegate: AnyObject {
 /// AetherEngine 第二播放内核的 ObjC 桥接。
 ///
 /// 只暴露 ObjC 可表示的类型（基础类型与字典），AetherEngine 的 Swift 类型不越过该边界。
-/// 画中画、后台播放等能力在后续接入时再补充。
+/// 手动画中画由独立协调器管理。
 @objc(LumaAetherKernel)
 @MainActor
 public final class LumaAetherKernel: NSObject {
     @objc public weak var delegate: LumaAetherKernelDelegate?
     @objc public private(set) var lastError: String?
 
+    let manualPiP = LumaAetherPiP()
     private let aetherView: AetherPlayerView
     private var engine: AetherEngine?
     private var lastRate: Float = 1
@@ -75,6 +76,7 @@ public final class LumaAetherKernel: NSObject {
     @objc public func load(url: URL, headers: [String: String], startAt seconds: Double, autoplay: Bool) {
         guard engine != nil else { return }
         loadTask?.cancel()
+        manualPiP.reset()
         lastError = nil
         var options = LoadOptions()
         options.httpHeaders = headers
@@ -86,6 +88,7 @@ public final class LumaAetherKernel: NSObject {
             while true {
                 do {
                     try await engine.load(url: url, startPosition: start, options: options)
+                    if !Task.isCancelled { self.manualPiP.loadedSource(engine) }
                     return
                 } catch {
                     // 被新的加载或 stop() 取代：这是主动取消，不是播放失败，不能弹错误。
@@ -130,6 +133,7 @@ public final class LumaAetherKernel: NSObject {
     @objc public func stop() {
         loadTask?.cancel()
         loadTask = nil
+        manualPiP.reset()
         engine?.stop()
     }
 
@@ -198,6 +202,7 @@ public final class LumaAetherKernel: NSObject {
 
     @objc private func tick(_ timer: Timer) {
         guard let engine else { return }
+        manualPiP.refresh()
         let state = engine.state
         let (name, playing) = Self.describe(state)
         if name != lastStateName || playing != lastPlaying {

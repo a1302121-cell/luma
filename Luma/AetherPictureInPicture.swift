@@ -1,0 +1,110 @@
+import AVKit
+import AetherEngine
+
+/// One manual PiP session per Aether screen. The engine owns decoding and transport.
+@MainActor
+final class LumaAetherPiP: NSObject, AVPictureInPictureControllerDelegate {
+    private typealias Controller = AVPictureInPictureController
+    private weak var engine: AetherEngine?
+    private var controller: Controller?
+    // The AVKit sample-buffer delegate is weak; retain its owner until detaching.
+    private var source: AnyObject?
+    private var busy = false
+    private var restoring = false
+    private var available = false
+    private var loaded = false
+    private let supported = Controller.isPictureInPictureSupported()
+    var visibility: ((Bool) -> Void)?
+    var restore: (() -> Bool)?
+    var closed: (() -> Void)?
+
+    func loadedSource(_ engine: AetherEngine) {
+        self.engine = engine
+        loaded = true
+    }
+
+    private func show(_ value: Bool) {
+        guard available != value else { return }
+        available = value
+        visibility?(value)
+    }
+
+    // Called from the kernel's existing main-thread ticker, including while paused.
+    func refresh() {
+        guard supported, loaded, let engine else { return }
+        let ready: Bool
+        switch engine.state {
+        case .playing, .paused: ready = true
+        case .error, .ended, .idle: reset(); return
+        default: show(false); return
+        }
+        let software = engine.softwarePiPSource
+        let native = software == nil ? engine.nativePlayerLayer : nil
+        let current: AnyObject? = (software as AnyObject?) ?? native
+        if source !== current {
+            detach()
+            guard let current else { return }
+            source = current
+            if let software {
+                controller = software.makePictureInPictureController()
+            } else if let native {
+                controller = Controller(playerLayer: native)
+            }
+            controller?.canStartPictureInPictureAutomaticallyFromInline = false
+            controller?.delegate = self
+        }
+        show(ready && !busy && controller?.isPictureInPicturePossible == true)
+    }
+
+    func start() {
+        refresh()
+        guard available, !busy, let controller, !controller.isPictureInPictureActive else { return }
+        busy = true
+        show(false)
+        controller.startPictureInPicture()
+    }
+
+    func reset() {
+        loaded = false
+        detach()
+        engine = nil
+    }
+
+    private func detach() {
+        show(false)
+        controller?.delegate = nil
+        if busy || controller?.isPictureInPictureActive == true { controller?.stopPictureInPicture() }
+        controller = nil
+        source = nil
+        if busy { engine?.pictureInPictureActive = false }
+        busy = false
+        restoring = false
+    }
+
+    func pictureInPictureControllerWillStartPictureInPicture(_ c: AVPictureInPictureController) {
+        guard c === controller else { return }
+        engine?.pictureInPictureActive = true
+    }
+
+    func pictureInPictureController(_ c: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
+        finish(c, pause: false)
+    }
+
+    func pictureInPictureController(_ c: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+        guard c === controller, busy else { completionHandler(false); return }
+        restoring = restore?() == true
+        completionHandler(restoring)
+    }
+
+    func pictureInPictureControllerDidStopPictureInPicture(_ c: AVPictureInPictureController) {
+        finish(c, pause: !restoring)
+    }
+
+    private func finish(_ c: Controller, pause: Bool) {
+        guard c === controller, busy else { return }
+        busy = false
+        restoring = false
+        engine?.pictureInPictureActive = false
+        if pause { closed?() }
+    }
+}

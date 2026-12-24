@@ -96,6 +96,21 @@ public final class LumaAetherScreen: UIViewController {
         overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(overlay)
         configureOverlay()
+        let pip = kernel.manualPiP
+        pip.visibility = { [weak self] visible in self?.overlay.setPipAvailable(visible) }
+        overlay.pipAction = { [weak pip] in pip?.start() }
+        pip.restore = { [weak self] in
+            guard let self, self.viewIfLoaded?.window != nil, !self.isBeingDismissed else { return false }
+            self.view.setNeedsLayout()
+            self.view.layoutIfNeeded()
+            return true
+        }
+        pip.closed = { [weak self] in
+            guard let self else { return }
+            self.kernel?.pause()
+            self.setPlaying(false)
+            self.updateNowPlaying()
+        }
 
         kernel.load(url: mediaURL, headers: httpHeaders, startAt: startAt, autoplay: true)
     }
