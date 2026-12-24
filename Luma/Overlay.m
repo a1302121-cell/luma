@@ -1,4 +1,12 @@
 #import "Overlay.h"
+
+// 顶栏统一定义：20pt、Medium 描边，与关闭/主页/字幕图标保持同一线重。
+static void LumaSetLockSymbol(UIButton *button, BOOL locked) {
+    UIImageSymbolConfiguration *cfg=[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium];
+    UIImage *image=[UIImage systemImageNamed:locked?@"lock.fill":@"lock.open.fill" withConfiguration:cfg];
+    [button setImage:image forState:UIControlStateNormal];
+}
+
 #import "LumaStyle.h"
 #import "Subtitle.h"
 #import <CoreFoundation/CoreFoundation.h>
@@ -219,8 +227,8 @@ static NSString *LumaClockString(double seconds) {
                            (id)[UIColor colorWithWhite:0 alpha:LumaDSScrimAlpha * 0.35].CGColor,
                            (id)[UIColor colorWithWhite:0 alpha:0].CGColor]
                         :@[(id)[UIColor colorWithWhite:0 alpha:0].CGColor,
-                           (id)[UIColor colorWithWhite:0 alpha:LumaDSScrimAlpha * 0.5].CGColor,
-                           (id)[UIColor colorWithWhite:0 alpha:LumaDSScrimAlpha].CGColor];
+                           (id)[UIColor colorWithWhite:0 alpha:LumaDSScrimAlpha * 0.72].CGColor,
+                           (id)[UIColor colorWithWhite:0 alpha:MIN(0.88, LumaDSScrimAlpha * 1.35)].CGColor];
         layer.startPoint=CGPointMake(0.5, 0);
         layer.endPoint=CGPointMake(0.5, 1);
         [gradient.layer addSublayer:layer];
@@ -240,7 +248,7 @@ static NSString *LumaClockString(double seconds) {
     [self addSubview:_remuxCloseButton];
     // 主页按钮（参考图：关闭钮右侧的 home 图标）
     UIButtonConfiguration *homeConfig=[closeConfig copy];
-    homeConfig.image=[UIImage systemImageNamed:@"house.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
+    homeConfig.image=[UIImage systemImageNamed:@"house" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
     _homeButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _homeButton.configuration=homeConfig;
     _homeButton.hidden=YES;
@@ -253,13 +261,13 @@ static NSString *LumaClockString(double seconds) {
     [self addSubview:_mediaSelectionButton];
     // 顶部片名 + 集数：居中排在关闭钮与右侧图标之间，单行省略，不挡两侧按钮。
     _titleLabel=[UILabel new];
-    _titleLabel.font=LumaFont(LumaDSFontBody, LumaDSWeightControl);
+    _titleLabel.font=LumaFont(LumaDSFontBody, LumaDSWeightStrong);
     _titleLabel.textColor=LumaTextColor();
     _titleLabel.lineBreakMode=NSLineBreakByTruncatingTail;
     _titleLabel.numberOfLines=1;
     _episodeLabel=[UILabel new];
     _episodeLabel.font=LumaMonoFont(LumaDSFontMeta, LumaDSWeightBody);
-    _episodeLabel.textColor=[UIColor colorWithWhite:1 alpha:0.82];
+    _episodeLabel.textColor=[UIColor colorWithWhite:1 alpha:0.66];
     _episodeLabel.lineBreakMode=NSLineBreakByClipping;
     _episodeLabel.numberOfLines=1;
     [_episodeLabel setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -278,7 +286,7 @@ static NSString *LumaClockString(double seconds) {
     // 圆形图标按钮：直径取控件尺寸，圆角胶囊。
     _lockButton.layer.cornerRadius=LumaDSRadiusPill;
     _lockButton.hidden=YES;
-    [_lockButton setImage:[UIImage systemImageNamed:@"lock.open.fill"] forState:UIControlStateNormal];
+    LumaSetLockSymbol(_lockButton, NO);
     [_lockButton addTarget:self action:@selector(lockPressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_lockButton];
     _volumeView=[[MPVolumeView alloc] initWithFrame:CGRectMake(-1000, -1000, 40, 40)];
@@ -363,12 +371,12 @@ static NSString *LumaClockString(double seconds) {
     // 滑杆自己只画已播放段，底轨与已缓冲段压在下面（细 3pt，小圆点滑块 12pt）。
     _remuxTrackBase=[UIView new];
     _remuxTrackBase.userInteractionEnabled=NO;
-    _remuxTrackBase.backgroundColor=[UIColor colorWithWhite:1 alpha:0.12];
+    _remuxTrackBase.backgroundColor=[UIColor colorWithWhite:1 alpha:0.20];
     _remuxTrackBase.layer.cornerRadius=1.5;
     [_remuxTimeline addSubview:_remuxTrackBase];
     _remuxBufferFill=[UIView new];
     _remuxBufferFill.userInteractionEnabled=NO;
-    _remuxBufferFill.backgroundColor=[UIColor colorWithWhite:1 alpha:LumaDSTrackAlpha];
+    _remuxBufferFill.backgroundColor=[UIColor colorWithWhite:1 alpha:MIN(0.55, LumaDSTrackAlpha * 1.5)];
     _remuxBufferFill.layer.cornerRadius=1.5;
     [_remuxTimeline addSubview:_remuxBufferFill];
     _remuxSlider=[UISlider new];
@@ -601,7 +609,7 @@ static NSString *LumaClockString(double seconds) {
 
 - (void)lockPressed {
     self.controlsLocked=!self.controlsLocked;
-    [self.lockButton setImage:[UIImage systemImageNamed:self.controlsLocked?@"lock.fill":@"lock.open.fill"] forState:UIControlStateNormal];
+    LumaSetLockSymbol(self.lockButton, self.controlsLocked);
     [self applyControlsVisibility];
     [self controlsInteracted];
     if(self.controlsLocked) {
@@ -1079,7 +1087,9 @@ static NSString *LumaClockString(double seconds) {
         CGFloat available = MAX(0, titleRight - titleLeft);
         CGSize fit = [self.titleStack systemLayoutSizeFittingSize:CGSizeMake(10000, UILayoutFittingCompressedSize.height)];
         CGFloat stackWidth = MIN(available, fit.width);
-        self.titleStack.frame = CGRectMake(titleLeft + (available - stackWidth) / 2, topRowCenterY - fit.height / 2, stackWidth, fit.height);
+        CGFloat centeredX = (width - stackWidth) / 2;
+        centeredX = MAX(titleLeft, MIN(centeredX, titleRight - stackWidth));
+        self.titleStack.frame = CGRectMake(centeredX, topRowCenterY - fit.height / 2, stackWidth, fit.height);
     }
 
     // 锁定按钮：右侧边缘、垂直居中。
@@ -1480,7 +1490,7 @@ static NSString *LumaClockString(double seconds) {
     [self refreshSpeedTitle];
     self.controlsLocked = NO;
     self.speedBoosting = NO;
-    [self.lockButton setImage:[UIImage systemImageNamed:@"lock.open.fill"] forState:UIControlStateNormal];
+    LumaSetLockSymbol(self.lockButton, NO);
     self.gestureHintLabel.alpha = 0;
     self.anchorTime = 0;
     self.anchorHost = CACurrentMediaTime();
