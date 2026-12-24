@@ -362,7 +362,7 @@ async function jellyfinSignOut(layer){
 }
 
 /* ---------- 详情层（电影 / 剧集），复用 Emby 详情页样式类，动作与状态独立 ---------- */
-const JELLYFIN_EP_PAGE=200,JELLYFIN_EP_GROUP=30;
+const JELLYFIN_EP_PAGE=200;
 function jellyfinDecode(value){try{return decodeURIComponent(String(value??''))}catch(error){return String(value??'')}}
 function jellyfinDetailItem(layer,itemId){
  const rows=[...(layer.episodes?.items||[]),...(layer.items||[]),layer.series,layer.selectedEpisode].filter(Boolean);
@@ -376,7 +376,10 @@ function jellyfinDetailLayer(layer){
  const item=layer.item||layer.base||{},series=layer.series||item;
  const playable=layer.selectedEpisode||(jellyfinIsPlayable(item)?item:null);
  const isSeries=['Series','Season'].includes(item?.Type);
- popup.innerHTML=`<article class="page externalPage embyDetail jellyfinDetail" aria-label="Jellyfin 详情">${jellyfinHeroMarkup(item)}<div class="embyBody">${layer.loading?'<p class="hint" role="status">正在读取 Jellyfin 详情…</p>':''}${layer.error?`<div class="embyNotice">${escapeText(layer.error)}${act('jellyfinDetailRetry','重试','pill')}</div>`:''}${jellyfinPlayRow(layer,playable)}${jellyfinPlayErrorMarkup(layer)}${jellyfinSynopsisMarkup(layer,item)}${jellyfinServerCard(layer)}${jellyfinCastMarkup(item)}${isSeries?jellyfinEpisodesSection(layer,playable):''}${!isSeries?`<details class="embyFold embyMovieMedia"><summary>媒体信息</summary>${jellyfinMediaInfoMarkup(layer,item)}</details>`:''}</div></article>`;
+ const body=layer.loading?'<p class="hint" role="status">正在读取 Jellyfin 详情…</p>':
+  layer.error?`<div class="embyNotice" role="alert">${escapeText(layer.error)}${act('jellyfinRetryDetail','重试','pill')}</div>`:
+  `${jellyfinPlayRow(layer,playable)}${jellyfinPlayErrorMarkup(layer)}${jellyfinSynopsisMarkup(layer,item)}${jellyfinServerCard(layer)}${jellyfinCastMarkup(item)}${isSeries?jellyfinEpisodesSection(layer,playable):''}${!isSeries?`<details class="embyFold embyMovieMedia"><summary>媒体信息</summary>${jellyfinMediaInfoMarkup(layer,item)}</details>`:''}`;
+ popup.innerHTML=`<article class="page externalPage embyDetail jellyfinDetail" aria-label="Jellyfin 详情">${jellyfinHeroMarkup(item.Name?item:{...item,Name:'Jellyfin 详情'})}<div class="embyBody">${body}</div></article>`;
  jellyfinBindImages();
  const seasonSelect=popup.querySelector?.('[data-jf-season]');
  if(seasonSelect)seasonSelect.addEventListener?.('change',()=>jellyfinSelectSeason(layer,seasonSelect.value));
@@ -722,16 +725,15 @@ function jellyfinEpisodesSection(layer,selected){
  const mode=layer.epViewMode==='grid'?'grid':'card';
  const viewToggle=`<div class="embyViewToggle" role="group" aria-label="选集显示方式">${act('jellyfinEpView:grid',icon('library',16),'embyViewBtn'+(mode==='grid'?' current':''),'',`aria-pressed="${mode==='grid'}" title="网格模式"`)}${act('jellyfinEpView:card',icon('card',16),'embyViewBtn'+(mode==='card'?' current':''),'',`aria-pressed="${mode==='card'}" title="卡片模式"`)}</div>`;
  const seriesBackdrop=jellyfinImage(layer.series,'Backdrop',420)||jellyfinImage(layer.series,'Primary',420);
- const seasonRow=seasons.items.length>1?`<div class="embySeasonRow">${seasonPick}</div>`:'';
  const rows=shown.map((row,i)=>{
-  const number=row.IndexNumber??(group*JELLYFIN_EP_GROUP+i+1),on=row.Id===selected?.Id;
+  const number=row.IndexNumber??(group*JELLYFIN_EP_PAGE+i+1),on=row.Id===selected?.Id;
   if(mode==='grid')return act('jellyfinEpisode:'+encodeURIComponent(row.Id),escapeText(String(number)),'embyEp'+(on?' current':''),'',`aria-pressed="${on}" aria-label="${escapeText('第 '+number+' 集 '+(row.Name||''))}" title="${escapeText(row.Name||'')}"`);
   return jellyfinEpCard(row,on,number,seriesBackdrop);
  }).join('');
  const more=eps.moreError&&!eps.loadingMore?`<div class="embyRangeHint">${escapeText(typeof eps.moreError==='string'?eps.moreError:'加载失败')}${act('jellyfinEpisodesMore','重试','embyRangeRetry')}</div>`
   :eps.loadingMore?`<div class="embyRangeHint" role="status">正在加载…</div>`
   :eps.hasMore?`<div class="embyRangeHint">${act('jellyfinEpisodesMore','加载更多集…','embyRangeRetry')}</div>`:'';
- return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集${total>0?`<small class="embyEpsCount">共 ${total} 集</small>`:''}</h2><div class="embyEpsTools">${seasons.items.length>1?'':seasonPick}${viewToggle}</div></div>${seasonRow}${eps.loading?`<p class="hint" role="status">正在读取分集…</p>`:''}${eps.error?`<div class="embyNotice">${escapeText(eps.error)}${act('jellyfinEpisodesRetry','重试读取分集','pill')}</div>`:''}${ranges}<div class="${mode==='grid'?'embyEpGrid':'embyEpCards'}" data-jf-cards-key="${escapeText(mode+':'+layer.seasonId+':'+group+':'+(shown[0]?.Id||'')+':'+(shown[shown.length-1]?.Id||''))}">${rows}</div>${more}${!eps.loading&&!eps.error&&!eps.items.length?'<p class="hint">暂无可显示的单集，可稍后重试。</p>':''}</section>`;
+ return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集${total>0?`<small class="embyEpsCount">共 ${total} 集</small>`:''}</h2><div class="embyEpsTools">${seasonPick}${shown.length?viewToggle:''}</div></div>${eps.loading?`<p class="hint" role="status">正在读取分集…</p>`:''}${eps.error?`<div class="embyNotice">${escapeText(eps.error)}${act('jellyfinEpisodesRetry','重试读取分集','pill')}</div>`:''}${ranges}<div class="${mode==='grid'?'embyEpGrid':'embyEpCards'}" data-jf-cards-key="${escapeText(mode+':'+layer.seasonId+':'+group+':'+(shown[0]?.Id||'')+':'+(shown[shown.length-1]?.Id||''))}">${rows}</div>${more}${!eps.loading&&!eps.error&&!eps.items.length?'<p class="detailEmpty">暂无可显示的单集，可稍后重试。</p>':''}</section>`;
 }
 function jellyfinEpisodeThumb(row,seriesFallback=''){
  const image=jellyfinImage(row,'Primary',420);if(image)return `<img class="embyEpThumb" src="${escapeText(image)}" alt="" loading="lazy" decoding="async">`;

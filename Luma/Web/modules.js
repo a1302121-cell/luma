@@ -515,8 +515,8 @@ function renderTmdb(layer){
  const seasonRows=seasons.length?`<div class="section-title"><h2>季</h2><small>共 ${seasons.length} 季</small></div>
   ${seasonPager}
   <div class="extEpisodes tmdbSeasons">${shownSeasons.map(s=>act('tmdbSeason:'+s.season_number,
-   escapeText(s.name||('第 '+s.season_number+' 季'))+(s.episode_count?`<small>${s.episode_count} 集</small>`:''),
-   'extEpisode'+(season===s.season_number?' current':''))).join('')}</div>`:'';
+   `<span>${escapeText(s.name||('第 '+s.season_number+' 季'))}</span>`+(s.episode_count?`<small>${s.episode_count} 集</small>`:''),
+   'extEpisode'+(season===s.season_number?' current':''),'',`aria-pressed="${season===s.season_number}"`)).join('')}</div>`:'';
  const selectedIndex=pending?episodes.findIndex(e=>e.episode_number===pending.episode_number):-1;
  const picked=pending?`<div class="tmdbPicked"><span class="epTag">已选</span>
    <strong>第 ${escapeText(String(pending.episode_number??''))} 集</strong>
@@ -524,9 +524,10 @@ function renderTmdb(layer){
    ${pending.runtime?`<small>${pending.runtime} 分钟</small>`:''}
    ${pending.air_date?`<small>${escapeText(String(pending.air_date))}</small>`:''}</div>`:'';
  const episodeRows=season!=null?`<div class="section-title"><h2>${escapeText(seasonInfo?.name||('第 '+season+' 季'))}</h2>
-   <small>${layer.seasonLoading?'正在读取分集':total+' 集'}</small></div>
+   ${!layer.seasonLoading&&!layer.seasonError?`<small>${total} 集</small>`:''}</div>
+  ${layer.seasonLoading?'<p class="hint" role="status">正在读取分集…</p>':''}
   ${layer.seasonError?`<div class="moduleError">${escapeText(layer.seasonError)} ${act('tmdbSeason:'+season,'重试','pill')}</div>`:''}
-  ${picked}${pager}
+  ${!layer.seasonLoading&&!layer.seasonError&&!total?'<p class="detailEmpty">暂无可显示的单集</p>':''}${picked}${pager}
   <div class="tmdbEpGrid">${shown.map((e,j)=>{
    const i=j+start;
    const number=e.episode_number??(i+1);
@@ -594,7 +595,7 @@ function renderTmdb(layer){
     <span class="qTag">${escapeText(quality)}</span><small>${count} 个播放源</small></div>
    ${moduleBlocks}</section>`;
  }).join('');
- const lineBlock=layer.mediaType==='movie'||pending?`<div class="section-title"><h2>播放线路</h2>
+ const lineBlock=!layer.loading&&!layer.error&&(layer.mediaType==='movie'||pending)?`<div class="section-title"><h2>播放线路</h2>
    <small>${layer.streamsLoading?'匹配中':totalLines?totalLines+' 条 · '+groups.length+' 个模块':'暂无'}</small></div>
   ${groupBlock}
   ${layer.streamsLoading?`<div class="tmdbLines loading" role="status"><span class="spinner"></span>正在向 ${(layer.noResource||[]).length+groups.length+1} 个模块匹配线路…</div>`:''}
@@ -616,6 +617,7 @@ function renderTmdb(layer){
   ${data.overview?`<h2>简介</h2><p class="copy">${escapeText(data.overview)}</p>`:''}
   <div id="tmdbProgress" role="status"></div>
   ${seasonRows}${episodeRows}
+  ${layer.mediaType==='tv'&&layer.data&&!layer.loading&&!layer.error&&!seasons.length&&season==null?'<p class="detailEmpty">暂无分季信息</p>':''}
   ${lineBlock}
   ${castRows}
   <div class="foot">${layer.demo?'网页预览示例数据 · ':layer.real?'网页预览 · 真实 TMDB 响应快照 · ':''}TMDB 数据由本机代请求 · 条目 ${layer.id}</div></article>`;
@@ -815,7 +817,7 @@ function renderExternalDetail(layer,item){
  const capRow=caps.length?`<div class="extCaps">${caps.map(c=>`<span class="extCap">${c}</span>`).join('')}</div>`:'';
  popup.innerHTML=`<article class="page externalPage">${header(escapeText(layer.title||'模块'))}
   <div class="extSummary">${externalArt(item)}<div class="fill"><h1>${externalTitle(item)}</h1><div class="meta">${shMeta(item)}</div>${capRow}</div></div>
-  ${status}<div class="actions">${!layer.loading&&playable?act('extPlay',icon('play',16)+`<span>${escapeText(playText)}</span>`,'btn gold'):''}${act('extBack','返回列表','btn')}</div>
+  ${status}${!layer.loading&&!layer.error&&!playable?'<p class="detailEmpty">此条目未提供播放资源</p>':''}<div class="actions">${!layer.loading&&playable?act('extPlay',icon('play',16)+`<span>${escapeText(playText)}</span>`,'btn gold'):''}${act('extBack','返回列表','btn')}</div>
   <div id="extProgress" role="status"></div>
   ${episodes.length?`<div class="section-title"><h2>选集</h2><small>共 ${episodes.length} 集</small></div>${groups}<div class="extEpisodes">${rows}</div>`:''}
   ${item.description?`<h2>简介</h2><p class="copy">${escapeText(item.description)}</p>`:''}</article>`;
@@ -1080,9 +1082,9 @@ async function collectExtras(session,layer,item,episode){
 function renderStreams(layer){
  const rows=layer.streams.map((stream,i)=>act('extStream:'+i,
   `<span class="extStreamIcon">${icon('play',16)}</span><span class="fill"><strong>${escapeText(stream.name)}</strong><small>${escapeText(stream.description||'线路 '+(i+1))}</small></span>${icon('next',16)}`,
-  'extStreamRow'+(layer.selected===i?' current':''))).join('');
+  'extStreamRow'+(layer.selected===i?' current':''),'',`aria-pressed="${layer.selected===i}"`)).join('');
  popup.innerHTML=`<div class="page extStreamsPage">${header('选择线路')}
-  <h1>${externalTitle(layer.item)}</h1><p class="hint">${layer.episode?externalTitle(layer.episode)+' · ':''}${layer.streams.length} 条线路可选</p>
+  <h1>${externalTitle(layer.item)}</h1>${rows?`<p class="hint">${layer.episode?externalTitle(layer.episode)+' · ':''}${layer.streams.length} 条线路可选</p>`:`<div class="empty">${icon('info',24)}<b>暂无可用线路</b></div>`}
   <div class="extStreamList">${rows}</div>${act('extBack','返回详情','btn')}</div>`;
 }
 function chooseStream(layer,index){
