@@ -649,7 +649,11 @@ static NSString *LumaClockString(double seconds) {
             if(dx>14 && dx>dy*1.2) {
                 BOOL canSeek=self.remuxSeekBlock && self.remuxSlider.enabled && self.remuxDuration>0;
                 self.panAxis=canSeek?2:1;
-                if(canSeek) self.panSeekStart=self.remuxSlider.value;
+                if(canSeek) {
+                    self.panSeekStart=self.remuxSlider.value;
+                    self.remuxScrubbing=YES;
+                    [self controlsInteracted];
+                }
             } else if(dy>14) {
                 self.panAxis=1;
             }
@@ -661,6 +665,9 @@ static NSString *LumaClockString(double seconds) {
             double upper=self.remuxDuration>0?self.remuxDuration-0.5:target;
             target=MAX(0,MIN(upper,target));
             self.panSeekTarget=target;
+            // 横向拖动时滑块与当前时间跟手；播放器 seek 仍只在松手时执行一次。
+            [self.remuxSlider setValue:(float)target animated:NO];
+            self.remuxCurrentLabel.text=[self remuxTimeString:target];
             double delta=target-self.panSeekStart;
             [self showGestureHint:[NSString stringWithFormat:@"%@ %@  %+d 秒",delta<0?@"«":@"»",LumaClockString(target),(int)lround(delta)] duration:0];
             return;
@@ -678,8 +685,16 @@ static NSString *LumaClockString(double seconds) {
             [self showGestureHint:[NSString stringWithFormat:@"音量 %d%%",(int)lround(value*100)] duration:0];
         }
     } else if(gesture.state==UIGestureRecognizerStateEnded || gesture.state==UIGestureRecognizerStateCancelled) {
-        if(self.panAxis==2 && self.remuxSeekBlock && fabs(self.panSeekTarget-self.panSeekStart)>0.5) {
-            self.remuxSeekBlock(self.panSeekTarget);
+        BOOL panSeek=self.panAxis==2;
+        double target=self.panSeekTarget;
+        if(panSeek) self.remuxScrubbing=NO;
+        if(panSeek && gesture.state==UIGestureRecognizerStateEnded && self.remuxSeekBlock &&
+           fabs(target-self.panSeekStart)>0.5) {
+            self.remuxSeekBlock(target);
+        } else if(panSeek) {
+            // 取消手势或移动不足以触发跳转时，滑块与时间回到播放位置。
+            [self.remuxSlider setValue:(float)self.panSeekStart animated:NO];
+            self.remuxCurrentLabel.text=[self remuxTimeString:self.panSeekStart];
         }
         self.panAxis=0;
         [self hideGestureHint];
