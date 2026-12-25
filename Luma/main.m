@@ -2486,6 +2486,11 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
         });
     }
 }
+- (void)sceneWillEnterForeground:(UIScene *)scene {
+    LumaRoot *root=(LumaRoot *)self.window.rootViewController;
+    LumaAetherScreen *screen=root.aetherScreen ?: self.backgroundPiPScreen;
+    if(screen && screen==root.aetherScreen) [screen prepareActivePiPForegroundHandoff];
+}
 - (void)sceneDidBecomeActive:(UIScene *)scene {
     LumaRoot *root=(LumaRoot *)self.window.rootViewController;
     LumaAetherScreen *screen=root.aetherScreen ?: self.backgroundPiPScreen;

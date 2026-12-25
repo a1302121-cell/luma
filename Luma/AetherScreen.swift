@@ -193,6 +193,16 @@ public final class LumaAetherScreen: UIViewController {
         }
     }
 
+    @objc public func prepareActivePiPForegroundHandoff() {
+        guard !didReportClose, !closedPiP, let pip = kernel?.manualPiP,
+              pip.canRestoreOnForeground,
+              let host = pipHost ?? presentingViewController,
+              hiddenRestoreHost == nil else { return }
+        hiddenRestoreHost = host
+        hiddenRestoreHostAlpha = host.view.alpha
+        host.view.alpha = 0
+    }
+
     @objc public func restoreActivePiPOnForeground() {
         guard pipParked, !closedPiP, let pip = kernel?.manualPiP,
               pip.canRestoreOnForeground else { return }
