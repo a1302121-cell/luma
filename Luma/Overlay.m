@@ -2,7 +2,7 @@
 
 // 锁定时实心，解锁时使用较轻的线性图标。
 static void LumaSetLockSymbol(UIButton *button, BOOL locked) {
-    UIImageSymbolConfiguration *cfg=[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium];
+    UIImageSymbolConfiguration *cfg=[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular];
     UIImage *image=[UIImage systemImageNamed:locked?@"lock.fill":@"lock.open" withConfiguration:cfg];
     [button setImage:image forState:UIControlStateNormal];
     button.tintColor=[UIColor colorWithWhite:1 alpha:locked ? 1 : 0.75];
@@ -23,7 +23,7 @@ static const NSTimeInterval kDanmuFixed = 4.0;
 static const NSUInteger kMaxSubtitleTracks = 4;
 // 图标用实心/空心表达状态，不绘制独立底板。
 static UIImage *LumaControlSymbol(NSString *name, CGFloat size) {
-    return [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightMedium]];
+    return [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightRegular]];
 }
 
 static UIImage *LumaRegularSymbol(NSString *name, CGFloat size) {
@@ -242,7 +242,7 @@ static NSString *LumaClockString(double seconds) {
     closeConfig.contentInsets=NSDirectionalEdgeInsetsMake(0, 0, 0, 0);
     closeConfig.baseForegroundColor=LumaTextColor();
     closeConfig.baseBackgroundColor=UIColor.clearColor;
-    closeConfig.image=[UIImage systemImageNamed:@"xmark" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium]];
+    closeConfig.image=LumaRegularSymbol(@"xmark", 18);
     _remuxCloseButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _remuxCloseButton.configuration=closeConfig;
     _remuxCloseButton.hidden=YES;
@@ -482,7 +482,7 @@ static NSString *LumaClockString(double seconds) {
     config.contentInsets = NSDirectionalEdgeInsetsMake(7, 7, 7, 7);
     config.baseForegroundColor = LumaTextColor();
     config.baseBackgroundColor = UIColor.clearColor;
-    config.image = LumaControlSymbol(symbol, 18);
+    config.image = LumaRegularSymbol(symbol, 18);
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     button.configuration = config;
     button.exclusiveTouch = YES;
@@ -518,9 +518,10 @@ static NSString *LumaClockString(double seconds) {
         if([self.lockButton pointInside:local withEvent:event])return self.lockButton;
     }
     if (!self.pipButton.hidden && [self.pipButton pointInside:[self.pipButton convertPoint:point fromView:self] withEvent:event]) return self.pipButton;
-    if (!self.mediaSelectionButton.hidden && self.mediaSelectionButton.enabled) {
-        CGPoint local=[self.mediaSelectionButton convertPoint:point fromView:self];
-        if([self.mediaSelectionButton pointInside:local withEvent:event])return self.mediaSelectionButton;
+    for (UIButton *button in @[self.mediaSelectionButton]) {
+        if (button.hidden || !button.enabled) continue;
+        CGPoint local=[button convertPoint:point fromView:self];
+        if([button pointInside:local withEvent:event])return button;
     }
     if (!self.remuxPlayPauseButton.hidden) {
         CGPoint local=[self.remuxPlayPauseButton convertPoint:point fromView:self];
@@ -1051,6 +1052,14 @@ static NSString *LumaClockString(double seconds) {
         self.remuxSeekBlock(target);
     }
 }
+- (void)setSubtitleSelectionBlock:(void (^)(void))block {
+    _subtitleSelectionBlock = [block copy];
+    if (_subtitleButton) {
+        _subtitleButton.hidden = NO;
+        _subtitleButton.enabled = YES;
+    }
+}
+
 - (void)mediaSelectionPressed { if(self.mediaSelectionBlock)self.mediaSelectionBlock(); }
 - (void)remuxPlayPausePressed { if(self.remuxPlayPauseBlock)self.remuxPlayPauseBlock(); }
 - (void)remuxClosePressed { if(self.remuxCloseBlock)self.remuxCloseBlock(); }
@@ -1294,6 +1303,7 @@ static NSString *LumaClockString(double seconds) {
 
 // 关闭 → 第 1 条 → 第 2 条 … → 关闭。只有一条时就是开关。
 - (void)cycleSubtitle {
+    if (self.subtitleSelectionBlock) { self.subtitleSelectionBlock(); return; }
     if (!self.tracks.count) return;
     NSInteger next = self.trackIndex + 1;
     if (next >= (NSInteger)self.tracks.count) next = -1;
@@ -1310,7 +1320,7 @@ static NSString *LumaClockString(double seconds) {
 - (void)refreshButtonsVisibility {
     BOOL allowed = self.externalButtonsRequestedVisible &&
         !(self.controlsConfigured && (!self.controlsVisible || self.controlsLocked));
-    BOOL hasSubtitle = self.tracks.count > 0;
+    BOOL hasSubtitle = self.tracks.count > 0 || self.subtitleSelectionBlock != nil;
     BOOL hasDanmu = self.danmu.count > 0;
     self.subtitleButton.hidden = !allowed || !hasSubtitle;
     self.subtitleButton.enabled = hasSubtitle;

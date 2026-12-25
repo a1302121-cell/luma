@@ -7,8 +7,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic,copy,nullable) void (^pipAction)(void);
 - (void)setPipAvailable:(BOOL)available;
 
-// 打开原生内嵌音轨/字幕选轨界面；仅在自绘播放控件配置后显示入口。
+// 音轨与字幕分别打开独立选择面板；旧合并入口保留给 APV。
 @property (nonatomic, copy, nullable) void (^mediaSelectionBlock)(void);
+@property (nonatomic, copy, nullable) void (^subtitleSelectionBlock)(void);
 
 // 倍速入口：设置后右上角出现倍速按钮，点击循环 1× → 1.25× → 1.5× → 2×。
 @property (nonatomic, copy, nullable) void (^speedBlock)(double rate);

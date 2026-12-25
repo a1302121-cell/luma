@@ -271,7 +271,10 @@ public final class LumaAetherScreen: UIViewController {
         // 顶部片名与集数（如 S01E02），无集数时只显示片名。
         overlay.setTitle(displayTitle ?? itemTitle, episode: episodeLabel)
         overlay.mediaSelectionBlock = { [weak self] in
-            self?.presentTrackSelection()
+            self?.presentTrackPanel(.audio)
+        }
+        overlay.subtitleSelectionBlock = { [weak self] in
+            self?.presentTrackPanel(.subtitles)
         }
         overlay.configureRemuxControls(
             withDuration: seedDuration,
@@ -327,7 +330,34 @@ public final class LumaAetherScreen: UIViewController {
 
     // MARK: - 音轨 / 字幕
 
-    /// 播放控件里的「音轨 / 字幕」入口：列出内核当前可选的轨道。
+    private enum TrackPanelKind { case audio, subtitles }
+
+    private func presentTrackPanel(_ kind: TrackPanelKind) {
+        guard let kernel, let host = view.window else { return }
+        let tracks = kind == .audio ? kernel.audioTrackOptions() : kernel.subtitleTrackOptions()
+        let panel = LumaTrackPanel(kind: kind == .audio ? .audio : .subtitles, tracks: tracks)
+        if kind == .audio {
+            panel.onSelect = { [weak kernel] index in
+                guard let index else { return }
+                kernel?.selectAudioTrack(at: index)
+            }
+        } else {
+            panel.onSelect = { [weak kernel] index in
+                guard let kernel, let index else { return }
+                if index == -999 { return }
+                if index == -2 { kernel.clearSubtitle() }
+                else if index == -1 { return }
+                else { kernel.selectSubtitleTrack(at: index) }
+            }
+            panel.onImport = { [weak self, weak panel] in
+                panel?.removeFromSuperview()
+                self?.presentSubtitlePicker()
+            }
+        }
+        panel.present(in: host)
+    }
+
+    /// APV 兜底内核保留原系统选轨入口；AET 使用独立面板。
     private func presentTrackSelection() {
         guard let kernel, presentedViewController == nil else { return }
         let sheet = UIAlertController(title: "音轨与字幕", message: nil, preferredStyle: .actionSheet)
@@ -335,38 +365,24 @@ public final class LumaAetherScreen: UIViewController {
             let title = option["title"] as? String ?? "音轨 \(index + 1)"
             let codec = (option["codec"] as? String ?? "").uppercased()
             let label = codec.isEmpty ? "音轨 · \(title)" : "音轨 · \(title)（\(codec)）"
-            sheet.addAction(UIAlertAction(title: label, style: .default) { _ in
-                kernel.selectAudioTrack(at: index)
-            })
+            sheet.addAction(UIAlertAction(title: label, style: .default) { _ in kernel.selectAudioTrack(at: index) })
         }
         let subtitles = kernel.subtitleTrackOptions()
         for (index, option) in subtitles.enumerated() {
             let title = option["title"] as? String ?? "字幕 \(index + 1)"
             let suffix = (option["isExternal"] as? Bool) == true ? " · 外挂" : ""
-            sheet.addAction(UIAlertAction(title: "字幕 · \(title)\(suffix)", style: .default) { _ in
-                kernel.selectSubtitleTrack(at: index)
-            })
+            sheet.addAction(UIAlertAction(title: "字幕 · \(title)\(suffix)", style: .default) { _ in kernel.selectSubtitleTrack(at: index) })
         }
-        if !subtitles.isEmpty {
-            sheet.addAction(UIAlertAction(title: "关闭字幕", style: .default) { _ in
-                kernel.clearSubtitle()
-            })
-        }
-        sheet.addAction(UIAlertAction(title: "从文件导入字幕…", style: .default) { [weak self] _ in
-            self?.presentSubtitlePicker()
-        })
+        if !subtitles.isEmpty { sheet.addAction(UIAlertAction(title: "关闭字幕", style: .default) { _ in kernel.clearSubtitle() }) }
+        sheet.addAction(UIAlertAction(title: "从文件导入字幕…", style: .default) { [weak self] _ in self?.presentSubtitlePicker() })
         sheet.addAction(UIAlertAction(title: "取消", style: .cancel))
-        if let popover = sheet.popoverPresentationController {
-            popover.sourceView = overlay
-            popover.sourceRect = overlay.bounds
-        }
+        if let popover = sheet.popoverPresentationController { popover.sourceView = overlay; popover.sourceRect = overlay.bounds }
         present(sheet, animated: true)
     }
 
     private func presentSubtitlePicker() {
         let types = ["srt", "ass", "ssa", "vtt", "sub", "txt"].compactMap { UTType(filenameExtension: $0) }
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types.isEmpty ? [.plainText] : types,
-                                                   asCopy: true)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types.isEmpty ? [.plainText] : types, asCopy: true)
         picker.delegate = self
         picker.allowsMultipleSelection = false
         present(picker, animated: true)
