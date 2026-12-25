@@ -177,8 +177,8 @@ public final class LumaAetherKernel: NSObject {
         }
     }
 
-    @objc public func activeAudioTrackIndex() -> Int? { engine?.activeAudioTrackIndex }
-    @objc public func activeSubtitleTrackIndex() -> Int? { engine?.activeSubtitleTrackIndex }
+    @objc public func activeAudioTrackIndex() -> Int { engine?.activeAudioTrackIndex ?? -1 }
+    @objc public func activeSubtitleTrackIndex() -> Int { engine?.activeSubtitleTrackIndex ?? -1 }
 
     @objc public func selectAudioTrack(at index: Int) { engine?.selectAudioTrack(index: index) }
     @objc public func selectSubtitleTrack(at index: Int) { engine?.selectSubtitleTrack(index: index) }

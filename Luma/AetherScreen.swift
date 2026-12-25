@@ -335,7 +335,8 @@ public final class LumaAetherScreen: UIViewController {
     private func presentTrackPanel(_ kind: TrackPanelKind) {
         guard let kernel, let host = view.window else { return }
         let tracks = kind == .audio ? kernel.audioTrackOptions() : kernel.subtitleTrackOptions()
-        let selectedIndex = kind == .audio ? kernel.activeAudioTrackIndex() : kernel.activeSubtitleTrackIndex()
+        let selectedRawIndex = kind == .audio ? kernel.activeAudioTrackIndex() : kernel.activeSubtitleTrackIndex()
+        let selectedIndex: Int? = selectedRawIndex >= 0 ? selectedRawIndex : nil
         let panel = LumaTrackPanel(kind: kind == .audio ? .audio : .subtitles, tracks: tracks, selectedIndex: selectedIndex)
         if kind == .audio {
             panel.onSelect = { [weak kernel] index in
