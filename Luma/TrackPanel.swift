@@ -140,8 +140,7 @@ extension LumaTrackPanel: UITableViewDataSource, UITableViewDelegate {
         }
         return max(58, 20 + CGFloat(titleLines * 18) + (detailLines > 0 ? CGFloat(detailLines * 15 + 3) : 0))
     }
-
-
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         let index = rows[indexPath.row].index
         if index == -1 { onImport?(); return }
         guard index != -999 else { return }
