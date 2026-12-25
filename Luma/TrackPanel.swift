@@ -91,7 +91,7 @@ final class LumaTrackPanel: UIView {
                 rows.append((title, detail, i))
             }
             if tracks.isEmpty { rows.append(("暂无可选字幕", "", -999)) }
-            rows.append(("导入本地字幕…", "", -1))
+            rows.append(("导入本地字幕", "", -1))
         }
         let swipe = UISwipeGestureRecognizer(target: self, action: #selector(close))
         swipe.direction = .right
@@ -178,7 +178,7 @@ extension LumaTrackPanel: UITableViewDataSource, UITableViewDelegate {
         let row = rows[indexPath.row]
         let isDisabled = row.index == -999 || row.index == nil
         let isAction = row.index == -1
-        cell.apply(title: row.title, detail: row.detail, selected: selectedIndex == row.index && !isDisabled && !isAction, disabled: isDisabled, action: isAction)
+        cell.apply(title: row.title, detail: row.detail, selected: selectedIndex == row.index && !isDisabled && !isAction, disabled: isDisabled, action: isAction, subtitleHint: row.index == -999)
         return cell
     }
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
@@ -218,13 +218,14 @@ private final class LumaTrackCell: UITableViewCell {
         backgroundColor = .clear; selectionStyle = .none
         card.layer.cornerRadius = 12
         contentView.addSubview(card); card.addSubview(name); card.addSubview(detail); card.addSubview(mark)
-        name.font = .systemFont(ofSize: 15, weight: .medium); name.textColor = .white; name.numberOfLines = 0
+        name.numberOfLines = 0
         detail.font = .systemFont(ofSize: 12, weight: .regular); detail.textColor = UIColor.white.withAlphaComponent(0.62); detail.numberOfLines = 0
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    func apply(title: String, detail text: String, selected: Bool, disabled: Bool, action: Bool) {
+    func apply(title: String, detail text: String, selected: Bool, disabled: Bool, action: Bool, subtitleHint: Bool) {
         name.text = title; detail.text = text; detail.isHidden = text.isEmpty
-        name.textColor = UIColor.white.withAlphaComponent(disabled ? 0.48 : 1)
+        name.font = subtitleHint ? .systemFont(ofSize: 13, weight: .regular) : .systemFont(ofSize: 15, weight: .medium)
+        name.textColor = UIColor.white.withAlphaComponent(subtitleHint ? 0.45 : (disabled ? 0.48 : 1))
         card.backgroundColor = selected ? UIColor.white.withAlphaComponent(0.08) : .clear
         isUserInteractionEnabled = !disabled
         accessibilityTraits = disabled ? [.staticText] : (selected ? [.button, .selected] : [.button])
