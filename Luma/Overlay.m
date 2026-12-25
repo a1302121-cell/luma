@@ -26,6 +26,10 @@ static UIImage *LumaControlSymbol(NSString *name, CGFloat size) {
     return [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightMedium]];
 }
 
+static UIImage *LumaRegularSymbol(NSString *name, CGFloat size) {
+    return [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightRegular]];
+}
+
 // 禁用色直接写入图像，避免系统调暗与控制层淡入叠加。
 static void LumaInstallEpisodeStyle(UIButton *button) {
     UIImage *symbol = button.configuration.image;
@@ -246,7 +250,7 @@ static NSString *LumaClockString(double seconds) {
     [self addSubview:_remuxCloseButton];
     // 主页按钮（参考图：关闭钮右侧的 home 图标）
     UIButtonConfiguration *homeConfig=[closeConfig copy];
-    homeConfig.image=LumaControlSymbol(@"house", 17);
+    homeConfig.image=LumaRegularSymbol(@"house", 17);
     homeConfig.baseForegroundColor=[UIColor colorWithWhite:1 alpha:0.85];
     _homeButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _homeButton.configuration=homeConfig;
@@ -305,7 +309,7 @@ static NSString *LumaClockString(double seconds) {
     playConfig.cornerStyle=UIButtonConfigurationCornerStyleCapsule;
     playConfig.baseBackgroundColor=UIColor.clearColor;
     playConfig.baseForegroundColor=LumaTextColor();
-    playConfig.image=[UIImage systemImageNamed:@"pause.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:26 weight:UIImageSymbolWeightSemibold]];
+    playConfig.image=LumaRegularSymbol(@"pause.fill", 24);
     playConfig.contentInsets=NSDirectionalEdgeInsetsZero;
     _remuxPlayPauseButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _remuxPlayPauseButton.configuration=playConfig;
@@ -320,21 +324,21 @@ static NSString *LumaClockString(double seconds) {
     seekConfig.contentInsets=NSDirectionalEdgeInsetsZero;
     _seekBackButton=[UIButton buttonWithType:UIButtonTypeSystem];
     UIButtonConfiguration *backConfig=[seekConfig copy];
-    backConfig.image=[UIImage systemImageNamed:@"gobackward.15" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightMedium]];
+    backConfig.image=LumaRegularSymbol(@"gobackward.15", 20);
     _seekBackButton.configuration=backConfig;
     _seekBackButton.hidden=YES;
     [_seekBackButton addTarget:self action:@selector(seekBackPressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_seekBackButton];
     _seekForwardButton=[UIButton buttonWithType:UIButtonTypeSystem];
     UIButtonConfiguration *forwardConfig=[seekConfig copy];
-    forwardConfig.image=[UIImage systemImageNamed:@"goforward.15" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightMedium]];
+    forwardConfig.image=LumaRegularSymbol(@"goforward.15", 20);
     _seekForwardButton.configuration=forwardConfig;
     _seekForwardButton.hidden=YES;
     [_seekForwardButton addTarget:self action:@selector(seekForwardPressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_seekForwardButton];
 
     UIButtonConfiguration *prevConfig=[seekConfig copy];
-    prevConfig.image=[UIImage systemImageNamed:@"backward.end.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
+    prevConfig.image=LumaRegularSymbol(@"backward.end.fill", 18);
     prevConfig.contentInsets=NSDirectionalEdgeInsetsZero;
     _prevEpisodeButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _prevEpisodeButton.configuration=prevConfig;
@@ -343,7 +347,7 @@ static NSString *LumaClockString(double seconds) {
     [_prevEpisodeButton addTarget:self action:@selector(previousEpisodePressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_prevEpisodeButton];
     UIButtonConfiguration *nextConfig=[seekConfig copy];
-    nextConfig.image=[UIImage systemImageNamed:@"forward.end.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
+    nextConfig.image=LumaRegularSymbol(@"forward.end.fill", 18);
     nextConfig.contentInsets=NSDirectionalEdgeInsetsZero;
     _nextEpisodeButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _nextEpisodeButton.configuration=nextConfig;
@@ -1055,7 +1059,7 @@ static NSString *LumaClockString(double seconds) {
     BOOL changed=self.controlsPlaying!=playing;
     self.controlsPlaying=playing;
     UIButtonConfiguration *config=self.remuxPlayPauseButton.configuration;
-    config.image=[UIImage systemImageNamed:playing?@"pause.fill":@"play.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:26 weight:UIImageSymbolWeightSemibold]];
+    config.image=LumaRegularSymbol(playing?@"pause.fill":@"play.fill", 24);
     self.remuxPlayPauseButton.configuration=config;
     if(!playing) {
         [self cancelControlsHide];
