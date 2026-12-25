@@ -154,6 +154,7 @@ public final class LumaAetherKernel: NSObject {
                 "index": index,
                 "id": track.id,
                 "title": Self.title(for: track),
+                "rawName": track.name,
                 "codec": track.codec,
                 "language": track.language ?? "",
                 "channels": track.channels,
@@ -169,6 +170,7 @@ public final class LumaAetherKernel: NSObject {
                 "index": index,
                 "id": track.id,
                 "title": Self.title(for: track),
+                "rawName": track.name,
                 "codec": track.codec,
                 "language": track.language ?? "",
                 "isDefault": track.isDefault,
@@ -177,8 +179,12 @@ public final class LumaAetherKernel: NSObject {
         }
     }
 
-    @objc public func activeAudioTrackIndex() -> Int { engine?.activeAudioTrackIndex ?? -1 }
-    @objc public func activeSubtitleTrackIndex() -> Int { engine?.activeSubtitleTrackIndex ?? -1 }
+    // Keep the optional ID: negative IDs are valid for external subtitles.
+    func panelTrackID(audio: Bool) -> Int? {
+        guard let engine else { return nil }
+        return audio ? engine.activeAudioTrackIndex : (engine.isSubtitleActive ? engine.activeSubtitleTrackIndex : nil)
+    }
+    var panelSubtitlesOff: Bool { engine?.isSubtitleActive == false }
 
     @objc public func selectAudioTrack(at index: Int) { engine?.selectAudioTrack(index: index) }
     @objc public func selectSubtitleTrack(at index: Int) { engine?.selectSubtitleTrack(index: index) }

@@ -335,22 +335,22 @@ public final class LumaAetherScreen: UIViewController {
     private func presentTrackPanel(_ kind: TrackPanelKind) {
         guard let kernel, let host = view.window else { return }
         let tracks = kind == .audio ? kernel.audioTrackOptions() : kernel.subtitleTrackOptions()
-        let selectedRawIndex = kind == .audio ? kernel.activeAudioTrackIndex() : kernel.activeSubtitleTrackIndex()
-        let selectedIndex: Int? = selectedRawIndex >= 0 ? selectedRawIndex : nil
-        let panel = LumaTrackPanel(kind: kind == .audio ? .audio : .subtitles, tracks: tracks, selectedIndex: selectedIndex)
-        if kind == .audio {
-            panel.onSelect = { [weak kernel] index in
-                guard let index else { return }
-                kernel?.selectAudioTrack(at: index)
-            }
-        } else {
-            panel.onSelect = { [weak kernel] index in
-                guard let kernel, let index else { return }
-                if index == -999 { return }
-                if index == -2 { kernel.clearSubtitle() }
-                else if index == -1 { return }
-                else { kernel.selectSubtitleTrack(at: index) }
-            }
+        let audio = kind == .audio
+        let ids = tracks.map { ($0["id"] as? NSNumber)?.intValue }
+        let panel = LumaTrackPanel(kind: audio ? .audio : .subtitles, tracks: tracks) { [weak kernel] in
+            guard let kernel else { return nil }
+            if !audio && kernel.panelSubtitlesOff { return -2 }
+            guard let id = kernel.panelTrackID(audio: audio) else { return nil }
+            return ids.firstIndex { $0 == id }
+        }
+        panel.onSelect = { [weak kernel] index in
+            guard let kernel, let index else { return }
+            if !audio && index == -2 { kernel.clearSubtitle(); return }
+            guard ids.indices.contains(index), let id = ids[index] else { return }
+            if audio { kernel.selectAudioTrack(at: id) }
+            else { kernel.selectSubtitleTrack(at: id) }
+        }
+        if !audio {
             panel.onImport = { [weak self, weak panel] in
                 panel?.removeFromSuperview()
                 self?.presentSubtitlePicker()
