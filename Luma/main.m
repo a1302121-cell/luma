@@ -2068,6 +2068,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     lumaSetOrient(UIInterfaceOrientationMaskLandscape);
     __weak typeof(self) weakSelf=self;
     NSString *itemId=[prepared[@"itemId"] isKindOfClass:NSString.class]?prepared[@"itemId"]:@"";
+    screen.pipPage=self.web;
     screen.onParkChange=^(BOOL hidden){
         lumaSetOrient(hidden ? UIInterfaceOrientationMaskPortrait : UIInterfaceOrientationMaskLandscape);
         if(hidden) [weakSelf notifyWeb:@{@"parked":@YES}];
@@ -2467,8 +2468,13 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 @property(nonatomic,weak) LumaAetherScreen *backgroundPiPScreen;
 @end
 @implementation LumaScene
+- (void)sceneWillResignActive:(UIScene *)scene {
+    LumaRoot *root=(LumaRoot *)self.window.rootViewController;
+    [root.aetherScreen preparePiPBackgroundSnapshot];
+}
 - (void)sceneDidEnterBackground:(UIScene *)scene {
     LumaRoot *root=(LumaRoot *)self.window.rootViewController;
+    [root.aetherScreen preparePiPBackgroundSnapshot];
     // 自动 PiP 可能在 scene 已经进入后台后才回调 DidStart，不能只记录
     // 当下已经 pipParked 的状态；保留当前播放器，回前台时再检查真实状态。
     self.backgroundPiPScreen=root.aetherScreen;
@@ -2476,7 +2482,9 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 - (void)restoreAetherPiP:(LumaAetherScreen *)screen attempts:(NSInteger)attempts {
     LumaRoot *root=(LumaRoot *)self.window.rootViewController;
     if(!screen || screen!=root.aetherScreen) return;
+    if(self.window.windowScene.activationState!=UISceneActivationStateForegroundActive) return;
     [screen restoreActivePiPOnForeground];
+    if(attempts==0) [screen finishPiPForegroundAttempt];
     // 自动 PiP 的 DidStart/park 回调可能晚于 sceneDidBecomeActive，给它一个
     // 很短的主线程窗口；成功恢复后 pipParked 会变为 NO，后续调用自然退出。
     if(attempts>0) {
@@ -2494,6 +2502,7 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 - (void)sceneDidBecomeActive:(UIScene *)scene {
     LumaRoot *root=(LumaRoot *)self.window.rootViewController;
     LumaAetherScreen *screen=root.aetherScreen ?: self.backgroundPiPScreen;
+    [root.aetherScreen activatePiPPage];
     self.backgroundPiPScreen=nil;
     if(screen && screen==root.aetherScreen) [self restoreAetherPiP:screen attempts:3];
 }

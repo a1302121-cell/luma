@@ -104,14 +104,10 @@ public final class LumaAetherScreen: UIViewController {
             guard let self else { done(false); return }
             self.restoreScreen(done)
         }
-        pip.handedBack = {
-            // Keep the presenting page hidden until the fullscreen player is
-            // fully dismissed. Restoring it on PiP didStop causes a one-frame
-            // detail-page flash during AVKit's handoff.
-        }
         pip.closed = { [weak self] in
             guard let self else { return }
             self.closedPiP = true
+            self.showPageIfBrowsing()
             self.kernel?.pause()
             self.setPlaying(false)
             self.updateNowPlaying()
@@ -122,7 +118,6 @@ public final class LumaAetherScreen: UIViewController {
 
     public override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        restoreHiddenRestoreHost()
         guard !pipParked else { return }
         finishSession()
     }
@@ -133,13 +128,39 @@ public final class LumaAetherScreen: UIViewController {
     private var closedPiP = false
     private var leaving = false
     private var pendingReturn: ((Bool) -> Void)?
-    // While AVKit is handing the active PiP back, hide the presenting detail page
-    // so it cannot flash through the player during orientation/layout handoff.
-    private weak var hiddenRestoreHost: UIViewController?
-    private var hiddenRestoreHostAlpha: CGFloat?
+    // Hide only the page, not UIKit's presentation container. The scene snapshot
+    // can be taken before PiP DidStart or well before WillEnterForeground.
+    @objc public weak var pipPage: UIView?
+    private var pageWasHidden: Bool?
+    private var away = false
 
-    // AVKit can still own the video layer when UIKit presents the player.
-    // Keep the outgoing page above its placeholder, never cover the system PiP.
+    private func hidePage() {
+        guard let page = pipPage, pageWasHidden == nil else { return }
+        pageWasHidden = page.isHidden
+        page.isHidden = true
+    }
+
+    private func revealPage() {
+        guard let previous = pageWasHidden else { return }
+        pipPage?.isHidden = previous
+        pageWasHidden = nil
+    }
+
+    private func showPageIfBrowsing() {
+        if pipParked && !away && !leaving { revealPage() }
+    }
+
+    @objc public func preparePiPBackgroundSnapshot() {
+        guard !didReportClose, !closedPiP else { return }
+        away = true
+        hidePage()
+    }
+
+    @objc public func finishPiPForegroundAttempt() {
+        guard !didReportClose else { return }
+        showPageIfBrowsing()
+    }
+
     private lazy var playbackArtwork: MPMediaItemArtwork? = {
         guard let icon = UIImage(named: "Icon.png") else { return nil }
         return MPMediaItemArtwork(boundsSize: icon.size) { _ in icon }
@@ -148,6 +169,7 @@ public final class LumaAetherScreen: UIViewController {
     private func parkForPiP() {
         guard !didReportClose, !pipParked, !isBeingDismissed,
               let host = presentingViewController else { return }
+        hidePage()
         pipHost = host
         closedPiP = false
         pipParked = true
@@ -160,15 +182,10 @@ public final class LumaAetherScreen: UIViewController {
             if let done = self.pendingReturn {
                 self.pendingReturn = nil
                 self.restoreScreen(done)
+            } else {
+                self.showPageIfBrowsing()
             }
         }
-    }
-
-    private func restoreHiddenRestoreHost() {
-        guard let host = hiddenRestoreHost else { return }
-        host.viewIfLoaded?.alpha = hiddenRestoreHostAlpha ?? 1
-        hiddenRestoreHost = nil
-        hiddenRestoreHostAlpha = nil
     }
 
     private func restoreScreen(_ done: @escaping (Bool) -> Void) {
@@ -180,31 +197,31 @@ public final class LumaAetherScreen: UIViewController {
         }
         guard pipParked else { done(viewIfLoaded?.window != nil && !isBeingDismissed); return }
         guard let host = pipHost, host.viewIfLoaded?.window != nil,
-              host.presentedViewController == nil else { done(false); return }
-        if kernel?.manualPiP.handingBack == true, hiddenRestoreHost == nil {
-            hiddenRestoreHost = host
-            hiddenRestoreHostAlpha = host.view.alpha
-            host.view.alpha = 0
+              host.presentedViewController == nil else {
+            showPageIfBrowsing()
+            done(false)
+            return
         }
+        hidePage()
         pipParked = false
         onParkChange?(false)
         UIApplication.shared.isIdleTimerDisabled = true
         host.present(self, animated: false) { [weak self] in
             self?.view.layoutIfNeeded()
             let ok = self?.viewIfLoaded?.window != nil
-            if !ok { self?.restoreHiddenRestoreHost() }
+            if !ok { self?.revealPage() }
             done(ok)
         }
     }
 
     @objc public func prepareActivePiPForegroundHandoff() {
-        guard !didReportClose, !closedPiP, let pip = kernel?.manualPiP,
-              pip.canRestoreOnForeground,
-              let host = pipHost ?? presentingViewController,
-              hiddenRestoreHost == nil else { return }
-        hiddenRestoreHost = host
-        hiddenRestoreHostAlpha = host.view.alpha
-        host.view.alpha = 0
+        guard !didReportClose else { return }
+        if !closedPiP && kernel?.manualPiP.canRestoreOnForeground == true { hidePage() }
+    }
+
+    @objc public func activatePiPPage() {
+        away = false
+        if closedPiP { showPageIfBrowsing() }
     }
 
     @objc public func restoreActivePiPOnForeground() {
@@ -232,6 +249,7 @@ public final class LumaAetherScreen: UIViewController {
 
     private func finishSession() {
         guard !didReportClose else { return }
+        revealPage()
         pendingReturn?(false)
         pendingReturn = nil
         if !didReportClose {
