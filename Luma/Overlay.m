@@ -5,6 +5,7 @@ static void LumaSetLockSymbol(UIButton *button, BOOL locked) {
     UIImageSymbolConfiguration *cfg=[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium];
     UIImage *image=[UIImage systemImageNamed:locked?@"lock.fill":@"lock.open.fill" withConfiguration:cfg];
     [button setImage:image forState:UIControlStateNormal];
+    button.tintColor=[UIColor colorWithWhite:1 alpha:locked ? 1 : 0.75];
 }
 
 #import "LumaStyle.h"
@@ -20,13 +21,9 @@ static const CGFloat kDanmuLineHeight = 24;
 static const NSTimeInterval kDanmuScroll = 8.0;
 static const NSTimeInterval kDanmuFixed = 4.0;
 static const NSUInteger kMaxSubtitleTracks = 4;
-// D-04：播放器控制层保持深色中性（黑底白字、优先画面可读），控件底用黑色半透明遮罩，
-// 只共用 Web 的尺寸、圆角、间距、字号与图标规格，不套用玻璃面板与珊瑚选中色。
-// 激活态：遮罩底不变，只加 1px 白色描边并换成实心图标（中性表达，不用暖金/珊瑚）。
-static void LumaApplyActivePill(UIButton *button, BOOL on) {
-    button.layer.cornerRadius = LumaDSControlH / 2;
-    button.layer.borderWidth = on ? 1 : 0;
-    button.layer.borderColor = on ? LumaTextColor().CGColor : NULL;
+// 图标用实心/空心表达状态，不绘制独立底板。
+static UIImage *LumaControlSymbol(NSString *name, CGFloat size) {
+    return [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightMedium]];
 }
 
 // 细进度条素材：高 3pt、两端圆角（--ds-track 宽度的视觉表达），最小 1px 可拉伸。
@@ -225,24 +222,24 @@ static NSString *LumaClockString(double seconds) {
     for (NSInteger i=0; i<2; i++) {
         UIView *gradient=i==0?_topGradient:_bottomGradient;
         CAGradientLayer *layer=[CAGradientLayer layer];
-        layer.colors=i==0?@[(id)[UIColor colorWithWhite:0 alpha:LumaDSScrimAlpha].CGColor,
-                           (id)[UIColor colorWithWhite:0 alpha:LumaDSScrimAlpha * 0.35].CGColor,
+        layer.colors=i==0?@[(id)[UIColor colorWithWhite:0 alpha:0.62].CGColor,
+                           (id)[UIColor colorWithWhite:0 alpha:0.24].CGColor,
                            (id)[UIColor colorWithWhite:0 alpha:0].CGColor]
                         :@[(id)[UIColor colorWithWhite:0 alpha:0].CGColor,
-                           (id)[UIColor colorWithWhite:0 alpha:LumaDSScrimAlpha * 0.72].CGColor,
-                           (id)[UIColor colorWithWhite:0 alpha:MIN(0.88, LumaDSScrimAlpha * 1.35)].CGColor];
+                           (id)[UIColor colorWithWhite:0 alpha:0.38].CGColor,
+                           (id)[UIColor colorWithWhite:0 alpha:0.78].CGColor];
         layer.startPoint=CGPointMake(0.5, 0);
         layer.endPoint=CGPointMake(0.5, 1);
         [gradient.layer addSublayer:layer];
     }
 
-    // 左上关闭：与右上图标钮同规格（44pt 圆形、遮罩底、17pt 图标），点击热区四周各外扩 10pt 到 64pt。
-    UIButtonConfiguration *closeConfig=[UIButtonConfiguration tintedButtonConfiguration];
+    // 顶栏图标使用 44pt 热区。
+    UIButtonConfiguration *closeConfig=[UIButtonConfiguration plainButtonConfiguration];
     closeConfig.cornerStyle=UIButtonConfigurationCornerStyleCapsule;
     closeConfig.contentInsets=NSDirectionalEdgeInsetsMake(0, 0, 0, 0);
     closeConfig.baseForegroundColor=LumaTextColor();
-    closeConfig.baseBackgroundColor=[UIColor colorWithWhite:0 alpha:LumaDSControlScrimAlpha];
-    closeConfig.image=[UIImage systemImageNamed:@"xmark" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
+    closeConfig.baseBackgroundColor=UIColor.clearColor;
+    closeConfig.image=[UIImage systemImageNamed:@"xmark" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium]];
     _remuxCloseButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _remuxCloseButton.configuration=closeConfig;
     _remuxCloseButton.hidden=YES;
@@ -250,14 +247,15 @@ static NSString *LumaClockString(double seconds) {
     [self addSubview:_remuxCloseButton];
     // 主页按钮（参考图：关闭钮右侧的 home 图标）
     UIButtonConfiguration *homeConfig=[closeConfig copy];
-    homeConfig.image=[UIImage systemImageNamed:@"house" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
+    homeConfig.image=[UIImage systemImageNamed:@"house" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium]];
+    homeConfig.baseForegroundColor=[UIColor colorWithWhite:1 alpha:0.85];
     _homeButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _homeButton.configuration=homeConfig;
     _homeButton.hidden=YES;
     [_homeButton addTarget:self action:@selector(homePressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_homeButton];
     UIButtonConfiguration *pipConfig=[homeConfig copy];
-    pipConfig.image=[UIImage systemImageNamed:@"pip.enter" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
+    pipConfig.image=[UIImage systemImageNamed:@"pip.enter" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium]];
     _pipButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _pipButton.configuration=pipConfig;
     _pipButton.accessibilityLabel=@"进入画中画";
@@ -271,13 +269,13 @@ static NSString *LumaClockString(double seconds) {
     [self addSubview:_mediaSelectionButton];
     // 顶部片名 + 集数：居中排在关闭钮与右侧图标之间，单行省略，不挡两侧按钮。
     _titleLabel=[UILabel new];
-    _titleLabel.font=LumaFont(LumaDSFontBody, LumaDSWeightStrong);
+    _titleLabel.font=LumaFont(17, UIFontWeightSemibold);
     _titleLabel.textColor=LumaTextColor();
     _titleLabel.lineBreakMode=NSLineBreakByTruncatingTail;
     _titleLabel.numberOfLines=1;
     _episodeLabel=[UILabel new];
-    _episodeLabel.font=LumaMonoFont(LumaDSFontMeta, LumaDSWeightBody);
-    _episodeLabel.textColor=[UIColor colorWithWhite:1 alpha:0.66];
+    _episodeLabel.font=LumaMonoFont(14, UIFontWeightMedium);
+    _episodeLabel.textColor=[UIColor colorWithWhite:1 alpha:0.65];
     _episodeLabel.lineBreakMode=NSLineBreakByClipping;
     _episodeLabel.numberOfLines=1;
     [_episodeLabel setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -292,9 +290,7 @@ static NSString *LumaClockString(double seconds) {
     [self addSubview:_titleStack];
     _lockButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _lockButton.tintColor=LumaTextColor();
-    _lockButton.backgroundColor=[UIColor colorWithWhite:0 alpha:LumaDSControlScrimAlpha];
-    // 圆形图标按钮：直径取控件尺寸，圆角胶囊。
-    _lockButton.layer.cornerRadius=LumaDSRadiusPill;
+    _lockButton.backgroundColor=UIColor.clearColor;
     _lockButton.hidden=YES;
     LumaSetLockSymbol(_lockButton, NO);
     [_lockButton addTarget:self action:@selector(lockPressed) forControlEvents:UIControlEventTouchUpInside];
@@ -310,7 +306,7 @@ static NSString *LumaClockString(double seconds) {
     playConfig.cornerStyle=UIButtonConfigurationCornerStyleCapsule;
     playConfig.baseBackgroundColor=UIColor.clearColor;
     playConfig.baseForegroundColor=LumaTextColor();
-    playConfig.image=[UIImage systemImageNamed:@"pause.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
+    playConfig.image=[UIImage systemImageNamed:@"pause.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:24 weight:UIImageSymbolWeightSemibold]];
     playConfig.contentInsets=NSDirectionalEdgeInsetsZero;
     _remuxPlayPauseButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _remuxPlayPauseButton.configuration=playConfig;
@@ -325,14 +321,14 @@ static NSString *LumaClockString(double seconds) {
     seekConfig.contentInsets=NSDirectionalEdgeInsetsZero;
     _seekBackButton=[UIButton buttonWithType:UIButtonTypeSystem];
     UIButtonConfiguration *backConfig=[seekConfig copy];
-    backConfig.image=[UIImage systemImageNamed:@"gobackward.15" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
+    backConfig.image=[UIImage systemImageNamed:@"gobackward.15" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightMedium]];
     _seekBackButton.configuration=backConfig;
     _seekBackButton.hidden=YES;
     [_seekBackButton addTarget:self action:@selector(seekBackPressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_seekBackButton];
     _seekForwardButton=[UIButton buttonWithType:UIButtonTypeSystem];
     UIButtonConfiguration *forwardConfig=[seekConfig copy];
-    forwardConfig.image=[UIImage systemImageNamed:@"goforward.15" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
+    forwardConfig.image=[UIImage systemImageNamed:@"goforward.15" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightMedium]];
     _seekForwardButton.configuration=forwardConfig;
     _seekForwardButton.hidden=YES;
     [_seekForwardButton addTarget:self action:@selector(seekForwardPressed) forControlEvents:UIControlEventTouchUpInside];
@@ -367,13 +363,13 @@ static NSString *LumaClockString(double seconds) {
     [self addSubview:_remuxTimeline];
     _remuxCurrentLabel=[UILabel new];
     _remuxCurrentLabel.textColor=LumaTextColor();
-    _remuxCurrentLabel.font=LumaMonoFont(LumaDSFontMeta, LumaDSWeightBody);
+    _remuxCurrentLabel.font=LumaMonoFont(13, UIFontWeightMedium);
     _remuxCurrentLabel.textAlignment=NSTextAlignmentRight;
     _remuxCurrentLabel.text=@"00:00";
     [_remuxTimeline addSubview:_remuxCurrentLabel];
     _remuxDurationLabel=[UILabel new];
     _remuxDurationLabel.textColor=LumaTextColor();
-    _remuxDurationLabel.font=LumaMonoFont(LumaDSFontMeta, LumaDSWeightBody);
+    _remuxDurationLabel.font=LumaMonoFont(13, UIFontWeightMedium);
     _remuxDurationLabel.textAlignment=NSTextAlignmentLeft;
     _remuxDurationLabel.text=@"00:00";
     [_remuxTimeline addSubview:_remuxDurationLabel];
@@ -386,7 +382,7 @@ static NSString *LumaClockString(double seconds) {
     [_remuxTimeline addSubview:_remuxTrackBase];
     _remuxBufferFill=[UIView new];
     _remuxBufferFill.userInteractionEnabled=NO;
-    _remuxBufferFill.backgroundColor=[UIColor colorWithWhite:1 alpha:MIN(0.55, LumaDSTrackAlpha * 1.5)];
+    _remuxBufferFill.backgroundColor=[UIColor colorWithWhite:1 alpha:0.40];
     _remuxBufferFill.layer.cornerRadius=1.5;
     [_remuxTimeline addSubview:_remuxBufferFill];
     _remuxSlider=[UISlider new];
@@ -396,6 +392,7 @@ static NSString *LumaClockString(double seconds) {
     [_remuxSlider setMinimumTrackImage:LumaTrackImage(3, LumaTextColor()) forState:UIControlStateNormal];
     [_remuxSlider setMaximumTrackImage:LumaTrackImage(3, UIColor.clearColor) forState:UIControlStateNormal];
     [_remuxSlider setThumbImage:LumaSliderThumbImage(LumaDSSpace3, LumaTextColor()) forState:UIControlStateNormal];
+    [_remuxSlider setThumbImage:LumaSliderThumbImage(16, LumaTextColor()) forState:UIControlStateHighlighted];
     _remuxSlider.continuous=YES;
     [_remuxSlider addTarget:self action:@selector(remuxSliderDown) forControlEvents:UIControlEventTouchDown];
     [_remuxSlider addTarget:self action:@selector(remuxSliderChanged) forControlEvents:UIControlEventValueChanged];
@@ -449,21 +446,20 @@ static NSString *LumaClockString(double seconds) {
 }
 
 - (UIButton *)makeButton:(NSString *)title {
-    UIButtonConfiguration *config = [UIButtonConfiguration tintedButtonConfiguration];
+    UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
     config.title = title;
     config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-    // 胶囊比双字标题宽，水平内边距收紧到 --ds-space-2，文字留单行居中（不换行、不截断）。
-    config.contentInsets = NSDirectionalEdgeInsetsMake(0, LumaDSSpace2, 0, LumaDSSpace2);
+    config.contentInsets = NSDirectionalEdgeInsetsZero;
     config.titleLineBreakMode = NSLineBreakByClipping;
     config.titleAlignment = UIButtonConfigurationTitleAlignmentCenter;
     config.baseForegroundColor = LumaTextColor();
-    config.baseBackgroundColor = [UIColor colorWithWhite:0 alpha:LumaDSControlScrimAlpha];
+    config.baseBackgroundColor = UIColor.clearColor;
     config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{
-        NSFontAttributeName: LumaFont(LumaDSFontMeta, LumaDSWeightControl),
+        NSFontAttributeName: LumaFont(15, UIFontWeightSemibold),
         NSForegroundColorAttributeName: LumaTextColor()}];
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     button.configuration = config;
-    button.titleLabel.font = LumaFont(LumaDSFontMeta, LumaDSWeightControl);
+    button.titleLabel.font = LumaFont(15, UIFontWeightSemibold);
     button.titleLabel.numberOfLines = 1;
     button.titleLabel.lineBreakMode = NSLineBreakByClipping;
     button.titleLabel.textAlignment = NSTextAlignmentCenter;
@@ -473,14 +469,14 @@ static NSString *LumaClockString(double seconds) {
     return button;
 }
 
-// 右上角的小圆形图标按钮（参考图的 AirPlay / 弹幕 / 字幕那一排）。
+// 顶栏辅助操作。
 - (UIButton *)makeIconButton:(NSString *)symbol label:(NSString *)label {
-    UIButtonConfiguration *config = [UIButtonConfiguration tintedButtonConfiguration];
+    UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
     config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
     config.contentInsets = NSDirectionalEdgeInsetsMake(7, 7, 7, 7);
     config.baseForegroundColor = LumaTextColor();
-    config.baseBackgroundColor = [UIColor colorWithWhite:0 alpha:LumaDSControlScrimAlpha];
-    config.image = [UIImage systemImageNamed:symbol];
+    config.baseBackgroundColor = UIColor.clearColor;
+    config.image = LumaControlSymbol(symbol, 18);
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     button.configuration = config;
     button.exclusiveTouch = YES;
@@ -556,14 +552,57 @@ static NSString *LumaClockString(double seconds) {
     self.pipButton.hidden=!self.pipAllowed || !self.controlsConfigured || !self.controlsVisible || self.controlsLocked;
     [self setNeedsLayout];
 }
+- (NSArray<UIView *> *)chromeViews {
+    return @[self.topGradient, self.bottomGradient, self.titleStack, self.remuxCloseButton,
+             self.homeButton, self.pipButton, self.mediaSelectionButton, self.subtitleButton,
+             self.danmuButton, self.lockButton, self.remuxTimeline, self.prevEpisodeButton,
+             self.seekBackButton, self.remuxPlayPauseButton, self.seekForwardButton,
+             self.nextEpisodeButton, self.episodesButton, self.speedButton];
+}
+
+- (CGFloat)visibleAlphaForChrome:(UIView *)view {
+    if (view == self.seekBackButton || view == self.seekForwardButton) {
+        return ((UIButton *)view).enabled ? 1.0 : 0.55;
+    }
+    return 1.0;
+}
+
+- (void)animateControlsVisibility {
+    if (!self.window || self.controlsLocked || UIAccessibilityIsReduceMotionEnabled()) {
+        [self applyControlsVisibility];
+        return;
+    }
+    BOOL show = self.controlsVisible;
+    NSArray<UIView *> *views = self.chromeViews;
+    if (show) {
+        BOOL wasHidden = self.remuxTimeline.hidden;
+        [self syncChromeVisibility];
+        [self layoutIfNeeded];
+        if (wasHidden) for (UIView *v in views) v.alpha = 0;
+    }
+    [UIView animateWithDuration:show ? 0.18 : 0.22 delay:0
+                       options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionCurveEaseInOut
+                    animations:^{
+        for (UIView *v in views) v.alpha = show ? [self visibleAlphaForChrome:v] : 0;
+    } completion:^(BOOL finished) {
+        if (finished && !show && !self.controlsVisible) [self applyControlsVisibility];
+    }];
+}
+
 - (void)applyControlsVisibility {
+    [self syncChromeVisibility];
+    for (UIView *v in self.chromeViews) v.alpha = [self visibleAlphaForChrome:v];
+}
+
+- (void)syncChromeVisibility {
     BOOL hidden=!self.controlsConfigured || !self.controlsVisible || self.controlsLocked;
     self.topGradient.hidden=hidden;
     self.bottomGradient.hidden=hidden;
     self.remuxCloseButton.hidden=hidden;
     self.homeButton.hidden=hidden;
     self.pipButton.hidden=hidden || !self.pipAllowed;
-    self.mediaSelectionButton.hidden=hidden;
+    self.mediaSelectionButton.hidden=hidden || !self.mediaSelectionBlock;
+    self.titleStack.hidden=hidden || (!self.titleLabel.text.length && !self.episodeLabel.text.length);
     self.remuxPlayPauseButton.hidden=hidden;
     self.seekBackButton.hidden=hidden;
     self.seekForwardButton.hidden=hidden;
@@ -592,14 +631,14 @@ static NSString *LumaClockString(double seconds) {
         overlay.controlsHideTimer=nil;
         if(!overlay.window || !overlay.controlsPlaying || overlay.remuxScrubbing || overlay.remuxSeekPending)return;
         overlay.controlsVisible=NO;
-        [overlay applyControlsVisibility];
+        [overlay animateControlsVisibility];
     }];
     [NSRunLoop.mainRunLoop addTimer:self.controlsHideTimer forMode:NSRunLoopCommonModes];
 }
 
 - (void)controlsInteracted {
     self.controlsVisible=YES;
-    [self applyControlsVisibility];
+    [self animateControlsVisibility];
     [self scheduleControlsHide];
 }
 
@@ -621,7 +660,7 @@ static NSString *LumaClockString(double seconds) {
         return;
     }
     self.controlsVisible=!self.controlsVisible;
-    [self applyControlsVisibility];
+    [self animateControlsVisibility];
     [self scheduleControlsHide];
 }
 
@@ -832,7 +871,9 @@ static NSString *LumaClockString(double seconds) {
     NSString *cleanEpisode = [episode isKindOfClass:NSString.class] ? episode : @"";
     self.titleLabel.text = cleanTitle;
     self.episodeLabel.text = cleanEpisode;
-    self.titleStack.hidden = cleanTitle.length == 0 && cleanEpisode.length == 0;
+    self.titleLabel.hidden = !cleanTitle.length;
+    self.episodeLabel.hidden = !cleanEpisode.length;
+    self.titleStack.hidden = !self.controlsVisible || self.controlsLocked || (!cleanTitle.length && !cleanEpisode.length);
     self.titleStack.accessibilityLabel = [NSString stringWithFormat:@"%@ %@", cleanTitle ?: @"", cleanEpisode ?: @""];
     [self setNeedsLayout];
 }
@@ -862,7 +903,7 @@ static NSString *LumaClockString(double seconds) {
     if (config) {
         config.title = title;
         config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{
-            NSFontAttributeName: LumaFont(LumaDSFontMeta, LumaDSWeightControl),
+            NSFontAttributeName: LumaFont(15, UIFontWeightSemibold),
             NSForegroundColorAttributeName: LumaTextColor()}];
         self.speedButton.configuration = config;
     } else {
@@ -999,13 +1040,13 @@ static NSString *LumaClockString(double seconds) {
     BOOL changed=self.controlsPlaying!=playing;
     self.controlsPlaying=playing;
     UIButtonConfiguration *config=self.remuxPlayPauseButton.configuration;
-    config.image=[UIImage systemImageNamed:playing?@"pause.fill":@"play.fill"];
+    config.image=[UIImage systemImageNamed:playing?@"pause.fill":@"play.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:24 weight:UIImageSymbolWeightSemibold]];
     self.remuxPlayPauseButton.configuration=config;
     if(!playing) {
         [self cancelControlsHide];
         if(changed || !self.controlsVisible) {
             self.controlsVisible=YES;
-            [self applyControlsVisibility];
+            [self animateControlsVisibility];
         }
     } else if(changed) [self scheduleControlsHide];
 }
@@ -1068,15 +1109,15 @@ static NSString *LumaClockString(double seconds) {
     CGFloat safeLeft = self.safeAreaInsets.left;
     CGFloat safeRight = self.safeAreaInsets.right;
 
-    // 底部整体再抬 --ds-space-4，避开 Home 手势区；渐变与字幕跟着一起上移。
-    const CGFloat bottomLift = LumaDSSpace4;
+    // 控制区按安全区定位，字幕保持原位置。
+    const CGFloat bottomLift = 0;
     self.topGradient.frame = CGRectMake(0, 0, width, top + 96);
     self.bottomGradient.frame = CGRectMake(0, height - bottom - bottomLift - 176, width, bottom + bottomLift + 176);
     for (UIView *gradient in @[self.topGradient, self.bottomGradient]) {
         gradient.layer.sublayers.firstObject.frame = gradient.bounds;
     }
 
-    self.subtitle.frame = CGRectMake(LumaDSSpace5 + safeLeft, height - bottom - bottomLift - 176, width - LumaDSSpace5 * 2 - safeLeft - safeRight, 90);
+    self.subtitle.frame = CGRectMake(LumaDSSpace5 + safeLeft, height - bottom - LumaDSSpace4 - 176, width - LumaDSSpace5 * 2 - safeLeft - safeRight, 90);
 
     // 顶栏：关闭、主页、片名/集数（居中）、右侧功能图标排（弹幕/字幕/音轨），全部 44pt 圆形、同间距。
     const CGFloat topRowCenterY = top + LumaDSSpace2 + LumaDSControlH / 2;
@@ -1092,9 +1133,9 @@ static NSString *LumaClockString(double seconds) {
         self.homeButton.frame = CGRectMake(leftX, topRowCenterY - iconSize / 2, iconSize, iconSize);
         leftX += iconSize + iconGap;
     }
-    // 右侧：从右往左排（音轨 → 弹幕 → 字幕）。
+    // 从安全区右边缘向内排布。
     CGFloat topIconX = width - safeRight - LumaDSSpace2;
-    for (UIButton *button in @[self.mediaSelectionButton, self.danmuButton, self.subtitleButton, self.pipButton]) {
+    for (UIButton *button in @[self.pipButton, self.mediaSelectionButton, self.subtitleButton, self.danmuButton]) {
         if (button.hidden) continue;
         topIconX -= iconSize;
         button.frame = CGRectMake(topIconX, topRowCenterY - iconSize / 2, iconSize, iconSize);
@@ -1102,10 +1143,16 @@ static NSString *LumaClockString(double seconds) {
     }
     // 片名 + 集数：夹在左侧按钮与右侧按钮之间，居中。
     const CGFloat titleLeft = leftX;
-    const CGFloat titleRight = topIconX + iconGap;
+    const CGFloat titleRight = topIconX;
     if (!self.titleStack.hidden) {
         CGFloat available = MAX(0, titleRight - titleLeft);
-        CGSize fit = [self.titleStack systemLayoutSizeFittingSize:CGSizeMake(10000, UILayoutFittingCompressedSize.height)];
+        CGFloat symmetric = width - 2 * MAX(titleLeft, width - titleRight);
+        if (symmetric >= 140) available = symmetric;
+        CGSize fit = [self.titleStack systemLayoutSizeFittingSize:UILayoutFittingCompressedSize];
+        self.titleLabel.adjustsFontSizeToFitWidth = YES;
+        self.titleLabel.minimumScaleFactor = 0.76;
+        self.episodeLabel.adjustsFontSizeToFitWidth = YES;
+        self.episodeLabel.minimumScaleFactor = 0.8;
         CGFloat stackWidth = MIN(available, fit.width);
         CGFloat centeredX = (width - stackWidth) / 2;
         centeredX = MAX(titleLeft, MIN(centeredX, titleRight - stackWidth));
@@ -1124,9 +1171,9 @@ static NSString *LumaClockString(double seconds) {
         CGFloat panelX = safeLeft + LumaDSSpace3;
         CGFloat y = height - bottom - bottomLift - 104;
         self.remuxTimeline.frame = CGRectMake(panelX, y, panelWidth, 40);
-        self.remuxCurrentLabel.frame = CGRectMake(0, 0, 58, 40);
-        self.remuxDurationLabel.frame = CGRectMake(panelWidth - 58, 0, 58, 40);
-        self.remuxSlider.frame = CGRectMake(64, 0, panelWidth - 128, 40);
+        self.remuxCurrentLabel.frame = CGRectMake(0, 0, 70, 40);
+        self.remuxDurationLabel.frame = CGRectMake(panelWidth - 70, 0, 70, 40);
+        self.remuxSlider.frame = CGRectMake(76, 0, panelWidth - 152, 40);
         // 轨道与滑杆已播放段同宽：两端各让出小圆点半径，3pt 高，垂直居中。
         const CGFloat thumbRadius = LumaDSSpace3 / 2;
         const CGFloat trackHeight = 3;
@@ -1143,23 +1190,23 @@ static NSString *LumaClockString(double seconds) {
 
     // 底部第二行：左侧五个图标按钮等宽等高、间距均匀；右侧 选集、倍速 两个文字钮同高基线对齐。
     const CGFloat controlsCenterY = height - bottom - bottomLift - 38;
-    const CGFloat controlSize = 40;          // 图标 20pt，可见图标同尺寸
-    const CGFloat textWidth = 56;
-    const CGFloat textHeight = LumaDSChipH;
+    const CGFloat controlSize = 44;
+    const CGFloat textWidth = 64;
+    const CGFloat textHeight = controlSize;
     const CGFloat controlGap = LumaDSSpace2; // 五钮同间距，靠左紧凑排
     CGFloat rightX = width - safeRight - LumaDSSpace3;
     if (!self.speedButton.hidden) {
         rightX -= textWidth;
         self.speedButton.frame = CGRectMake(rightX, controlsCenterY - textHeight / 2, textWidth, textHeight);
-        rightX -= LumaDSSpace1; // 两个文字钮间距收紧到 --ds-space-1
+        rightX -= LumaDSSpace2;
     }
     if (!self.episodesButton.hidden) {
         rightX -= textWidth;
         self.episodesButton.frame = CGRectMake(rightX, controlsCenterY - textHeight / 2, textWidth, textHeight);
     }
     // 左侧五个图标钮：紧凑排列、同尺寸同间距，靠左不拉满整行。
-    NSArray *controls = @[self.remuxPlayPauseButton, self.prevEpisodeButton, self.nextEpisodeButton,
-                          self.seekBackButton, self.seekForwardButton];
+    NSArray *controls = @[self.prevEpisodeButton, self.seekBackButton, self.remuxPlayPauseButton,
+                          self.seekForwardButton, self.nextEpisodeButton];
     CGFloat x = safeLeft + LumaDSSpace3;
     for (UIButton *button in controls) {
         if (button.hidden) continue;
@@ -1256,11 +1303,10 @@ static NSString *LumaClockString(double seconds) {
         if (title.length > 8) title = [title substringToIndex:8];
     } else if (!on) title = @"字幕 关";
     UIButtonConfiguration *config = self.subtitleButton.configuration;
-    config.image = [UIImage systemImageNamed:on ? @"captions.bubble.fill" : @"captions.bubble"];
-    config.baseBackgroundColor = [UIColor colorWithWhite:0 alpha:LumaDSControlScrimAlpha];
+    config.image = LumaControlSymbol(on ? @"captions.bubble.fill" : @"captions.bubble", 18);
+    config.baseBackgroundColor = UIColor.clearColor;
     config.baseForegroundColor = LumaTextColor();
     self.subtitleButton.configuration = config;
-    LumaApplyActivePill(self.subtitleButton, on);
     self.subtitleButton.accessibilityLabel = title;
     [self refreshButtonsVisibility];
 }
@@ -1370,11 +1416,10 @@ static NSString *LumaClockString(double seconds) {
 
 - (void)refreshDanmuButton {
     UIButtonConfiguration *config = self.danmuButton.configuration;
-    config.image = [UIImage systemImageNamed:self.danmuOn ? @"character.bubble.fill" : @"character.bubble"];
-    config.baseBackgroundColor = [UIColor colorWithWhite:0 alpha:LumaDSControlScrimAlpha];
+    config.image = LumaControlSymbol(self.danmuOn ? @"character.bubble.fill" : @"character.bubble", 18);
+    config.baseBackgroundColor = UIColor.clearColor;
     config.baseForegroundColor = LumaTextColor();
     self.danmuButton.configuration = config;
-    LumaApplyActivePill(self.danmuButton, self.danmuOn);
     self.danmuButton.accessibilityLabel = self.danmuOn ? @"弹幕" : @"弹幕 关";
     [self refreshButtonsVisibility];
 }
