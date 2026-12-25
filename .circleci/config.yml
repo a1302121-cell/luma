@@ -1,0 +1,73 @@
+version: 2.1
+
+jobs:
+  build:
+    macos:
+      xcode: "27.1.0"
+    resource_class: m2pro.medium
+    steps:
+      - checkout
+      - run:
+          name: Check Xcode and Swift
+          command: |
+            set -eu
+            xcodebuild -version
+            swift --version
+            xcrun --sdk iphoneos --show-sdk-version
+            XCODE_VERSION=$(xcodebuild -version | sed -n 's/^Xcode \([0-9.]*\).*/\1/p' | head -1)
+            SWIFT_VERSION=$(swift --version 2>&1 | sed -nE 's/.*[Ss]wift version ([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/p' | head -1)
+            case "$XCODE_VERSION" in 27.*) ;; *) echo "Xcode 27.x required, got $XCODE_VERSION"; exit 1 ;; esac
+            case "$SWIFT_VERSION" in 6.4*) ;; *) echo "Swift 6.4.x required, got $SWIFT_VERSION"; exit 1 ;; esac
+      - run:
+          name: Check project description
+          command: test -f project.yml
+      - run:
+          name: Install XcodeGen
+          command: brew install xcodegen
+      - run:
+          name: Generate Xcode project
+          command: xcodegen generate
+      - run:
+          name: Resolve Swift packages
+          command: xcodebuild -resolvePackageDependencies -project Luma.xcodeproj -scheme Luma
+      - run:
+          name: Build unsigned iOS app
+          command: |
+            set -o pipefail
+            xcodebuild \
+              -project Luma.xcodeproj \
+              -scheme Luma \
+              -configuration Release \
+              -sdk iphoneos \
+              -destination 'generic/platform=iOS' \
+              -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              build 2>&1 | tee xcodebuild.log
+      - run:
+          name: Package unsigned IPA
+          command: |
+            set -eu
+            APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+            [ -n "$APP" ] || { echo 'No .app artifact found'; exit 1; }
+            VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
+            BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
+            rm -rf Payload
+            mkdir -p Payload
+            cp -R "$APP" Payload/
+            IPA="Luma-${VERSION}-build${BUILD}-unsigned.ipa"
+            rm -f "$IPA"
+            zip -qry "$IPA" Payload
+            ls -l "$IPA"
+            shasum -a 256 "$IPA"
+      - store_artifacts:
+          path: Luma-0.11.91-build133-unsigned.ipa
+          destination: ipa
+      - store_artifacts:
+          path: xcodebuild.log
+          destination: logs
+
+workflows:
+  build:
+    jobs:
+      - build
