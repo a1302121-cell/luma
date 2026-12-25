@@ -1,9 +1,9 @@
 #import "Overlay.h"
 
-// 顶栏统一定义：20pt、Medium 描边，与关闭/主页/字幕图标保持同一线重。
+// 锁定时实心，解锁时使用较轻的线性图标。
 static void LumaSetLockSymbol(UIButton *button, BOOL locked) {
     UIImageSymbolConfiguration *cfg=[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium];
-    UIImage *image=[UIImage systemImageNamed:locked?@"lock.fill":@"lock.open.fill" withConfiguration:cfg];
+    UIImage *image=[UIImage systemImageNamed:locked?@"lock.fill":@"lock.open" withConfiguration:cfg];
     [button setImage:image forState:UIControlStateNormal];
     button.tintColor=[UIColor colorWithWhite:1 alpha:locked ? 1 : 0.75];
 }
@@ -26,17 +26,15 @@ static UIImage *LumaControlSymbol(NSString *name, CGFloat size) {
     return [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightMedium]];
 }
 
-// 细进度条素材：高 3pt、两端圆角（--ds-track 宽度的视觉表达），最小 1px 可拉伸。
-static UIImage *LumaTrackImage(CGFloat height, UIColor *color) {
-    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
-    format.scale = UIScreen.mainScreen.scale;
-    format.opaque = NO;
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(height, height) format:format];
-    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-        [color setFill];
-        [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, height, height) cornerRadius:height / 2] fill];
-    }];
-    return [image resizableImageWithCapInsets:UIEdgeInsetsZero resizingMode:UIImageResizingModeStretch];
+// 禁用色直接写入图像，避免系统调暗与控制层淡入叠加。
+static void LumaInstallEpisodeStyle(UIButton *button) {
+    UIImage *symbol = button.configuration.image;
+    UIImage *disabled = [symbol imageWithTintColor:[UIColor colorWithWhite:1 alpha:0.35] renderingMode:UIImageRenderingModeAlwaysOriginal];
+    button.configurationUpdateHandler = ^(UIButton *sender) {
+        UIButtonConfiguration *config = sender.configuration;
+        config.image = sender.enabled ? symbol : disabled;
+        sender.configuration = config;
+    };
 }
 
 // 小圆点滑块：直径 12pt（--ds-space-3），替代 UISlider 默认椭圆大滑块。
@@ -117,6 +115,7 @@ static NSString *LumaClockString(double seconds) {
 @property (nonatomic, strong) UISlider *remuxSlider;
 @property (nonatomic, strong) UIView *remuxTrackBase;
 @property (nonatomic, strong) UIView *remuxBufferFill;
+@property (nonatomic, strong) UIView *remuxPlayedFill;
 @property (nonatomic, strong) UIStackView *titleStack;
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UILabel *episodeLabel;
@@ -226,8 +225,8 @@ static NSString *LumaClockString(double seconds) {
                            (id)[UIColor colorWithWhite:0 alpha:0.24].CGColor,
                            (id)[UIColor colorWithWhite:0 alpha:0].CGColor]
                         :@[(id)[UIColor colorWithWhite:0 alpha:0].CGColor,
-                           (id)[UIColor colorWithWhite:0 alpha:0.38].CGColor,
-                           (id)[UIColor colorWithWhite:0 alpha:0.78].CGColor];
+                           (id)[UIColor colorWithWhite:0 alpha:0.28].CGColor,
+                           (id)[UIColor colorWithWhite:0 alpha:0.62].CGColor];
         layer.startPoint=CGPointMake(0.5, 0);
         layer.endPoint=CGPointMake(0.5, 1);
         [gradient.layer addSublayer:layer];
@@ -247,7 +246,7 @@ static NSString *LumaClockString(double seconds) {
     [self addSubview:_remuxCloseButton];
     // 主页按钮（参考图：关闭钮右侧的 home 图标）
     UIButtonConfiguration *homeConfig=[closeConfig copy];
-    homeConfig.image=[UIImage systemImageNamed:@"house" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium]];
+    homeConfig.image=LumaControlSymbol(@"house", 17);
     homeConfig.baseForegroundColor=[UIColor colorWithWhite:1 alpha:0.85];
     _homeButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _homeButton.configuration=homeConfig;
@@ -255,7 +254,7 @@ static NSString *LumaClockString(double seconds) {
     [_homeButton addTarget:self action:@selector(homePressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_homeButton];
     UIButtonConfiguration *pipConfig=[homeConfig copy];
-    pipConfig.image=[UIImage systemImageNamed:@"pip.enter" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium]];
+    pipConfig.image=LumaControlSymbol(@"pip.enter", 17);
     _pipButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _pipButton.configuration=pipConfig;
     _pipButton.accessibilityLabel=@"进入画中画";
@@ -306,7 +305,7 @@ static NSString *LumaClockString(double seconds) {
     playConfig.cornerStyle=UIButtonConfigurationCornerStyleCapsule;
     playConfig.baseBackgroundColor=UIColor.clearColor;
     playConfig.baseForegroundColor=LumaTextColor();
-    playConfig.image=[UIImage systemImageNamed:@"pause.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:24 weight:UIImageSymbolWeightSemibold]];
+    playConfig.image=[UIImage systemImageNamed:@"pause.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:26 weight:UIImageSymbolWeightSemibold]];
     playConfig.contentInsets=NSDirectionalEdgeInsetsZero;
     _remuxPlayPauseButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _remuxPlayPauseButton.configuration=playConfig;
@@ -340,6 +339,7 @@ static NSString *LumaClockString(double seconds) {
     _prevEpisodeButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _prevEpisodeButton.configuration=prevConfig;
     _prevEpisodeButton.hidden=YES;
+    LumaInstallEpisodeStyle(_prevEpisodeButton);
     [_prevEpisodeButton addTarget:self action:@selector(previousEpisodePressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_prevEpisodeButton];
     UIButtonConfiguration *nextConfig=[seekConfig copy];
@@ -348,6 +348,7 @@ static NSString *LumaClockString(double seconds) {
     _nextEpisodeButton=[UIButton buttonWithType:UIButtonTypeSystem];
     _nextEpisodeButton.configuration=nextConfig;
     _nextEpisodeButton.hidden=YES;
+    LumaInstallEpisodeStyle(_nextEpisodeButton);
     [_nextEpisodeButton addTarget:self action:@selector(nextEpisodePressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_nextEpisodeButton];
     _episodesButton=[self makeButton:@"选集"];
@@ -373,24 +374,25 @@ static NSString *LumaClockString(double seconds) {
     _remuxDurationLabel.textAlignment=NSTextAlignmentLeft;
     _remuxDurationLabel.text=@"00:00";
     [_remuxTimeline addSubview:_remuxDurationLabel];
-    // 进度条三段：未缓冲（底轨白 12%）＜ 已缓冲（白 --ds-track 30%）＜ 已播放（纯白）；
-    // 滑杆自己只画已播放段，底轨与已缓冲段压在下面（细 3pt，小圆点滑块 12pt）。
+    // 统一绘制三段轨道，UISlider 只负责圆点与原有交互。
     _remuxTrackBase=[UIView new];
     _remuxTrackBase.userInteractionEnabled=NO;
     _remuxTrackBase.backgroundColor=[UIColor colorWithWhite:1 alpha:0.20];
-    _remuxTrackBase.layer.cornerRadius=1.5;
+    _remuxTrackBase.clipsToBounds=YES;
     [_remuxTimeline addSubview:_remuxTrackBase];
     _remuxBufferFill=[UIView new];
     _remuxBufferFill.userInteractionEnabled=NO;
-    _remuxBufferFill.backgroundColor=[UIColor colorWithWhite:1 alpha:0.40];
-    _remuxBufferFill.layer.cornerRadius=1.5;
-    [_remuxTimeline addSubview:_remuxBufferFill];
+    // 白色 20% 底轨上叠加 31.25% 白，合成后为 45%。
+    _remuxBufferFill.backgroundColor=[UIColor colorWithWhite:1 alpha:0.3125];
+    [_remuxTrackBase addSubview:_remuxBufferFill];
+    _remuxPlayedFill=[UIView new];
+    _remuxPlayedFill.backgroundColor=UIColor.whiteColor;
+    [_remuxTrackBase addSubview:_remuxPlayedFill];
     _remuxSlider=[UISlider new];
     _remuxSlider.userInteractionEnabled=YES;
     _remuxSlider.minimumValue=0;
-    // D-04：播放器保持深色中性，进度用白色；轨道用自绘细图，不取系统椭圆滑块。
-    [_remuxSlider setMinimumTrackImage:LumaTrackImage(3, LumaTextColor()) forState:UIControlStateNormal];
-    [_remuxSlider setMaximumTrackImage:LumaTrackImage(3, UIColor.clearColor) forState:UIControlStateNormal];
+    _remuxSlider.minimumTrackTintColor=UIColor.clearColor;
+    _remuxSlider.maximumTrackTintColor=UIColor.clearColor;
     [_remuxSlider setThumbImage:LumaSliderThumbImage(LumaDSSpace3, LumaTextColor()) forState:UIControlStateNormal];
     [_remuxSlider setThumbImage:LumaSliderThumbImage(16, LumaTextColor()) forState:UIControlStateHighlighted];
     _remuxSlider.continuous=YES;
@@ -606,8 +608,10 @@ static NSString *LumaClockString(double seconds) {
     self.remuxPlayPauseButton.hidden=hidden;
     self.seekBackButton.hidden=hidden;
     self.seekForwardButton.hidden=hidden;
-    self.prevEpisodeButton.hidden=hidden || !self.previousEpisodeBlock;
-    self.nextEpisodeButton.hidden=hidden || !self.nextEpisodeBlock;
+    BOOL showPair = !hidden && (self.previousEpisodeBlock || self.nextEpisodeBlock);
+    self.prevEpisodeButton.hidden = self.nextEpisodeButton.hidden = !showPair;
+    self.prevEpisodeButton.enabled = self.previousEpisodeBlock != nil;
+    self.nextEpisodeButton.enabled = self.nextEpisodeBlock != nil;
     self.episodesButton.hidden=hidden || !self.episodesBlock;
     self.remuxTimeline.hidden=hidden;
     self.lockButton.hidden=!self.controlsConfigured || (!self.controlsLocked && !self.controlsVisible);
@@ -741,6 +745,7 @@ static NSString *LumaClockString(double seconds) {
             self.panSeekTarget=target;
             // 横向拖动时滑块与当前时间跟手；播放器 seek 仍只在松手时执行一次。
             [self.remuxSlider setValue:(float)target animated:NO];
+            [self syncTimelineTracks];
             self.remuxCurrentLabel.text=[self remuxTimeString:target];
             double delta=target-self.panSeekStart;
             [self showGestureHint:[NSString stringWithFormat:@"%@ %@  %+d 秒",delta<0?@"«":@"»",LumaClockString(target),(int)lround(delta)] duration:0];
@@ -768,6 +773,7 @@ static NSString *LumaClockString(double seconds) {
         } else if(panSeek) {
             // 取消手势或移动不足以触发跳转时，滑块与时间回到播放位置。
             [self.remuxSlider setValue:(float)self.panSeekStart animated:NO];
+            [self syncTimelineTracks];
             self.remuxCurrentLabel.text=[self remuxTimeString:self.panSeekStart];
         }
         self.panAxis=0;
@@ -816,6 +822,7 @@ static NSString *LumaClockString(double seconds) {
     self.controlsConfigured=YES;
     self.remuxSlider.enabled=timed && !self.remuxSeekPending;
     self.remuxSlider.alpha=self.remuxSlider.enabled?1.0:0.4;
+    [self syncTimelineTracks];
     [self applyControlsVisibility];
     [self updateRemuxPosition:position];
     [self scheduleControlsHide];
@@ -829,6 +836,7 @@ static NSString *LumaClockString(double seconds) {
     self.remuxDurationLabel.text=[self remuxTimeString:duration];
     self.remuxSlider.enabled=!self.remuxSeekPending;
     self.remuxSlider.alpha=self.remuxSlider.enabled?1.0:0.4;
+    [self syncTimelineTracks];
 }
 
 - (void)resetRemuxDuration:(double)duration {
@@ -836,6 +844,7 @@ static NSString *LumaClockString(double seconds) {
     self.remuxDuration=duration;
     self.remuxSlider.maximumValue=(float)MAX(1.0, duration);
     self.remuxSlider.value=0;
+    [self syncTimelineTracks];
     self.remuxDurationLabel.text=[self remuxTimeString:duration];
     self.remuxCurrentLabel.text=[self remuxTimeString:0];
     self.remuxSeekPending=NO;
@@ -843,6 +852,7 @@ static NSString *LumaClockString(double seconds) {
     [self setBuffering:NO];
     self.remuxSlider.enabled=duration>0;
     self.remuxSlider.alpha=duration>0?1.0:0.55;
+    [self syncTimelineTracks];
     self.lastTime=0;
     self.bufferedEnd=0;
     [self setNeedsLayout];
@@ -855,6 +865,7 @@ static NSString *LumaClockString(double seconds) {
     self.lastTime=position;
     if(!self.remuxScrubbing) {
         self.remuxSlider.value=(float)position;
+        [self syncTimelineTracks];
         self.remuxCurrentLabel.text=[self remuxTimeString:position];
     }
 }
@@ -884,6 +895,7 @@ static NSString *LumaClockString(double seconds) {
     if(self.remuxDuration<=0)enabled=NO;
     self.remuxSlider.enabled=enabled;
     self.remuxSlider.alpha=enabled?1.0:0.55;
+    [self syncTimelineTracks];
     self.seekBackButton.enabled=enabled;
     self.seekForwardButton.enabled=enabled;
     self.seekBackButton.alpha=enabled?1.0:0.55;
@@ -1012,16 +1024,19 @@ static NSString *LumaClockString(double seconds) {
 }
 
 - (void)remuxSliderDown {
+    [self syncTimelineTracks];
     if(self.remuxSeekPending){ self.remuxScrubbing=NO; return; }
     [self setBuffering:NO];
     self.remuxScrubbing=YES;
     [self controlsInteracted];
 }
 - (void)remuxSliderChanged {
+    [self syncTimelineTracks];
     self.remuxCurrentLabel.text=[self remuxTimeString:self.remuxSlider.value];
     [self cancelControlsHide];
 }
 - (void)remuxSliderUp {
+    [self syncTimelineTracks];
     if(!self.remuxScrubbing)return;
     self.remuxScrubbing=NO;
     double target=MAX(0,MIN(self.remuxDuration,self.remuxSlider.value));
@@ -1040,7 +1055,7 @@ static NSString *LumaClockString(double seconds) {
     BOOL changed=self.controlsPlaying!=playing;
     self.controlsPlaying=playing;
     UIButtonConfiguration *config=self.remuxPlayPauseButton.configuration;
-    config.image=[UIImage systemImageNamed:playing?@"pause.fill":@"play.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:24 weight:UIImageSymbolWeightSemibold]];
+    config.image=[UIImage systemImageNamed:playing?@"pause.fill":@"play.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:26 weight:UIImageSymbolWeightSemibold]];
     self.remuxPlayPauseButton.configuration=config;
     if(!playing) {
         [self cancelControlsHide];
@@ -1098,6 +1113,22 @@ static NSString *LumaClockString(double seconds) {
 - (void)stopLink {
     [self.link invalidate];
     self.link = nil;
+}
+
+- (void)syncTimelineTracks {
+    UISlider *slider = self.remuxSlider;
+    if (CGRectGetWidth(slider.bounds) <= 0) return;
+    CGRect track = [slider trackRectForBounds:slider.bounds];
+    CGFloat start = CGRectGetMidX([slider thumbRectForBounds:slider.bounds trackRect:track value:slider.minimumValue]);
+    CGFloat end = CGRectGetMidX([slider thumbRectForBounds:slider.bounds trackRect:track value:slider.maximumValue]);
+    CGFloat width = fabs(end - start);
+    double played = slider.maximumValue > 0 ? slider.value / slider.maximumValue : 0;
+    double buffer = self.remuxDuration > 0 ? MAX(0, MIN(1, self.bufferedEnd / self.remuxDuration)) : 0;
+    self.remuxTrackBase.frame = CGRectMake(CGRectGetMinX(slider.frame) + MIN(start,end), CGRectGetMinY(slider.frame) + CGRectGetMidY(track) - 1.5, width, 3);
+    self.remuxTrackBase.layer.cornerRadius = 1.5;
+    self.remuxBufferFill.frame = CGRectMake(end < start ? width*(1-buffer) : 0, 0, width*buffer, 3);
+    self.remuxPlayedFill.frame = CGRectMake(end < start ? width*(1-played) : 0, 0, width*played, 3);
+    self.remuxPlayedFill.alpha = slider.alpha;
 }
 
 - (void)layoutSubviews {
@@ -1174,18 +1205,7 @@ static NSString *LumaClockString(double seconds) {
         self.remuxCurrentLabel.frame = CGRectMake(0, 0, 70, 40);
         self.remuxDurationLabel.frame = CGRectMake(panelWidth - 70, 0, 70, 40);
         self.remuxSlider.frame = CGRectMake(76, 0, panelWidth - 152, 40);
-        // 轨道与滑杆已播放段同宽：两端各让出小圆点半径，3pt 高，垂直居中。
-        const CGFloat thumbRadius = LumaDSSpace3 / 2;
-        const CGFloat trackHeight = 3;
-        CGFloat trackX = CGRectGetMinX(self.remuxSlider.frame) + thumbRadius;
-        CGFloat trackW = MAX(0, CGRectGetWidth(self.remuxSlider.frame) - thumbRadius * 2);
-        CGFloat trackY = CGRectGetMidY(self.remuxSlider.frame) - trackHeight / 2;
-        self.remuxTrackBase.frame = CGRectMake(trackX, trackY, trackW, trackHeight);
-        double ratio = self.remuxDuration > 0 ? MAX(0, MIN(1, self.bufferedEnd / self.remuxDuration)) : 0;
-        self.remuxBufferFill.hidden = ratio <= 0;
-        self.remuxBufferFill.frame = CGRectMake(trackX, trackY, trackW * ratio, trackHeight);
-        self.remuxTrackBase.layer.cornerRadius = trackHeight / 2;
-        self.remuxBufferFill.layer.cornerRadius = trackHeight / 2;
+        [self syncTimelineTracks];
     }
 
     // 底部第二行：左侧五个图标按钮等宽等高、间距均匀；右侧 选集、倍速 两个文字钮同高基线对齐。

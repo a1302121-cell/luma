@@ -1364,11 +1364,10 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 
 - (void)applyEpisodeControlsToOverlay:(LumaOverlay *)overlay {
     if(!overlay) return;
-    BOOL hasEpisodes=self.episodeItems.count>1;
     BOOL canPick=[self syncEmbyEpisodeDrawer];
     __weak LumaRoot *weakSelf=self;
-    overlay.previousEpisodeBlock = hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:-1];} : nil;
-    overlay.nextEpisodeBlock = hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:1];} : nil;
+    overlay.previousEpisodeBlock = (canPick && [self episodeIdAtOffset:-1].length) ? ^{[weakSelf playEpisodeAtOffset:-1];} : nil;
+    overlay.nextEpisodeBlock = (canPick && [self episodeIdAtOffset:1].length) ? ^{[weakSelf playEpisodeAtOffset:1];} : nil;
     overlay.episodesBlock = canPick ? ^{[weakSelf showEpisodesPicker];} : nil;
 }
 #pragma mark - 锁屏与控制中心
@@ -1639,13 +1638,12 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
 
 - (void)applyEpisodeControlsToAether:(LumaAetherScreen *)screen {
     if(!screen) return;
-    BOOL hasEpisodes=self.episodeItems.count>1;
     BOOL canPick=[self syncEmbyEpisodeDrawer];
     __weak LumaRoot *weakSelf=self;
-    [screen updateEpisodeControlsWithAvailable:hasEpisodes
+    [screen updateEpisodeControlsWithAvailable:canPick
                                     onEpisodes:canPick ? ^{[weakSelf showEpisodesPicker];} : nil
-                                    onPrevious:hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:-1];} : nil
-                                        onNext:hasEpisodes ? ^{[weakSelf playEpisodeAtOffset:1];} : nil];
+                                    onPrevious:(canPick && [self episodeIdAtOffset:-1].length) ? ^{[weakSelf playEpisodeAtOffset:-1];} : nil
+                                        onNext:(canPick && [self episodeIdAtOffset:1].length) ? ^{[weakSelf playEpisodeAtOffset:1];} : nil];
 }
 
 - (void)finishEpisodeSwitch {

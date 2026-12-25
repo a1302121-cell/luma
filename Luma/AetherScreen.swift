@@ -321,8 +321,8 @@ public final class LumaAetherScreen: UIViewController {
 
     private func applyEpisodeControls() {
         overlay.episodesBlock = episodesAvailable ? { [weak self] in self?.onEpisodes?() } : nil
-        overlay.previousEpisodeBlock = episodesAvailable ? { [weak self] in self?.onPreviousEpisode?() } : nil
-        overlay.nextEpisodeBlock = episodesAvailable ? { [weak self] in self?.onNextEpisode?() } : nil
+        overlay.previousEpisodeBlock = episodesAvailable && onPreviousEpisode != nil ? { [weak self] in self?.onPreviousEpisode?() } : nil
+        overlay.nextEpisodeBlock = episodesAvailable && onNextEpisode != nil ? { [weak self] in self?.onNextEpisode?() } : nil
     }
 
     // MARK: - 音轨 / 字幕
