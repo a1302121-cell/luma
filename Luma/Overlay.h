@@ -24,8 +24,6 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)addSubtitleTrack:(NSString *)text title:(NSString *)title isDefault:(BOOL)isDefault;
 // 清空所有字幕轨道。
 - (void)clearSubtitles;
-// AET 内核当前时间点的字幕文本；nil 表示未启用 AET 字幕。
-- (void)setAetherSubtitleText:(nullable NSString *)text;
 // 弹幕条目：t（秒）、mode（1 滚动 / 4 底部 / 5 顶部）、color（0xRRGGBB）、text。
 - (void)loadDanmu:(NSArray<NSDictionary *> *)items;
 // 由播放器周期回调推进时间轴；rate 为 0 表示暂停。
