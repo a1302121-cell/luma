@@ -104,6 +104,7 @@ public final class LumaAetherScreen: UIViewController {
             guard let self else { done(false); return }
             self.restoreScreen(done)
         }
+        pip.handedBack = { [weak self] in self?.revealPlayer() }
         pip.closed = { [weak self] in
             guard let self else { return }
             self.closedPiP = true
@@ -128,9 +129,50 @@ public final class LumaAetherScreen: UIViewController {
     private var leaving = false
     private var pendingReturn: ((Bool) -> Void)?
 
+    // AVKit can still own the video layer when UIKit presents the player.
+    // Keep the outgoing page above its placeholder, never cover the system PiP.
+    private lazy var playbackArtwork: MPMediaItemArtwork? = {
+        guard let icon = UIImage(named: "Icon.png") else { return nil }
+        return MPMediaItemArtwork(boundsSize: icon.size) { _ in icon }
+    }()
+
+    private final class PageCover: UIView {
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let page = subviews.first, page.bounds.width > 0, page.bounds.height > 0 else { return }
+            let scale = max(bounds.width / page.bounds.width, bounds.height / page.bounds.height)
+            page.transform = CGAffineTransform(scaleX: scale, y: scale)
+            page.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        }
+    }
+    private var returnCover: UIView?
+    private func coverHandoff(from host: UIViewController) {
+        guard kernel?.manualPiP.handingBack == true,
+              let snapshot = host.view.snapshotView(afterScreenUpdates: false) else { return }
+        returnCover?.removeFromSuperview()
+        let cover = PageCover(frame: view.bounds)
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        cover.clipsToBounds = true
+        cover.isUserInteractionEnabled = false
+        cover.accessibilityElementsHidden = true
+        cover.backgroundColor = host.view.backgroundColor ?? .black
+        cover.addSubview(snapshot)
+        view.addSubview(cover)
+        returnCover = cover
+    }
+
+    private func revealPlayer() {
+        guard let cover = returnCover else { return }
+        returnCover = nil
+        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.16,
+                       delay: 0, options: [.curveEaseOut, .allowUserInteraction],
+                       animations: { cover.alpha = 0 }, completion: { _ in cover.removeFromSuperview() })
+    }
+
     private func parkForPiP() {
         guard !didReportClose, !pipParked, !isBeingDismissed,
               let host = presentingViewController else { return }
+        revealPlayer()
         pipHost = host
         closedPiP = false
         pipParked = true
@@ -157,12 +199,20 @@ public final class LumaAetherScreen: UIViewController {
         guard pipParked else { done(viewIfLoaded?.window != nil && !isBeingDismissed); return }
         guard let host = pipHost, host.viewIfLoaded?.window != nil,
               host.presentedViewController == nil else { done(false); return }
+        coverHandoff(from: host)
         pipParked = false
         onParkChange?(false)
         UIApplication.shared.isIdleTimerDisabled = true
         host.present(self, animated: false) { [weak self] in
             self?.view.layoutIfNeeded()
             done(self?.viewIfLoaded?.window != nil)
+            // A missing stop callback must never leave the controls covered.
+            if let cover = self?.returnCover {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak cover] in
+                    guard let self, let cover, self.returnCover === cover else { return }
+                    self.revealPlayer()
+                }
+            }
         }
     }
 
@@ -464,6 +514,10 @@ extension LumaAetherScreen: LumaAetherKernelDelegate {
         var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
         info[MPMediaItemPropertyTitle] = itemTitle ?? "映屿 Luma"
         info[MPMediaItemPropertyArtist] = "映屿 Luma"
+        info[MPNowPlayingInfoPropertyMediaType] = MPNowPlayingInfoMediaType.video.rawValue
+        if info[MPMediaItemPropertyArtwork] == nil, let playbackArtwork {
+            info[MPMediaItemPropertyArtwork] = playbackArtwork
+        }
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = lastPosition
         info[MPNowPlayingInfoPropertyPlaybackRate] = lastPlaying ? playbackRate : 0
         if lastDuration > 0 { info[MPMediaItemPropertyPlaybackDuration] = lastDuration }

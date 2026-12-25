@@ -38,6 +38,8 @@ final class LumaAetherPiP: NSObject, @preconcurrency AVPictureInPictureControlle
         }
         started?()
     }
+    var handingBack: Bool { busy && controller?.isPictureInPictureActive == true }
+    var handedBack: (() -> Void)?
     var closed: (() -> Void)?
 
     func loadedSource(_ engine: AetherEngine) {
@@ -98,7 +100,7 @@ final class LumaAetherPiP: NSObject, @preconcurrency AVPictureInPictureControlle
         if busy || controller?.isPictureInPictureActive == true { controller?.stopPictureInPicture() }
         controller = nil
         source = nil
-        if busy { engine?.pictureInPictureActive = false }
+        if busy { engine?.pictureInPictureActive = false; handedBack?() }
         busy = false
         restoring = false
     }
@@ -148,6 +150,7 @@ final class LumaAetherPiP: NSObject, @preconcurrency AVPictureInPictureControlle
         busy = false
         restoring = false
         engine?.pictureInPictureActive = false
+        handedBack?()
         if pause { closed?() }
     }
 }
