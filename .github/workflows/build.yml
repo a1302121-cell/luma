@@ -16,7 +16,7 @@ permissions:
 jobs:
   toolchain:
     name: 工具链检查
-    runs-on: xcode-27
+    runs-on: macos-26
     outputs:
       xcode_version: ${{ steps.report.outputs.xcode_version }}
       swift_version: ${{ steps.report.outputs.swift_version }}
@@ -60,7 +60,7 @@ jobs:
   build:
     name: 真机构建 IPA
     needs: toolchain
-    runs-on: xcode-27
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
 
