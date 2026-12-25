@@ -15,9 +15,10 @@ final class LumaTrackPanel: UIView {
     private let closeButton = UIButton(type: .system)
     private var opened = false
 
-    init(kind: Kind, tracks: [[String: Any]]) {
+    init(kind: Kind, tracks: [[String: Any]], selectedIndex: Int? = nil) {
         self.kind = kind
         super.init(frame: .zero)
+        self.selectedIndex = selectedIndex
         backgroundColor = .clear
         backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.48)
         backdrop.addTarget(self, action: #selector(close), for: .touchUpInside)
@@ -126,7 +127,21 @@ extension LumaTrackPanel: UITableViewDataSource, UITableViewDelegate {
         cell.apply(title: row.title, detail: row.detail, selected: selectedIndex == row.index && row.index != nil && row.index! >= 0, disabled: isDisabled, action: isAction)
         return cell
     }
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+    func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        let row = rows[indexPath.row]
+        let textWidth = max(140, tableView.bounds.width - 12 - 36 - 26)
+        let titleRect = (row.title as NSString).boundingRect(with: CGSize(width: textWidth, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: UIFont.systemFont(ofSize: 15, weight: .medium)], context: nil)
+        let titleLines = max(1, Int(ceil(titleRect.height / 18)))
+        let detailLines: Int
+        if row.detail.isEmpty { detailLines = 0 }
+        else {
+            let detailRect = (row.detail as NSString).boundingRect(with: CGSize(width: textWidth, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: UIFont.systemFont(ofSize: 12, weight: .regular)], context: nil)
+            detailLines = max(1, Int(ceil(detailRect.height / 15)))
+        }
+        return max(58, 20 + CGFloat(titleLines * 18) + (detailLines > 0 ? CGFloat(detailLines * 15 + 3) : 0))
+    }
+
+
         let index = rows[indexPath.row].index
         if index == -1 { onImport?(); return }
         guard index != -999 else { return }
