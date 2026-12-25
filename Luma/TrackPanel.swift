@@ -16,6 +16,10 @@ final class LumaTrackPanel: UIView {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.refreshSelection() }
     }
     private let backdrop = UIControl()
+    private let shadow = UIView()
+    private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+    private let tint = UIView()
+    private let closeDisc = UIView()
     private let panel = UIView()
     private let table = UITableView(frame: .zero, style: .plain)
     private let titleLabel = UILabel()
@@ -28,19 +32,33 @@ final class LumaTrackPanel: UIView {
         super.init(frame: .zero)
         self.selectedIndex = readSelection()
         backgroundColor = .clear
-        backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.48)
+        backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.12)
+        backdrop.alpha = 0
         backdrop.addTarget(self, action: #selector(close), for: .touchUpInside)
         addSubview(backdrop)
-        panel.backgroundColor = UIColor(red: 0.075, green: 0.085, blue: 0.105, alpha: 0.98)
-        panel.layer.cornerRadius = 18
-        panel.layer.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner]
+        shadow.layer.shadowColor = UIColor.black.cgColor
+        shadow.layer.shadowOpacity = 0.22
+        shadow.layer.shadowRadius = 16
+        shadow.layer.shadowOffset = CGSize(width: 0, height: 5)
+        addSubview(shadow)
+        shadow.addSubview(panel)
+        panel.layer.cornerRadius = 22
+        panel.layer.cornerCurve = .continuous
+        panel.layer.borderColor = UIColor.white.withAlphaComponent(0.10).cgColor
+        panel.layer.borderWidth = 0.5
         panel.clipsToBounds = true
-        addSubview(panel)
+        panel.addSubview(glass)
+        // Dark material already darkens the video; only tint the background.
+        tint.backgroundColor = UIColor.black.withAlphaComponent(0.36)
+        panel.addSubview(tint)
+        closeDisc.backgroundColor = UIColor.white.withAlphaComponent(0.08)
+        closeDisc.layer.cornerRadius = 14
+        panel.addSubview(closeDisc)
         titleLabel.text = kind == .audio ? "音轨" : "字幕"
         titleLabel.font = .systemFont(ofSize: 18, weight: .semibold)
         titleLabel.textColor = .white
         panel.addSubview(titleLabel)
-        closeButton.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .regular)), for: .normal)
+        closeButton.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .regular)), for: .normal)
         closeButton.tintColor = UIColor.white.withAlphaComponent(0.85)
         closeButton.accessibilityLabel = "关闭面板"
         closeButton.addTarget(self, action: #selector(close), for: .touchUpInside)
@@ -107,13 +125,30 @@ final class LumaTrackPanel: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         backdrop.frame = bounds
-        let width = min(390, bounds.width * 0.42)
-        let x = opened ? bounds.width - width : bounds.width
-        panel.frame = CGRect(x: x, y: 0, width: width, height: bounds.height)
-        let usable = width - safeAreaInsets.right
-        titleLabel.frame = CGRect(x: 30, y: safeAreaInsets.top + 16, width: usable - 90, height: 28)
-        closeButton.frame = CGRect(x: usable - 56, y: safeAreaInsets.top + 8, width: 44, height: 44)
-        table.frame = CGRect(x: 0, y: titleLabel.frame.maxY + 12, width: usable, height: bounds.height - titleLabel.frame.maxY - 12 - safeAreaInsets.bottom)
+        let safe = bounds.inset(by: safeAreaInsets)
+        let width = floor(min(max(1, safe.width - 24), min(320, max(230, bounds.width * 0.28))))
+        let top = safe.minY + max(12, min(55, safe.height * 0.13))
+        let limit = max(0, safe.maxY - top - 24 - 68)
+        var content: CGFloat = 0
+        for i in rows.indices {
+            content += rowHeight(i, width: width)
+            if content > limit { break }
+        }
+        let height = min(content, limit)
+        let right = max(20, safeAreaInsets.right)
+        shadow.frame = CGRect(x: opened ? bounds.maxX - right - width : bounds.maxX + 32,
+                              y: top, width: width, height: height + 68)
+        shadow.layer.shadowPath = UIBezierPath(roundedRect: shadow.bounds, cornerRadius: 22).cgPath
+        panel.frame = shadow.bounds
+        glass.frame = panel.bounds
+        tint.frame = panel.bounds
+        titleLabel.frame = CGRect(x: 22, y: 15, width: width - 80, height: 28)
+        closeButton.frame = CGRect(x: width - 52, y: 7, width: 44, height: 44)
+        closeDisc.frame = closeButton.frame.insetBy(dx: 8, dy: 8)
+        let resized = table.bounds.width != width
+        table.frame = CGRect(x: 0, y: 56, width: width, height: height)
+        table.isScrollEnabled = content > limit
+        if resized { table.reloadData() }
     }
     func present(in host: UIView) {
         DispatchQueue.main.async { [weak self] in self?.refreshSelection() }
@@ -145,8 +180,11 @@ extension LumaTrackPanel: UITableViewDataSource, UITableViewDelegate {
         return cell
     }
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        let row = rows[indexPath.row]
-        let textWidth = max(1, tableView.bounds.width - 24 - 36 - 26)
+        return rowHeight(indexPath.row, width: tableView.bounds.width)
+    }
+    private func rowHeight(_ index: Int, width: CGFloat) -> CGFloat {
+        let row = rows[index]
+        let textWidth = max(1, width - 24 - 28 - 26)
         let titleRect = (row.title as NSString).boundingRect(with: CGSize(width: textWidth, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: UIFont.systemFont(ofSize: 15, weight: .medium)], context: nil)
         let titleLines = max(1, Int(ceil(titleRect.height / 18)))
         let detailLines: Int
@@ -155,7 +193,7 @@ extension LumaTrackPanel: UITableViewDataSource, UITableViewDelegate {
             let detailRect = (row.detail as NSString).boundingRect(with: CGSize(width: textWidth, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: UIFont.systemFont(ofSize: 12, weight: .regular)], context: nil)
             detailLines = max(1, Int(ceil(detailRect.height / 15)))
         }
-        return max(58, 28 + CGFloat(titleLines * 18) + (detailLines > 0 ? CGFloat(detailLines * 15 + 3) : 0))
+        return max(54, 28 + CGFloat(titleLines * 18) + (detailLines > 0 ? CGFloat(detailLines * 15 + 3) : 0))
     }
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         let index = rows[indexPath.row].index
@@ -184,7 +222,7 @@ private final class LumaTrackCell: UITableViewCell {
     func apply(title: String, detail text: String, selected: Bool, disabled: Bool, action: Bool) {
         name.text = title; detail.text = text; detail.isHidden = text.isEmpty
         name.textColor = UIColor.white.withAlphaComponent(disabled ? 0.48 : 1)
-        card.backgroundColor = selected ? UIColor.white.withAlphaComponent(0.15) : UIColor.white.withAlphaComponent(0.045)
+        card.backgroundColor = selected ? UIColor.white.withAlphaComponent(0.10) : .clear
         isUserInteractionEnabled = !disabled
         accessibilityTraits = disabled ? [.staticText] : (selected ? [.button, .selected] : [.button])
         if disabled { card.backgroundColor = .clear }
@@ -197,12 +235,12 @@ private final class LumaTrackCell: UITableViewCell {
     }
     override func layoutSubviews() {
         super.layoutSubviews()
-        let inset: CGFloat = 18
+        let inset: CGFloat = 14
         card.frame = CGRect(x: 12, y: 3, width: contentView.bounds.width - 24, height: contentView.bounds.height - 6)
-        let markWidth: CGFloat = mark.isHidden ? 0 : 26
+        let markWidth: CGFloat = 26
         name.frame = CGRect(x: inset, y: detail.isHidden ? 0 : 10, width: card.bounds.width - inset * 2 - markWidth, height: name.sizeThatFits(CGSize(width: card.bounds.width - inset * 2 - markWidth, height: .greatestFiniteMagnitude)).height)
         if detail.isHidden { name.center.y = card.bounds.midY }
         else { detail.frame = CGRect(x: inset, y: name.frame.maxY + 3, width: card.bounds.width - inset * 2 - markWidth, height: detail.sizeThatFits(CGSize(width: card.bounds.width - inset * 2 - markWidth, height: .greatestFiniteMagnitude)).height) }
-        mark.frame = CGRect(x: card.bounds.width - 42, y: (card.bounds.height - 22) / 2, width: 22, height: 22)
+        mark.frame = CGRect(x: card.bounds.width - 36, y: (card.bounds.height - 22) / 2, width: 22, height: 22)
     }
 }
