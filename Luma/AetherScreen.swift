@@ -104,6 +104,7 @@ public final class LumaAetherScreen: UIViewController {
             guard let self else { done(false); return }
             self.restoreScreen(done)
         }
+        pip.handedBack = { [weak self] in self?.restoreHiddenRestoreHost() }
         pip.closed = { [weak self] in
             guard let self else { return }
             self.closedPiP = true
@@ -117,6 +118,7 @@ public final class LumaAetherScreen: UIViewController {
 
     public override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        restoreHiddenRestoreHost()
         guard !pipParked else { return }
         finishSession()
     }
@@ -127,6 +129,10 @@ public final class LumaAetherScreen: UIViewController {
     private var closedPiP = false
     private var leaving = false
     private var pendingReturn: ((Bool) -> Void)?
+    // While AVKit is handing the active PiP back, hide the presenting detail page
+    // so it cannot flash through the player during orientation/layout handoff.
+    private weak var hiddenRestoreHost: UIViewController?
+    private var hiddenRestoreHostAlpha: CGFloat?
 
     // AVKit can still own the video layer when UIKit presents the player.
     // Keep the outgoing page above its placeholder, never cover the system PiP.
@@ -154,6 +160,13 @@ public final class LumaAetherScreen: UIViewController {
         }
     }
 
+    private func restoreHiddenRestoreHost() {
+        guard let host = hiddenRestoreHost else { return }
+        host.viewIfLoaded?.alpha = hiddenRestoreHostAlpha ?? 1
+        hiddenRestoreHost = nil
+        hiddenRestoreHostAlpha = nil
+    }
+
     private func restoreScreen(_ done: @escaping (Bool) -> Void) {
         guard !didReportClose else { done(false); return }
         if leaving {
@@ -164,12 +177,19 @@ public final class LumaAetherScreen: UIViewController {
         guard pipParked else { done(viewIfLoaded?.window != nil && !isBeingDismissed); return }
         guard let host = pipHost, host.viewIfLoaded?.window != nil,
               host.presentedViewController == nil else { done(false); return }
+        if kernel?.manualPiP.handingBack == true, hiddenRestoreHost == nil {
+            hiddenRestoreHost = host
+            hiddenRestoreHostAlpha = host.view.alpha
+            host.view.alpha = 0
+        }
         pipParked = false
         onParkChange?(false)
         UIApplication.shared.isIdleTimerDisabled = true
         host.present(self, animated: false) { [weak self] in
             self?.view.layoutIfNeeded()
-            done(self?.viewIfLoaded?.window != nil)
+            let ok = self?.viewIfLoaded?.window != nil
+            if !ok { self?.restoreHiddenRestoreHost() }
+            done(ok)
         }
     }
 
