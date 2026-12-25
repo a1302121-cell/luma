@@ -104,7 +104,11 @@ public final class LumaAetherScreen: UIViewController {
             guard let self else { done(false); return }
             self.restoreScreen(done)
         }
-        pip.handedBack = { [weak self] in self?.restoreHiddenRestoreHost() }
+        pip.handedBack = {
+            // Keep the presenting page hidden until the fullscreen player is
+            // fully dismissed. Restoring it on PiP didStop causes a one-frame
+            // detail-page flash during AVKit's handoff.
+        }
         pip.closed = { [weak self] in
             guard let self else { return }
             self.closedPiP = true
