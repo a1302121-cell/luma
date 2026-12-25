@@ -134,6 +134,8 @@ static NSString *LumaClockString(double seconds) {
 @property (nonatomic) BOOL remuxScrubbing;
 @property (nonatomic) BOOL controlsConfigured;
 @property (nonatomic) BOOL controlsVisible;
+@property (nonatomic) BOOL trackPanelVisible;
+@property (nonatomic) BOOL trackPanelPriorControlsVisible;
 @property (nonatomic) BOOL controlsPlaying;
 @property (nonatomic) BOOL remuxSeekPending;
 @property (nonatomic, strong) UIActivityIndicatorView *bufferingSpinner;
@@ -567,6 +569,16 @@ static NSString *LumaClockString(double seconds) {
              self.nextEpisodeButton, self.episodesButton, self.speedButton];
 }
 
+- (void)setTrackPanelVisible:(BOOL)visible {
+    if (_trackPanelVisible == visible) return;
+    if (visible) self.trackPanelPriorControlsVisible = self.controlsVisible;
+    _trackPanelVisible = visible;
+    [self cancelControlsHide];
+    self.controlsVisible = visible ? NO : self.trackPanelPriorControlsVisible;
+    [self animateControlsVisibility];
+    if (!visible && self.controlsVisible) [self scheduleControlsHide];
+}
+
 - (CGFloat)visibleAlphaForChrome:(UIView *)view {
     if (view == self.seekBackButton || view == self.seekForwardButton) {
         return ((UIButton *)view).enabled ? 1.0 : 0.55;
@@ -631,7 +643,7 @@ static NSString *LumaClockString(double seconds) {
 
 - (void)scheduleControlsHide {
     [self cancelControlsHide];
-    if(!self.window || !self.controlsConfigured || !self.controlsVisible ||
+    if (!self.window || !self.controlsConfigured || !self.controlsVisible || self.trackPanelVisible ||
        !self.controlsPlaying || self.remuxScrubbing || self.remuxSeekPending)return;
     __weak typeof(self) weakSelf=self;
     self.controlsHideTimer=[NSTimer timerWithTimeInterval:4 repeats:NO block:^(NSTimer *timer){
@@ -646,6 +658,7 @@ static NSString *LumaClockString(double seconds) {
 }
 
 - (void)controlsInteracted {
+    if (self.trackPanelVisible) return;
     self.controlsVisible=YES;
     [self animateControlsVisibility];
     [self scheduleControlsHide];
@@ -1070,6 +1083,7 @@ static NSString *LumaClockString(double seconds) {
     UIButtonConfiguration *config=self.remuxPlayPauseButton.configuration;
     config.image=LumaRegularSymbol(playing?@"pause.fill":@"play.fill", 24);
     self.remuxPlayPauseButton.configuration=config;
+    if (self.trackPanelVisible) return;
     if(!playing) {
         [self cancelControlsHide];
         if(changed || !self.controlsVisible) {

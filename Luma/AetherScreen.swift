@@ -350,12 +350,14 @@ public final class LumaAetherScreen: UIViewController {
             if audio { kernel.selectAudioTrack(at: id) }
             else { kernel.selectSubtitleTrack(at: id) }
         }
+        panel.onDismiss = { [weak overlay] in overlay?.setTrackPanelVisible(false) }
         if !audio {
             panel.onImport = { [weak self, weak panel] in
-                panel?.removeFromSuperview()
+                panel?.dismiss()
                 self?.presentSubtitlePicker()
             }
         }
+        overlay.setTrackPanelVisible(true)
         panel.present(in: host)
     }
 

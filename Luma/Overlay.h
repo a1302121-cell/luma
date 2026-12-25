@@ -10,6 +10,7 @@ NS_ASSUME_NONNULL_BEGIN
 // 音轨与字幕分别打开独立选择面板；旧合并入口保留给 APV。
 @property (nonatomic, copy, nullable) void (^mediaSelectionBlock)(void);
 @property (nonatomic, copy, nullable) void (^subtitleSelectionBlock)(void);
+- (void)setTrackPanelVisible:(BOOL)visible;
 
 // 倍速入口：设置后右上角出现倍速按钮，点击循环 1× → 1.25× → 1.5× → 2×。
 @property (nonatomic, copy, nullable) void (^speedBlock)(double rate);

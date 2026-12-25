@@ -5,6 +5,7 @@ final class LumaTrackPanel: UIView {
     enum Kind { case audio, subtitles }
     var onSelect: ((Int?) -> Void)?
     var onImport: (() -> Void)?
+    var onDismiss: (() -> Void)?
     private let kind: Kind
     private var rows: [(title: String, detail: String, index: Int?)] = []
     private var selectedIndex: Int?
@@ -55,7 +56,7 @@ final class LumaTrackPanel: UIView {
         closeDisc.layer.cornerRadius = 14
         panel.addSubview(closeDisc)
         titleLabel.text = kind == .audio ? "音轨" : "字幕"
-        titleLabel.font = .systemFont(ofSize: 18, weight: .semibold)
+        titleLabel.font = .systemFont(ofSize: 17, weight: .semibold)
         titleLabel.textColor = .white
         panel.addSubview(titleLabel)
         closeButton.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .regular)), for: .normal)
@@ -162,10 +163,11 @@ final class LumaTrackPanel: UIView {
             self.setNeedsLayout(); self.layoutIfNeeded()
         }
     }
+    func dismiss() { close() }
     @objc private func close() {
         guard opened else { return }
         opened = false
-        UIView.animate(withDuration: 0.2, animations: { self.backdrop.alpha = 0; self.setNeedsLayout(); self.layoutIfNeeded() }) { _ in self.removeFromSuperview() }
+        UIView.animate(withDuration: 0.2, animations: { self.backdrop.alpha = 0; self.setNeedsLayout(); self.layoutIfNeeded() }) { _ in self.removeFromSuperview(); self.onDismiss?() }
     }
 }
 
@@ -183,6 +185,7 @@ extension LumaTrackPanel: UITableViewDataSource, UITableViewDelegate {
         return rowHeight(indexPath.row, width: tableView.bounds.width)
     }
     private func rowHeight(_ index: Int, width: CGFloat) -> CGFloat {
+        if rows[index].index == -999 { return 40 }
         let row = rows[index]
         let textWidth = max(1, width - 24 - 28 - 26)
         let titleRect = (row.title as NSString).boundingRect(with: CGSize(width: textWidth, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: UIFont.systemFont(ofSize: 15, weight: .medium)], context: nil)
@@ -222,7 +225,7 @@ private final class LumaTrackCell: UITableViewCell {
     func apply(title: String, detail text: String, selected: Bool, disabled: Bool, action: Bool) {
         name.text = title; detail.text = text; detail.isHidden = text.isEmpty
         name.textColor = UIColor.white.withAlphaComponent(disabled ? 0.48 : 1)
-        card.backgroundColor = selected ? UIColor.white.withAlphaComponent(0.10) : .clear
+        card.backgroundColor = selected ? UIColor.white.withAlphaComponent(0.08) : .clear
         isUserInteractionEnabled = !disabled
         accessibilityTraits = disabled ? [.staticText] : (selected ? [.button, .selected] : [.button])
         if disabled { card.backgroundColor = .clear }
