@@ -96,6 +96,8 @@ static NSString *LumaClockString(double seconds) {
 
 @interface LumaOverlay () <UIGestureRecognizerDelegate>
 @property (nonatomic, strong) UILabel *subtitle;
+// Distinct from setAetherSubtitleText: to avoid recursively calling that Objective-C setter.
+@property (nonatomic, copy, nullable) NSString *aetherSubtitleDisplayText;
 @property (nonatomic, strong) UIView *danmuLayer;
 @property (nonatomic, strong) UIView *topGradient;
 @property (nonatomic, strong) UIView *bottomGradient;
@@ -1359,7 +1361,30 @@ static NSString *LumaClockString(double seconds) {
     [self refreshButtonsVisibility];
 }
 
+- (void)setAetherSubtitleText:(NSString *)text {
+    self.aetherSubtitleDisplayText = text;
+    if (!text.length) {
+        self.subtitle.attributedText = nil;
+        return;
+    }
+    NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+    paragraph.alignment = NSTextAlignmentCenter;
+    paragraph.lineBreakMode = NSLineBreakByWordWrapping;
+    NSShadow *shadow = [[NSShadow alloc] init];
+    shadow.shadowColor = [UIColor colorWithWhite:0 alpha:LumaDSScrimAlpha];
+    shadow.shadowBlurRadius = 3;
+    self.subtitle.attributedText = [[NSAttributedString alloc] initWithString:text attributes:@{
+        NSFontAttributeName: LumaFont(LumaDSFontSection, LumaDSWeightControl),
+        NSForegroundColorAttributeName: LumaTextColor(),
+        NSStrokeColorAttributeName: UIColor.blackColor,
+        NSStrokeWidthAttributeName: @(-3.2),
+        NSParagraphStyleAttributeName: paragraph,
+        NSShadowAttributeName: shadow,
+    }];
+}
+
 - (void)updateSubtitleText {
+    if (self.aetherSubtitleDisplayText != nil) return;
     if (self.trackIndex < 0 || self.trackIndex >= (NSInteger)self.tracks.count) {
         if (self.subtitle.attributedText.length) self.subtitle.attributedText = nil;
         return;

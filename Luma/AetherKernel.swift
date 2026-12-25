@@ -188,6 +188,16 @@ public final class LumaAetherKernel: NSObject {
 
     @objc public func selectAudioTrack(at index: Int) { engine?.selectAudioTrack(index: index) }
     @objc public func selectSubtitleTrack(at index: Int) { engine?.selectSubtitleTrack(index: index) }
+
+    /// 返回当前时间点的真实 AET 字幕文本；空字符串表示已启用但当前没有字幕，nil 表示未启用。
+    @objc public func subtitleText(at seconds: Double) -> String? {
+        guard let engine, engine.isSubtitleActive else { return nil }
+        return engine.subtitleCues
+            .filter { $0.startTime <= seconds + 0.001 && $0.endTime >= seconds - 0.02 }
+            .compactMap(\.text)
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
     @objc public func clearSubtitle() { engine?.clearSubtitle() }
 
     @objc public func selectSidecarSubtitle(url: URL, headers: [String: String]?) {
