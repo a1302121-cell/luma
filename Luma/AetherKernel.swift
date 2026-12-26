@@ -191,7 +191,7 @@ public final class LumaAetherKernel: NSObject {
     @objc public func selectSubtitleTrack(at index: Int) { engine?.selectSubtitleTrack(index: index) }
 
     /// 返回当前 AET 字幕 cue：文字轨与 PGS/DVD 位图轨共用覆盖层。
-    @objc public func subtitlePresentation(at seconds: Double) -> NSDictionary? {
+    @objc public func subtitlePresentation(at seconds: Double) -> [AnyHashable: Any]? {
         guard let engine, engine.isSubtitleActive, seconds.isFinite else { return nil }
         let active = engine.subtitleCues.filter {
             $0.startTime <= seconds + 0.08 && $0.endTime >= seconds - 0.12
@@ -202,14 +202,14 @@ public final class LumaAetherKernel: NSObject {
             var result: [String: Any] = ["text": lines.joined(separator: "\n")]
             if let point = placement?.position { result["position"] = NSValue(cgPoint: point) }
             if let alignment = placement?.alignment { result["alignment"] = alignment }
-            return result as NSDictionary
+            return result
         }
         for cue in active.reversed() {
             guard case .image(let image) = cue.body else { continue }
             return [
                 "image": UIImage(cgImage: image.cgImage, scale: UIScreen.main.scale, orientation: .up),
                 "position": NSValue(cgRect: image.position),
-            ] as NSDictionary
+            ]
         }
         return [:]
     }
