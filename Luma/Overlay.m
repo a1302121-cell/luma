@@ -400,15 +400,17 @@ static NSString *LumaClockString(double seconds) {
     [self addSubview:_remuxTimeline];
     _remuxCurrentLabel=[UILabel new];
     _remuxCurrentLabel.textColor=LumaTextColor();
-    _remuxCurrentLabel.font=LumaMonoFont(13, UIFontWeightMedium);
+    // SF Pro 等宽数字，左右共用相同的 Medium 字体和行高。
+    UIFont *timelineFont=LumaMonoFont(13, UIFontWeightMedium);
+    _remuxCurrentLabel.font=timelineFont;
     _remuxCurrentLabel.textAlignment=NSTextAlignmentRight;
     _remuxCurrentLabel.text=@"00:00";
     [_remuxTimeline addSubview:_remuxCurrentLabel];
     _remuxDurationLabel=[UILabel new];
     _remuxDurationLabel.textColor=LumaTextColor();
-    _remuxDurationLabel.font=LumaMonoFont(13, UIFontWeightMedium);
+    _remuxDurationLabel.font=timelineFont;
     _remuxDurationLabel.textAlignment=NSTextAlignmentLeft;
-    _remuxDurationLabel.text=@"00:00";
+    _remuxDurationLabel.text=@"--:--";
     [_remuxTimeline addSubview:_remuxDurationLabel];
     // 统一绘制三段轨道，UISlider 只负责圆点与原有交互。
     _remuxTrackBase=[UIView new];
@@ -847,11 +849,17 @@ static NSString *LumaClockString(double seconds) {
 #pragma mark - 时间轴
 
 - (NSString *)remuxTimeString:(double)seconds {
+    // 两端都按总时长确定格式；滑块的 float 舍入不能把短片推过整小时。
+    double duration=self.remuxDuration;
+    if(duration<=0)return @"00:00";
+    if(!isfinite(duration)||duration>=0x1p63)return @"--:--";
     if(!isfinite(seconds)||seconds<0)seconds=0;
-    long long total=(long long)seconds;
-    long long hours=total/3600, minutes=(total%3600)/60, secs=total%60;
-    return hours>0?[NSString stringWithFormat:@"%lld:%02lld:%02lld",hours,minutes,secs]
-                    :[NSString stringWithFormat:@"%02lld:%02lld",minutes,secs];
+    long long total=(long long)MIN(seconds,duration);
+    long long minutes=(total%3600)/60, secs=total%60;
+    if(duration<3600)return [NSString stringWithFormat:@"%02lld:%02lld",minutes,secs];
+    int width=1;
+    for(long long h=(long long)duration/3600;h>=10;h/=10)width++;
+    return [NSString stringWithFormat:@"%0*lld:%02lld:%02lld",width,total/3600,minutes,secs];
 }
 
 - (void)configureRemuxControlsWithDuration:(double)duration position:(double)position
@@ -882,6 +890,8 @@ static NSString *LumaClockString(double seconds) {
     self.remuxDuration=duration;
     self.remuxSlider.maximumValue=(float)duration;
     self.remuxDurationLabel.text=[self remuxTimeString:duration];
+    self.remuxCurrentLabel.text=[self remuxTimeString:self.remuxSlider.value];
+    [self setNeedsLayout];
     self.remuxSlider.enabled=!self.remuxSeekPending;
     self.remuxSlider.alpha=self.remuxSlider.enabled?1.0:0.4;
     [self syncTimelineTracks];
@@ -893,7 +903,7 @@ static NSString *LumaClockString(double seconds) {
     self.remuxSlider.maximumValue=(float)MAX(1.0, duration);
     self.remuxSlider.value=0;
     [self syncTimelineTracks];
-    self.remuxDurationLabel.text=[self remuxTimeString:duration];
+    self.remuxDurationLabel.text=duration>0?[self remuxTimeString:duration]:@"--:--";
     self.remuxCurrentLabel.text=[self remuxTimeString:0];
     self.remuxSeekPending=NO;
     self.remuxScrubbing=NO;
@@ -1284,9 +1294,16 @@ static NSString *LumaClockString(double seconds) {
         CGFloat panelX = safeLeft + LumaDSSpace3;
         CGFloat y = height - bottom - bottomLift - 104;
         self.remuxTimeline.frame = CGRectMake(panelX, y, panelWidth, 40);
-        self.remuxCurrentLabel.frame = CGRectMake(0, 0, 70, 40);
-        self.remuxDurationLabel.frame = CGRectMake(panelWidth - 70, 0, 70, 40);
-        self.remuxSlider.frame = CGRectMake(76, 0, panelWidth - 152, 40);
+        // 只由总时长决定两列宽度，保留原有 70pt 列宽和 6pt 间距作为常规布局。
+        CGFloat column = MAX(70, ceil(self.remuxDurationLabel.intrinsicContentSize.width));
+        CGFloat inset = column + 6;
+        UISlider *slider = self.remuxSlider;
+        slider.frame = CGRectMake(inset, 0, MAX(0, panelWidth - 2 * inset), 40);
+        CGRect track = [slider trackRectForBounds:slider.bounds];
+        CGRect thumb = [slider thumbRectForBounds:slider.bounds trackRect:track value:slider.value];
+        CGFloat labelY = CGRectGetMinY(slider.frame) + CGRectGetMidY(thumb) - 20;
+        self.remuxCurrentLabel.frame = CGRectMake(0, labelY, column, 40);
+        self.remuxDurationLabel.frame = CGRectMake(panelWidth - column, labelY, column, 40);
         [self syncTimelineTracks];
     }
 
