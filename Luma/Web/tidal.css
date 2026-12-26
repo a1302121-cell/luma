@@ -1239,3 +1239,5 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail[aria-label="Emby 详情"] .embyServerText{min-width:6em}
 .page.embyDetail[aria-label="Emby 详情"] .embyServerMedia{min-width:0;flex-shrink:1;white-space:normal;overflow-wrap:anywhere}
 .page.embyDetail[aria-label="Emby 详情"] .embyServerMediaRow{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
+.page.embyDetail .embyServerMark.embyRackMark svg{width:22px;height:22px}

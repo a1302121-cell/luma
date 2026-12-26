@@ -476,12 +476,14 @@ test('电影超时仅显示行内错误，按钮可重试，兼容重试失败�
 
 test('详情连接状态：断网、恢复待确认、请求超时、重试成功',async()=>{
  const p=page();profile(p);const c=p.context,l=detail(p,movie),card=()=>c.embyServerCard(l);
+ const mark=()=>card().match(/<span class="embyServerMark embyRackMark"[^>]*>.*?<\/span>/)[0],initial=mark();
+ assert.equal((initial.match(/<rect /g)||[]).length,2);
  assert.match(card(),/待确认/);c.navigator.onLine=false;c.embyNetworkChanged();assert.match(card(),/网络不可用/);
  let job=c.embyPlay(l,'m1');reply(p,'Emby 请求超时，请检查服务器地址与网络',last(p,'embyPlay'),false);await job;
  assert.match(c.embyPlayErrorMarkup(l),/请联网后重试/);assert.match(card(),/网络不可用/);
  c.navigator.onLine=true;c.embyNetworkChanged();assert.match(card(),/待确认/);
  job=c.embyPlay(l,'m1');assert.match(card(),/连接中/);reply(p,'timeout',last(p,'embyPlay'),false);await job;
- assert.match(card(),/连接超时/);assert.match(c.embyPlayErrorMarkup(l),/服务器响应超时/);
+ assert.match(card(),/连接超时/);assert.equal(mark(),initial);assert.match(c.embyPlayErrorMarkup(l),/服务器响应超时/);
  job=c.embyPlay(l,'m1');playReply(p);await job;assert.match(card(),/已连接/);assert.equal(p.messages.length,3);
 });
 test('分集超时与登录失效有区别，旧季响应不能覆盖新季',async()=>{

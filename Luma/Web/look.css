@@ -356,3 +356,5 @@ body.embyDetailOpen #nav{display:none}
 .embyMovieMedia{margin:6px 0 12px}
 @media(max-width:360px){.embyEpCard{flex-basis:142px;width:142px}.embyQuality{max-width:30%}.embyHeroCopy{padding-inline:14px}}
 @media(min-width:700px){.embyDetail .embyHero{height:min(29vh,360px)}.embyBody{padding-inline:22px}.embyPlayRow{max-width:520px}}
+
+.page.embyDetail .embyServerMark.embyRackMark{box-shadow:none;flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:#292c32;color:#c6cad3}

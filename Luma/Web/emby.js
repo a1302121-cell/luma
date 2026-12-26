@@ -823,7 +823,7 @@ function embyServerCard(layer){
  const media=embyMediaSummary(layer);
  const mediaHtml=(media||[]).map((line,i)=>`<span class="embyServerMediaRow${i?' embyServerMediaSub':''}">${escapeText(line)}</span>`).join('');
  const link=embyLinkState(layer);
- return `<section class="embyServerCard"><span class="embyServerMark" aria-hidden="true">${icon('library',15)}</span><div class="embyServerText"><b>${escapeText(name)}</b><span class="embyServerPill" role="status" data-link="${link}">${embyLinkLabels[link]}</span></div>${mediaHtml?`<span class="embyServerMedia">${mediaHtml}</span>`:''}</section>`;
+ return `<section class="embyServerCard"><span class="embyServerMark embyRackMark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M6.5 7h.1m-.1 10h.1M14 7h3m-3 10h3"/></svg></span><div class="embyServerText"><b>${escapeText(name)}</b><span class="embyServerPill" role="status" data-link="${link}">${embyLinkLabels[link]}</span></div>${mediaHtml?`<span class="embyServerMedia">${mediaHtml}</span>`:''}</section>`;
 }
 function embyPlayRow(layer,playable){
  const progress=playable?embyResumeProgress(playable):0;
