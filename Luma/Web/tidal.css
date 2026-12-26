@@ -1213,6 +1213,10 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.tmdbPage .section-title h2{min-width:0;overflow-wrap:anywhere}
 .page.tmdbPage .section-title small{flex:none}
 .page.embyDetail .embyPlayBtn:disabled{opacity:var(--ds-disabled-opacity)}
+.page.embyDetail .embyPlayBtn.embyPreparing:disabled{opacity:1;-webkit-text-fill-color:currentColor}
+.embyPreparing .embyPrepareSpinner{box-sizing:border-box;flex:none;width:var(--ds-icon);height:var(--ds-icon);border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:embyPrepareSpin .85s linear infinite}
+@keyframes embyPrepareSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.embyPreparing .embyPrepareSpinner{animation:none}}
 .page.embyDetail .embySeasonOption{overflow-wrap:anywhere}
 .page.embyDetail .embySeasonOption.current::after{color:inherit}
 .page.jellyfinDetail .embySeasonPick::after{content:'▾';position:absolute;right:var(--ds-space-3);font-size:var(--ds-font-micro);color:var(--ds-text-3);pointer-events:none}

@@ -339,6 +339,28 @@ test('起播失败在详情页保留可读提示，重新起播或切集后清�
   assert.equal(show.playError.id,'e1');p.context.embySelectEpisode(show,'e2');assert.equal(show.playError,null);
 });
 
+test('Emby 起播仅协商时显示转圈，保持续播条，失败及恢复小窗后复位',async()=>{
+  const p=page();profile(p);const l=detail(p,movie);
+  const row=()=>p.context.embyPlayRow(l,movie),idle=row();
+  assert.match(idle,/继续播放/);assert.doesNotMatch(idle,/embyPreparing/);
+  for(const result of [{ok:false,error:'网络异常'},{reopened:true}]){
+    const job=p.context.embyPlay(l,movie.Id),busy=row();
+    assert.match(busy,/embyPreparing.*disabled aria-busy="true".*embyPrepareSpinner.*正在准备…/);
+    assert.match(busy,/embyPlayBar/);assert.doesNotMatch(p.context.embyPlayRow(l,null),/embyPreparing/);
+    playReply(p,result);await job;assert.equal(row(),idle);
+  }
+  assert.equal(p.sent.length,0);
+});
+
+test('起播中切集后旧回包不清新集转圈',async()=>{
+  const p=page();profile(p);const l=detail(p,series,{episodes:{items:[episode(1),episode(2)]},selectedEpisode:episode(1)});
+  const old=p.context.embyPlay(l,'e1'),msg=last(p,'embyPlay');p.context.embySelectEpisode(l,'e2');
+  const next=p.context.embyPlay(l,'e2');playReply(p,{},msg);await old;
+  assert.match(p.context.embyPlayRow(l,episode(2)),/embyPrepareSpinner/);
+  playReply(p,{method:'Aether'});await next;assert.equal(p.sent.length,1);
+  assert.doesNotMatch(p.context.embyPlayRow(l,episode(2)),/embyPreparing/);
+});
+
 test('快速重复起播只协商一次；详情选集变化和退出后旧句柄不可起播',async()=>{
   const p=page();profile(p);const l=detail(p,series,{episodes:{items:[episode(1),episode(2)]},selectedEpisode:episode(1)});
   const job=p.context.embyPlay(l,'e1');await p.context.embyPlay(l,'e1');assert.equal(p.messages.filter(m=>m.kind==='embyPlay').length,1);

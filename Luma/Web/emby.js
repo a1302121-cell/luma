@@ -780,8 +780,10 @@ function embyPlayRow(layer,playable){
  if(!playable)return `<div class="embyPlayRow"><button class="embyPlayBtn" disabled><span class="embyPlayLabel">${icon('play',15)}播放</span></button>${quality}</div>`;
  const episode=embyEpisodeNumber(playable);
  const resume=progress>0||(layer.resumeEpisodeId===playable.Id&&!playable.UserData?.Played);
- const text=layer.playingId?'正在准备…':(resume?'继续播放':'播放')+(episode?` 第 ${episode} 集`:'');
- return `<div class="embyPlayRow">${act('embyPlay:'+encodeURIComponent(playable.Id),`<span class="embyPlayLabel">${icon('play',15)}${escapeText(text)}</span>${progress>0?`<span class="embyPlayBar" aria-hidden="true"><b style="width:${progress.toFixed(1)}%"></b></span>`:''}`,'embyPlayBtn','',layer.playingId?'disabled':'')}${quality}</div>`;
+ const busy=!!layer.playingId;
+ const glyph=busy?'<span class="embyPrepareSpinner" aria-hidden="true"></span>':icon('play',15);
+ const text=busy?'正在准备…':(resume?'继续播放':'播放')+(episode?` 第 ${episode} 集`:'');
+ return `<div class="embyPlayRow">${act('embyPlay:'+encodeURIComponent(playable.Id),`<span class="embyPlayLabel">${glyph}${escapeText(text)}</span>${progress>0?`<span class="embyPlayBar" aria-hidden="true"><b style="width:${progress.toFixed(1)}%"></b></span>`:''}`,busy?'embyPlayBtn embyPreparing':'embyPlayBtn','',busy?'disabled aria-busy="true"':'')}${quality}</div>`;
 }
 function embyPlayErrorMarkup(layer){
  const error=layer?.playError,text=typeof error==='string'?error:error?.text||'';
