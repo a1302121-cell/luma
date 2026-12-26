@@ -473,3 +473,26 @@ test('电影超时仅显示行内错误，按钮可重试，兼容重试失败�
   job=c.embyPlay(l,'m1',true,false);assert.equal(l.playError,null);
   reply(p,'network',last(p,'embyPlay'),false);await job;assert.equal(c.toasts.at(-1),l.playError.text);
 });
+
+test('详情连接状态：断网、恢复待确认、请求超时、重试成功',async()=>{
+ const p=page();profile(p);const c=p.context,l=detail(p,movie),card=()=>c.embyServerCard(l);
+ assert.match(card(),/待确认/);c.navigator.onLine=false;c.embyNetworkChanged();assert.match(card(),/网络不可用/);
+ let job=c.embyPlay(l,'m1');reply(p,'Emby 请求超时，请检查服务器地址与网络',last(p,'embyPlay'),false);await job;
+ assert.match(c.embyPlayErrorMarkup(l),/请联网后重试/);assert.match(card(),/网络不可用/);
+ c.navigator.onLine=true;c.embyNetworkChanged();assert.match(card(),/待确认/);
+ job=c.embyPlay(l,'m1');assert.match(card(),/连接中/);reply(p,'timeout',last(p,'embyPlay'),false);await job;
+ assert.match(card(),/连接超时/);assert.match(c.embyPlayErrorMarkup(l),/服务器响应超时/);
+ job=c.embyPlay(l,'m1');playReply(p);await job;assert.match(card(),/已连接/);assert.equal(p.messages.length,3);
+});
+test('分集超时与登录失效有区别，旧季响应不能覆盖新季',async()=>{
+ const p=page();profile(p);const c=p.context,l=detail(p,series,{seriesId:'s1',seasons:{items:[{Id:'a'},{Id:'b'}]}});
+ const first=c.embySelectSeason(l,'a'),old=last(p);const second=c.embySelectSeason(l,'b');
+ reply(p,'timeout',last(p),false);await second;reply(p,{Items:[]},old);await first;
+ assert.match(c.embyServerCard(l),/连接超时/);assert.match(c.embyEpisodeSection(l,null),/服务器响应超时.*重试读取分集/);
+ const retry=c.embyLoadEpisodes(l);reply(p,'Emby 登录已失效，请重新登录',last(p),false);await retry;assert.match(c.embyServerCard(l),/登录已失效/);
+});
+test('片源错误不误报掉线，网络切换前的响应不恢复绿标',()=>{
+ const p=page();profile(p);const c=p.context,l=detail(p,movie);const older=c.embyLinkRequest();c.embyLinkResult(l,c.embyLinkRequest());
+ c.embyLinkResult(l,older,'Emby 请求超时');c.embyLinkResult(l,c.embyLinkRequest(),'无法播放：片源不支持');assert.equal(c.embyLinkState(l),'ok');
+ const req=c.embyLinkRequest();c.embyNetworkChanged();c.embyLinkResult(l,req);assert.equal(c.embyLinkState(l),'unknown');
+});

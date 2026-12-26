@@ -1227,3 +1227,15 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.externalPage :is(.hint[role=status],.tmdbLines.loading){font-size:calc((var(--ds-font-meta) + var(--ds-font-body))/2);font-weight:var(--ds-weight-body)}
 .page.externalPage .hint[role=status]::before{content:'';flex:none;border-radius:var(--ds-radius-pill);animation:spin .8s linear infinite}
 .page.externalPage .hint[role=status]::before,.page.tmdbPage .tmdbLines .spinner{box-sizing:border-box;width:var(--ds-spinner);height:var(--ds-spinner);border:2px solid var(--ds-border-glass);border-top-color:var(--ds-accent)}
+
+/* Emby detail only: server evidence and inline failures */
+.page.embyDetail .embyServerPill[data-link]{color:#84e0c2;background:rgba(132,224,194,.1)}
+.page.embyDetail .embyServerPill:is([data-link="unknown"],[data-link="busy"]){color:#c3cada;background:rgba(195,202,218,.1)}
+.page.embyDetail .embyServerPill:is([data-link="offline"],[data-link="timeout"],[data-link="failed"]){color:#ffc58c;background:rgba(255,180,108,.12)}
+.page.embyDetail .embyServerPill[data-link="auth"]{color:#ffa9a7;background:rgba(255,138,134,.12)}
+.page.externalPage.embyDetail .embyNotice.embyIssue{color:#ffb5ab;line-height:1.55}
+.page.embyDetail .embyIssue>span{flex:1 1 9em;min-width:0}
+.page.externalPage.embyDetail .embyIssue .pill{margin-left:auto}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerText{min-width:6em}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerMedia{min-width:0;flex-shrink:1;white-space:normal;overflow-wrap:anywhere}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerMediaRow{max-width:100%;white-space:normal;overflow-wrap:anywhere}
