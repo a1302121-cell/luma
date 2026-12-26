@@ -1251,3 +1251,100 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail[aria-label="Emby 详情"] .embyServerMediaRow{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 
 .page.embyDetail .embyServerMark.embyRackMark svg{width:22px;height:22px}
+
+/* Emby detail only. Jellyfin shares the legacy class names. */
+.page.embyDetail[aria-label="Emby 详情"] .embyHero{height:auto;min-height:clamp(250px,29vh,380px);max-height:none}
+.page.embyDetail[aria-label="Emby 详情"] .embyHeroShade{background:linear-gradient(180deg,#070c1822,transparent 38%,#070c1866 64%,#070c18f5 89%,#070c18)}
+.page.embyDetail[aria-label="Emby 详情"] .embyHeroCopy{padding:calc(62px + var(--safe,0px)) 16px 0}
+.page.embyDetail[aria-label="Emby 详情"] :is(.embyHeroName,.embyHeroKicker){display:block;white-space:normal;overflow-wrap:anywhere;-webkit-line-clamp:unset;line-height:1.2}
+.page.embyDetail[aria-label="Emby 详情"] .embyBody{background:linear-gradient(#070c18,transparent 200px)}
+.embyFacts,.embyLineTitle{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.page.embyDetail .embyFacts .embyHeroMeta{gap:4px 0;margin:0;min-width:0;display:flex;align-items:center}
+.page.embyDetail .embyFacts .embyHeroMeta span{color:#d7d9e4;font-size:12px;font-weight:600;background:none;white-space:normal;overflow-wrap:anywhere;padding:0;border:0}
+.page.embyDetail .embyFacts .embyHeroMeta .embyScore{color:#ffd28d}
+.page.embyDetail .embyFacts .embyHeroMeta span+span:before{content:'·';display:inline;margin:0 6px;color:#9197ab}
+.page.embyDetail .embyFacts .embyQuality{margin-left:auto;flex-wrap:wrap}
+.page.embyDetail .embyFacts .embyQualityBadge{font-size:10px;padding:3px 6px;border-radius:5px;color:#e1e2eb;background:#ffffff10;border:1px solid #ffffff1c}
+.page.embyDetail[aria-label="Emby 详情"] .embyPlayRow{max-width:none;margin-top:16px}
+.page.embyDetail[aria-label="Emby 详情"] .embyPlayBtn{background:linear-gradient(105deg,#ffae94,#f7868b);color:#301c20;padding-block:0;min-height:48px}
+.page.embyDetail[aria-label="Emby 详情"] .embyPlayLabel svg{color:inherit}
+.page.embyDetail[aria-label="Emby 详情"] :is(.embySynopsisText,.embyEpisodeCopy){display:block;overflow:hidden;-webkit-line-clamp:unset;line-height:1.65;white-space:pre-line;overflow-wrap:anywhere;padding:0}
+.page.embyDetail[aria-label="Emby 详情"] .embySynopsisText{margin:0;color:#c8cbd6}
+.embyReadMore{display:inline-block;vertical-align:baseline;white-space:nowrap;color:#f3aa99;margin-left:5px;padding:0;font-size:.95em;font-weight:600;line-height:1.25;background:none;border:0}
+.embyReadMore[hidden]{display:none}
+.embyReadMore:after{content:'';display:inline-block;width:6px;height:6px;margin:0 3px 3px 6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.embyReadMore[aria-expanded=true]:after{transform:translateY(3px) rotate(225deg)}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerCard{gap:10px;padding:12px 13px;min-height:72px;border-radius:16px;background:linear-gradient(110deg,#252331bd,#111623db);border:1px solid #ffffff18}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerText{min-width:0;gap:5px}
+.page.embyDetail .embyLineTitle b{white-space:normal;overflow-wrap:anywhere;font-size:15px;line-height:1.25;font-weight:650}
+.page.embyDetail .embyLineTitle .embyServerPill{font-size:10px;padding:2px 7px;gap:4px}
+.embyLineTitle .embyServerPill:before{content:'';width:4px;height:4px;border-radius:50%;background:currentColor}
+.embySpecs{max-width:100%;font-size:11px;line-height:1.4;color:#acb2c6;font-weight:550;overflow-wrap:anywhere}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyServerMedia{flex:none;max-width:36%;gap:5px;padding-left:12px;border-left:1px solid #ffffff20;color:#eceef5;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerMediaSub{font-size:11px;font-weight:500;color:#acb2c6}
+@media(max-width:374px){.page.embyDetail[aria-label="Emby 详情"] .embyServerCard{gap:7px;padding-inline:9px}.page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyServerMedia{padding-left:7px;font-size:12px}.embySpecs{font-size:10px}}
+/* 03 · Emby 本集摘要、媒体源、横向选集 */
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary .embyPicked{flex:1;gap:4px 10px;margin:0;padding:0;background:none;overflow-wrap:anywhere}
+.page.embyDetail:not(.jellyfinDetail) .embyPicked>span{flex:0 0 100%;min-width:0;font-size:15px;line-height:1.4;color:var(--ds-text)}
+.page.embyDetail:not(.jellyfinDetail) .embyPicked>b{color:var(--ds-selected);font-size:12px}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold:not([open]) .embyPicked>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold[open]>summary{border:0}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold .embyFoldActions{padding-bottom:4px}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold .embyFoldActions .pill{padding:0 3px 0 0;background:none;box-shadow:none;border:0;color:var(--ds-text-2);font-weight:500;min-height:36px}
+.page.embyDetail:not(.jellyfinDetail) .embyFoldActions .pill::after{content:'›';margin-left:4px;color:var(--ds-text-3)}
+.page.embyDetail:not(.jellyfinDetail) .embyFold>.embyMediaInfo{border:none;padding-top:4px}
+.page.embyDetail:not(.jellyfinDetail) .embyMediaSource{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;padding:11px 12px;border:1px solid var(--ds-border-glass);border-radius:13px;background:linear-gradient(115deg,#ffffff0c,transparent),var(--ds-surface-glass);overflow-wrap:anywhere}
+.page.embyDetail:not(.jellyfinDetail) .embyMediaSource+.embyMediaSource{margin-top:9px}
+.page.embyDetail:not(.jellyfinDetail) .embyMediaSource>b{font-size:12px;color:var(--ds-text-2)}
+.page.embyDetail:not(.jellyfinDetail) .embyMediaSource>small{grid-area:1/2;font-variant-numeric:tabular-nums;text-align:right}
+.page.embyDetail:not(.jellyfinDetail) .embyMediaSource>small+small{grid-area:auto;grid-column:1/-1;text-align:left}
+.page.embyDetail:not(.jellyfinDetail) .embyMediaSpecs{grid-column:1/-1;display:flex;gap:5px;flex-wrap:wrap}
+.page.embyDetail:not(.jellyfinDetail) .embyMediaSpecs>span{padding:4px 7px;border-radius:6px;background:#ffffff10;color:var(--ds-text);font-size:12px;font-weight:600;line-height:1.35}
+.page.embyDetail:not(.jellyfinDetail) .embyTech{grid-column:1/-1;min-width:0;border-top:1px solid var(--ds-border-glass)}
+.page.embyDetail:not(.jellyfinDetail) .embyTech>summary{display:flex;align-items:center;justify-content:space-between;list-style:none;cursor:pointer;font-size:12px;color:var(--ds-text-2);padding:9px 0;margin-bottom:-7px}
+.page.embyDetail:not(.jellyfinDetail) .embyTech>summary::-webkit-details-marker{display:none}
+.page.embyDetail:not(.jellyfinDetail) .embyTech>summary::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);margin-right:3px}
+.page.embyDetail:not(.jellyfinDetail) .embyTech[open]>summary::after{transform:rotate(225deg)}
+.page.embyDetail:not(.jellyfinDetail) .embyTech .embyMediaTrack{margin-top:10px}
+.page.embyDetail:not(.jellyfinDetail) .embyEpCards{align-items:stretch}
+.page.embyDetail:not(.jellyfinDetail) .embyEpCard{display:flex;flex-direction:column;align-items:stretch;height:auto;white-space:normal}
+.page.embyDetail:not(.jellyfinDetail) .embyEpCard.current{border:1px solid var(--ds-accent)}
+.page.embyDetail:not(.jellyfinDetail) .embyEpNow{top:7px;left:7px;padding:2px 6px;border-radius:6px;background:#ff9e8c;color:#2c1613;font-size:10px;line-height:1.4}
+.page.embyDetail:not(.jellyfinDetail) .embyEpProgress{margin-top:-2px;position:relative;z-index:1}
+.page.embyDetail:not(.jellyfinDetail) .embyEpCard .embyEpCardText span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;white-space:normal;font-size:12px;line-height:1.4;min-height:2.8em;color:var(--ds-text-2)}
+.page.embyDetail:not(.jellyfinDetail) .embyEpCard>small{margin-top:auto;font-size:11px;font-variant-numeric:tabular-nums}
+/* Emby · 01 分组加载：转圈 + 5px 间距由按钮原有内距让出，宽度不变。 */
+.page.embyDetail .embyRange.pending{
+ opacity:1;padding-inline:calc(var(--ds-chip-pad-x,13px) - 9px);gap:5px;
+ color:#F3AA99;background:rgba(243,170,153,.13);border-color:rgba(243,170,153,.32);
+ -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)
+}
+.page.embyDetail .embyRange.pending::before{
+ content:'';flex:none;width:13px;height:13px;
+ background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3E%3Ccircle cx='6.5' cy='6.5' r='5.5' stroke='%23F3AA99' stroke-width='1.6' stroke-linecap='round' stroke-dasharray='25 10' fill='none'/%3E%3C/svg%3E");
+ animation:embyRangeSpin .78s linear infinite
+}
+@keyframes embyRangeSpin{to{transform:rotate(1turn)}}
+
+/* Emby · 04 选季浮层，方向由恢复外层滚动位置后的实测空间决定。 */
+.page.embyDetail .embySeasonBtn{min-width:0}
+.page.embyDetail .embySeasonPop{
+ right:0;top:auto;bottom:calc(100% + 8px);min-width:0;width:196px;max-width:calc(100vw - 32px);
+ max-height:186px;padding:5px;border:0;border-radius:18px;overflow-x:hidden;overflow-y:auto;
+ overscroll-behavior:contain;scrollbar-width:none;background:rgba(26,27,34,.9);
+ -webkit-backdrop-filter:blur(24px) saturate(145%);backdrop-filter:blur(24px) saturate(145%);
+ box-shadow:inset 0 0 0 1px #ffffff1c,0 12px 32px #0007,0 2px 6px #0004;
+ transform-origin:right bottom;animation:embySeasonIn 180ms cubic-bezier(.2,.75,.3,1)
+}
+.page.embyDetail .embySeasonPop.down{top:calc(100% + 8px);bottom:auto;transform-origin:right top}
+.page.embyDetail .embySeasonPop::-webkit-scrollbar{display:none}
+.page.embyDetail .embySeasonPop .embySeasonOption{
+ margin:0;padding:0 12px;min-height:44px;height:44px;border:0;border-radius:12px;
+ font-size:14px;font-weight:500;color:#DCDDE3;white-space:nowrap;overflow:hidden
+}
+.page.embyDetail .embySeasonOption>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.page.embyDetail .embySeasonOption.current{background:#F3AA99;color:#271915;font-weight:600}
+.page.embyDetail .embySeasonOption.current::after{content:none}
+.page.embyDetail .embySeasonOption.current>svg{flex:none;margin-left:auto}
+@keyframes embySeasonIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.page.embyDetail .embySeasonPop{animation:none}}

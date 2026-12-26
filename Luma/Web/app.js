@@ -220,7 +220,7 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b
  case 'embyEpisode':{const l=layers.at(-1);if(l?.kind==='embyDetail')embySelectEpisode(l,embyActionValue(x));break}
  case 'embyEpisodeDetail':{const l=layers.at(-1);if(l?.kind==='embyDetail')embyOpenItem(l,embyActionValue(x));break}
  case 'embyEpView':{const l=layers.at(-1);if(l?.kind==='embyDetail')embySetEpisodeView(l,x);break}
- case 'embySummary':{const l=layers.at(-1);if(l?.kind==='embyDetail'){l.summaryOpen=!l.summaryOpen;l.scroll=popup.scrollTop;embyRender(l)}break}
+ case 'embySummary':b.toggleEmbyCopy?.();break
  case 'embyMediaRetry':{const l=layers.at(-1);if(l?.kind==='embyDetail')embyRetryMediaInfo(l);break}
  case 'embySeasonsMore':case 'embySeasonsRetry':{const l=layers.at(-1);if(l?.kind==='embyDetail')embyLoadSeasons(l,a==='embySeasonsMore');break}
  case 'embyEpisodesMore':case 'embyEpisodesRetry':{const l=layers.at(-1);if(l?.kind==='embyDetail')embyLoadEpisodes(l,a==='embyEpisodesMore');break}

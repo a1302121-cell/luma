@@ -507,7 +507,7 @@ test('分集首次失败与翻页失败共用无集数提示，重试不混用�
  job=c.embyLoadEpisodes(l);assert.doesNotMatch(section(),/embyEpisodesIssue/);
  reply(p,{Items:Array.from({length:30},(_,i)=>episode(i+1)),TotalRecordCount:42});await job;
  assert.doesNotMatch(section(),/分集加载失败/);
- job=c.embyJumpRange(l,'episodes',1);reply(p,'Emby 请求超时，请检查服务器地址与网络',last(p),false);await job;
+ job=c.embyJumpRange(l,'episodes',1);assert.match(section(),/pending[^>]*aria-busy="true"/);assert.doesNotMatch(section(),/正在加载…/);reply(p,'Emby 请求超时，请检查服务器地址与网络',last(p),false);await job;
  for(const mode of ['grid','card']){
   l.epViewMode=mode;
   const html=section(),issue=html.slice(html.indexOf('class="embyEpisodesIssue"'));
@@ -518,7 +518,13 @@ test('分集首次失败与翻页失败共用无集数提示，重试不混用�
  c.navigator.onLine=false;assert.match(section(),/请联网后重试/);c.navigator.onLine=true;
  job=c.embyLoadEpisodes(l,true);assert.equal(query(last(p).path).get('StartIndex'),'30');assert.doesNotMatch(section(),/分集加载失败/);
  reply(p,{Items:Array.from({length:12},(_,i)=>episode(i+31)),TotalRecordCount:42});await job;
- assert.equal(l.episodes.items.length,42);assert.doesNotMatch(section(),/embyEpisodesIssue/);
+ assert.equal(l.episodes.group,1);assert.equal(l.episodes.items.length,42);assert.doesNotMatch(section(),/embyEpisodesIssue/);
  assert.match(c.embyEpisodesIssueMarkup('<b>原因</b>'),/&lt;b&gt;原因/);
  assert.equal(c.embyEpisodeSection({episodes:{error:'timeout'}},null),'');
+});
+
+test('普通季名去重，保留独立季名与特别篇',()=>{
+ const p=page(),c=p.context,l={item:{Type:'Series',Name:'节目'}};
+ assert.equal(c.embySeasonLabel(l,{Name:'节目 第2季',IndexNumber:2}),'第 2 季');
+ for(const Name of ['节目 番外篇','节目 特别篇','夏日篇','第3季：特别企划'])assert.equal(c.embySeasonLabel(l,{Name,IndexNumber:3}),Name);
 });
