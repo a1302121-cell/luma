@@ -1368,3 +1368,6 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail:not(.jellyfinDetail) .embyFoldChevron{flex:none;color:#ebae9f;transition:transform .18s ease}
 .page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold[open] .embyFoldChevron{transform:rotate(180deg)}
 .page.embyDetail:not(.jellyfinDetail) .embyPicked small::before{content:"·";margin-right:8px;color:#8e94a5}
+
+.page.embyDetail:not(.jellyfinDetail) .embyMovieMedia>summary:has(.embyFoldChevron)::after{content:none}
+.page.embyDetail:not(.jellyfinDetail) .embyMovieMedia[open] .embyFoldChevron{transform:rotate(180deg)}

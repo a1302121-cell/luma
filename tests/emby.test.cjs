@@ -543,9 +543,28 @@ test('单季完成加载后才去掉菜单，分页和多季保留',()=>{
  const single=pick({hasMore:false});assert.match(single,/embySingleSeason/);assert.doesNotMatch(single,/embySeasonBtn|embySeasonPop|data-act/);
  for(const s of [{},{hasMore:true},{hasMore:false,loading:true},{hasMore:false,total:2},{hasMore:false,items:[...items,{Id:'b',Name:'番外'}]}])assert.match(pick(s),/embySeasonBtn/);
 });
-test('电影与分集保留续播文案，进度只显示在分集卡',()=>{
+test('电影与分集保留续播文案，顶部按钮不显示进度',()=>{
  const c=page().context,item={Id:'x',Name:'标题',RunTimeTicks:24000000000,UserData:{PlayedPercentage:25}},ep={...item,Type:'Episode',IndexNumber:1};
  for(const row of [ep,{...item,Type:'Movie'}]){const html=c.embyPlayRow({},row);assert.match(html,/继续播放/);assert.doesNotMatch(html,/embyPlayBar/)}
  assert.match(c.embyEpCardMarkup(ep,true,1),/embyEpProgress.*25.0%/);
  const fold=c.embyEpisodeFold({id:'s'},ep);assert.match(fold,/embyFoldChevron/);assert.doesNotMatch(fold,/已选/);
+});
+
+test('电影单张正片卡复用播放入口，无分季工具和虚构进度',()=>{
+ const c=page().context,row={Id:'film/a',Type:'Movie',Name:'A<B',RunTimeTicks:24000000000};
+ const h=c.embyMoviePreview({},row);
+ assert.equal(h.split('<button').length,2);assert.match(h,/data-act="embyPlay:film%2Fa"/);
+ assert.match(h,/embyEpThumbEmpty/);assert.match(h,/<b>正片<.b><small>40 分钟<.small><span>A&lt;B/);
+ assert.doesNotMatch(h,/embyEpProgress|embySeason|embyEpisode:|第 null 集/);
+ for(const r of [null,{Type:'Movie'},{...row,Type:'Series'},{...row,Type:'Episode'}])assert.equal(c.embyMoviePreview({},r),'');
+});
+test('电影卡：实际进度、播放准备锁定、缺少时长不占位',()=>{
+ const c=page().context,row={Type:'Movie',Id:'m',Name:'电影',UserData:{PlayedPercentage:27}};
+ const h=c.embyMoviePreview({playingId:'m'},row);assert.match(h,/disabled aria-busy="true"/);assert.match(h,/继续播放正片/);assert.match(h,/embyEpProgress.*27.0%/);assert.doesNotMatch(h,/分钟/);
+});
+test('电影缩略图优先横图，缺失时使用海报',()=>{
+ const p=page(),row={Id:'m',Type:'Movie',ImageTags:{Primary:'p'},BackdropImageTags:['b']};
+ p.run("embyProfile={configured:true,base:'https://example.org'}");
+ assert.match(p.context.embyMoviePreview({},row),/Backdrop\/0/);delete row.BackdropImageTags;
+ assert.match(p.context.embyMoviePreview({},row),/Images\/Primary/);
 });
