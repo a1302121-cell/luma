@@ -1286,7 +1286,7 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 /* 03 · Emby 本集摘要、媒体源、横向选集 */
 .page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary .embyPicked{flex:1;gap:4px 10px;margin:0;padding:0;background:none;overflow-wrap:anywhere}
 .page.embyDetail:not(.jellyfinDetail) .embyPicked>span{flex:0 0 100%;min-width:0;font-size:15px;line-height:1.4;color:var(--ds-text)}
-.page.embyDetail:not(.jellyfinDetail) .embyPicked>b{color:var(--ds-selected);font-size:12px}
+.page.embyDetail:not(.jellyfinDetail) .embyPicked>b{color:#f3aa99;font-size:12px}
 .page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold:not([open]) .embyPicked>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold[open]>summary{border:0}
 .page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold .embyFoldActions{padding-bottom:4px}
@@ -1308,9 +1308,10 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail:not(.jellyfinDetail) .embyTech .embyMediaTrack{margin-top:10px}
 .page.embyDetail:not(.jellyfinDetail) .embyEpCards{align-items:stretch}
 .page.embyDetail:not(.jellyfinDetail) .embyEpCard{display:flex;flex-direction:column;align-items:stretch;height:auto;white-space:normal}
-.page.embyDetail:not(.jellyfinDetail) .embyEpCard.current{border:1px solid var(--ds-accent)}
-.page.embyDetail:not(.jellyfinDetail) .embyEpNow{top:7px;left:7px;padding:2px 6px;border-radius:6px;background:#ff9e8c;color:#2c1613;font-size:10px;line-height:1.4}
-.page.embyDetail:not(.jellyfinDetail) .embyEpProgress{margin-top:-2px;position:relative;z-index:1}
+.page.embyDetail:not(.jellyfinDetail) .embyEpCard.current{border:1px solid #f3aa99}
+.page.embyDetail:not(.jellyfinDetail) .embyEpNow{top:7px;left:7px;padding:2px 5px;border-radius:5px;background:rgba(255,181,159,.91);color:#2c1613;font-size:9px;line-height:1.4}
+.page.embyDetail:not(.jellyfinDetail) .embyEpProgress{height:2px;margin-top:-2px;position:relative;z-index:1;background:#ffffff36}
+.page.embyDetail:not(.jellyfinDetail) .embyEpProgress b{background:#ffb39f}
 .page.embyDetail:not(.jellyfinDetail) .embyEpCard{justify-content:flex-start;text-align:left;border-radius:14px}
 .page.embyDetail:not(.jellyfinDetail) .embyEpCard .embyEpCardText{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:4px;padding:9px 10px 10px;text-align:left}
 .page.embyDetail:not(.jellyfinDetail) .embyEpCard .embyEpCardText b{text-align:left;line-height:17px;font-size:13px;color:var(--ds-text)}
@@ -1355,3 +1356,15 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail .embySeasonOption.current>svg{flex:none;margin-left:auto}
 @keyframes embySeasonIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.page.embyDetail .embySeasonPop{animation:none}}
+
+/* Emby only: edge-to-edge header; the navigation bar is hidden here. */
+#overlay:has(>article.embyDetail:not(.jellyfinDetail)){max-width:760px;border-inline:0;padding-bottom:0}
+#overlay>article.embyDetail:not(.jellyfinDetail){padding:0}
+.page.embyDetail:not(.jellyfinDetail) .embyBody{min-height:0;padding-bottom:calc(28px + var(--b))}
+.page.embyDetail:not(.jellyfinDetail) .embyEpCards{padding-bottom:0;margin-bottom:0}
+.page.embyDetail:not(.jellyfinDetail) .embyEpGrid{margin-bottom:0}
+.page.embyDetail:not(.jellyfinDetail) .embySingleSeason{font-size:12px;font-weight:550;color:#b4baca;overflow-wrap:anywhere;min-width:0;padding-inline:4px;line-height:1.4}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary::after{content:none}
+.page.embyDetail:not(.jellyfinDetail) .embyFoldChevron{flex:none;color:#ebae9f;transition:transform .18s ease}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold[open] .embyFoldChevron{transform:rotate(180deg)}
+.page.embyDetail:not(.jellyfinDetail) .embyPicked small::before{content:"·";margin-right:8px;color:#8e94a5}

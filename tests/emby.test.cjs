@@ -346,7 +346,7 @@ test('Emby 起播仅协商时显示转圈，保持续播条，失败及恢复小
   for(const result of [{ok:false,error:'网络异常'},{reopened:true}]){
     const job=p.context.embyPlay(l,movie.Id),busy=row();
     assert.match(busy,/embyPreparing.*disabled aria-busy="true".*embyPrepareSpinner.*正在准备…/);
-    assert.match(busy,/embyPlayBar/);assert.doesNotMatch(p.context.embyPlayRow(l,null),/embyPreparing/);
+    assert.doesNotMatch(busy,/embyPlayBar/);assert.doesNotMatch(p.context.embyPlayRow(l,null),/embyPreparing/);
     playReply(p,result);await job;assert.equal(row(),idle);
   }
   assert.equal(p.sent.length,0);
@@ -536,4 +536,16 @@ test('分集卡同排时长、无数据不占位，音轨去重',()=>{
  assert.doesNotMatch(c.embyEpCardMarkup({Id:'b',Name:'第1集'},false,1),/<small>|未命名|已选/);
  const track=c.embyMediaTrackMarkup({DisplayTitle:'AAC - 默认',IsDefault:true,Language:'und'},'Audio');
  assert.equal(track.split('默认').length,2);assert.doesNotMatch(track,/und/);
+});
+
+test('单季完成加载后才去掉菜单，分页和多季保留',()=>{
+ const c=page().context,items=[{Id:'a',Name:'第1季',IndexNumber:1}],pick=s=>c.embySeasonPicker({item:{Type:'Series'},seasons:{items,...s},seasonId:'a',seasonMenu:true});
+ const single=pick({hasMore:false});assert.match(single,/embySingleSeason/);assert.doesNotMatch(single,/embySeasonBtn|embySeasonPop|data-act/);
+ for(const s of [{},{hasMore:true},{hasMore:false,loading:true},{hasMore:false,total:2},{hasMore:false,items:[...items,{Id:'b',Name:'番外'}]}])assert.match(pick(s),/embySeasonBtn/);
+});
+test('电影与分集保留续播文案，进度只显示在分集卡',()=>{
+ const c=page().context,item={Id:'x',Name:'标题',RunTimeTicks:24000000000,UserData:{PlayedPercentage:25}},ep={...item,Type:'Episode',IndexNumber:1};
+ for(const row of [ep,{...item,Type:'Movie'}]){const html=c.embyPlayRow({},row);assert.match(html,/继续播放/);assert.doesNotMatch(html,/embyPlayBar/)}
+ assert.match(c.embyEpCardMarkup(ep,true,1),/embyEpProgress.*25.0%/);
+ const fold=c.embyEpisodeFold({id:'s'},ep);assert.match(fold,/embyFoldChevron/);assert.doesNotMatch(fold,/已选/);
 });

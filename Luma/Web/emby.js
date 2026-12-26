@@ -862,7 +862,7 @@ function embyPlayRow(layer,playable){
  const busy=!!layer.playingId;
  const glyph=busy?'<span class="embyPrepareSpinner" aria-hidden="true"></span>':icon('play',15);
  const text=busy?'正在准备…':(resume?'继续播放':'播放')+(episode?` 第 ${episode} 集`:'');
- return `<div class="embyPlayRow">${act('embyPlay:'+encodeURIComponent(playable.Id),`<span class="embyPlayLabel">${glyph}${escapeText(text)}</span>${progress>0?`<span class="embyPlayBar" aria-hidden="true"><b style="width:${progress.toFixed(1)}%"></b></span>`:''}`,busy?'embyPlayBtn embyPreparing':'embyPlayBtn','',busy?'disabled aria-busy="true"':'')}</div>`;
+ return `<div class="embyPlayRow">${act('embyPlay:'+encodeURIComponent(playable.Id),`<span class="embyPlayLabel">${glyph}${escapeText(text)}</span>`,busy?'embyPlayBtn embyPreparing':'embyPlayBtn','',busy?'disabled aria-busy="true"':'')}</div>`;
 }
 function embyPlayErrorMarkup(layer){
  const error=layer?.playError,text=typeof error==='string'?error:error?.text||'';
@@ -968,6 +968,7 @@ function embySeasonPicker(layer){
  if(!items.length)return '';
  const current=items.find(row=>row.Id===layer.seasonId)||items[0];
  const label=embySeasonLabel(layer,current);
+ if(items.length===1&&seasons.hasMore===false&&!seasons.loading&&!seasons.loadingMore&&!seasons.error&&!seasons.moreError&&!(seasons.total>1)&&(!layer.seasonId||layer.seasonId===current.Id))return `<span class="embySingleSeason">${escapeText(label)}</span>`;
  const open=!!layer.seasonMenu;
  const options=open?items.map(row=>{
   const text=escapeText(embySeasonLabel(layer,row)),selected=row.Id===layer.seasonId;
@@ -998,8 +999,8 @@ function embyEpisodeFold(layer,selected){
  const index=embyMediaText(selected.IndexNumber),episode=index&&Number.isFinite(Number(index))?`第 ${index} 集`:'本集';
  const title=embyMediaText(selected.Name),showTitle=title&&title.replace(/\s/g,'')!==episode.replace(/\s/g,'');
  const runtime=embyRuntime(selected),resume=embyResumeSeconds(selected),copy=embyOverview(selected);
- const picked=`<span class="embyPicked">${showTitle?`<span>${escapeText(title)}</span>`:''}<b>已选 ${escapeText(episode)}</b>${runtime?`<small>${runtime} 分钟</small>`:''}${resume>0?`<small>继续 ${time(resume)}</small>`:''}</span>`;
- return `<details class="embyFold embyEpisodeFold"><summary>${picked}<small>本集信息</small></summary>${copy?`<p class="copy embyEpisodeCopy">${escapeText(copy)}</p>`:'<p class="hint">Emby 暂未提供本集简介</p>'}${selected.Id!==layer.id?`<div class="embyFoldActions">${act('embyEpisodeDetail:'+encodeURIComponent(selected.Id),'查看本集详情','pill')}</div>`:''}${embyMediaInfoMarkup(layer,selected)}</details>`;
+ const picked=`<span class="embyPicked">${showTitle?`<span>${escapeText(title)}</span>`:''}<b>${escapeText(episode)}</b>${runtime?`<small>${runtime} 分钟</small>`:''}${resume>0?`<small>继续 ${time(resume)}</small>`:''}</span>`;
+ return `<details class="embyFold embyEpisodeFold"><summary>${picked}<small>本集信息</small><svg class="embyFoldChevron" aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l5 5 5-5"/></svg></summary>${copy?`<p class="copy embyEpisodeCopy">${escapeText(copy)}</p>`:'<p class="hint">Emby 暂未提供本集简介</p>'}${selected.Id!==layer.id?`<div class="embyFoldActions">${act('embyEpisodeDetail:'+encodeURIComponent(selected.Id),'查看本集详情','pill')}</div>`:''}${embyMediaInfoMarkup(layer,selected)}</details>`;
 }
 function embyDetailLayer(layer){
  if(!embyCurrent(layer))return;
