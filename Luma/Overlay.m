@@ -115,6 +115,46 @@ static NSString *LumaClockString(double seconds) {
 }
 @end
 
+// Both the cycle action and the chooser use these exact rates.
+static const double LumaSpeedRates[] = {1, 1.25, 1.5, 2};
+static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
+
+@interface LumaSpeedChooser : UIControl
+@property(nonatomic,strong) UIVisualEffectView *glass;
+@property(nonatomic,strong) NSArray<UIButton *> *choices;
+@end
+
+@implementation LumaSpeedChooser
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (!self) return nil;
+    self.accessibilityViewIsModal = YES;
+    _glass = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
+    _glass.layer.cornerRadius = 22;
+    _glass.layer.cornerCurve = kCACornerCurveContinuous;
+    _glass.clipsToBounds = YES;
+    _glass.layer.borderWidth = 0.5;
+    _glass.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.16].CGColor;
+    _glass.contentView.backgroundColor = [UIColor colorWithWhite:0 alpha:0.18];
+    [self addSubview:_glass];
+    NSMutableArray *items = [NSMutableArray array];
+    for (NSUInteger i=0; i<LumaSpeedCount; i++) {
+        UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+        button.tag = i;
+        button.frame = CGRectMake(6+i*65, 6, 65, 46);
+        button.layer.cornerRadius = 16;
+        button.layer.cornerCurve = kCACornerCurveContinuous;
+        [button setTitle:[NSString stringWithFormat:@"%g×",LumaSpeedRates[i]] forState:UIControlStateNormal];
+        [button setTitleColor:[UIColor colorWithWhite:1 alpha:0.75] forState:UIControlStateNormal];
+        [button setTitleColor:UIColor.whiteColor forState:UIControlStateSelected];
+        [_glass.contentView addSubview:button];
+        [items addObject:button];
+    }
+    _choices = items.copy;
+    return self;
+}
+@end
+
 @interface LumaOverlay () <UIGestureRecognizerDelegate>
 @property (nonatomic, strong) UILabel *subtitle;
 @property (nonatomic, strong) UIImageView *aetherSubtitleImageView;
@@ -184,6 +224,7 @@ static NSString *LumaClockString(double seconds) {
 @property (nonatomic, strong) UIButton *lockButton;
 @property (nonatomic) BOOL controlsLocked;
 @property (nonatomic) BOOL speedBoosting;
+@property (nonatomic,strong) LumaSpeedChooser *speedChooser;
 @property (nonatomic, strong) UILabel *gestureHintLabel;
 @property (nonatomic, strong) MPVolumeView *volumeView;
 @property (nonatomic, strong) UISlider *volumeSlider;
@@ -243,6 +284,10 @@ static NSString *LumaClockString(double seconds) {
     [self addSubview:_subtitleButton];
     [self addSubview:_danmuButton];
     [self addSubview:_speedButton];
+    UILongPressGestureRecognizer *chooseSpeed = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(holdSpeed:)];
+    chooseSpeed.minimumPressDuration = 0.35;
+    chooseSpeed.cancelsTouchesInView = YES;
+    [_speedButton addGestureRecognizer:chooseSpeed];
 
     // 顶部/底部渐变压暗亮画面，保证白色图标与文字可读；不接收触摸。
     // 插到最底层：压在弹幕与字幕下面，只盖住视频画面。
@@ -529,6 +574,9 @@ static NSString *LumaClockString(double seconds) {
 // 只让按钮接收触摸，其它区域穿透给系统播放控件。
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     if (self.hidden || !self.userInteractionEnabled) return nil;
+    if (self.speedChooser) {
+        return [self.speedChooser hitTest:[self.speedChooser convertPoint:point fromView:self] withEvent:event];
+    }
     // 锁定后只保留锁按钮可点，其余触摸全部穿透，避免误触进度条与按钮。
     if (self.controlsLocked) {
         if (!self.lockButton.hidden) {
@@ -604,6 +652,7 @@ static NSString *LumaClockString(double seconds) {
 - (void)setTrackPanelVisible:(BOOL)visible {
     if (_trackPanelVisible == visible) return;
     if (visible) self.trackPanelPriorControlsVisible = self.controlsVisible;
+    if (visible) [self discardSpeedChooser];
     _trackPanelVisible = visible;
     [self cancelControlsHide];
     self.controlsVisible = visible ? NO : self.trackPanelPriorControlsVisible;
@@ -675,7 +724,7 @@ static NSString *LumaClockString(double seconds) {
 
 - (void)scheduleControlsHide {
     [self cancelControlsHide];
-    if (!self.window || !self.controlsConfigured || !self.controlsVisible || self.trackPanelVisible ||
+    if (self.speedChooser || !self.window || !self.controlsConfigured || !self.controlsVisible || self.trackPanelVisible ||
        !self.controlsPlaying || self.remuxScrubbing || self.remuxSeekPending)return;
     __weak typeof(self) weakSelf=self;
     self.controlsHideTimer=[NSTimer timerWithTimeInterval:4 repeats:NO block:^(NSTimer *timer){
@@ -697,7 +746,7 @@ static NSString *LumaClockString(double seconds) {
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
-    if(self.controlsLocked)return NO;
+    if(self.controlsLocked || self.speedChooser)return NO;
     // 按钮、slider 和路由选择器由其自身处理，手势只观察交互以重置隐藏计时。
     if(touch.view!=self) {
         [self controlsInteracted];
@@ -962,6 +1011,7 @@ static NSString *LumaClockString(double seconds) {
 }
 
 - (void)setSpeedBlock:(void (^)(double))speedBlock {
+    if (!speedBlock) [self discardSpeedChooser];
     _speedBlock = [speedBlock copy];
     self.speedButton.hidden = _speedBlock == nil;
     [self refreshButtonsVisibility];
@@ -981,13 +1031,73 @@ static NSString *LumaClockString(double seconds) {
     }
 }
 
-- (void)speedPressed {
-    static const double rates[] = {1, 1.25, 1.5, 2};
-    NSUInteger next = 1;
-    for (NSUInteger i = 0; i < 4; i++) {
-        if (fabs(self.playbackRate - rates[i]) < 0.001) next = (i + 1) % 4;
+- (void)positionSpeedChooser {
+    self.speedChooser.frame = self.bounds;
+    CGFloat right = CGRectGetMaxX(self.speedButton.frame);
+    CGFloat top = CGRectGetMidY(self.speedButton.frame) - 46 - 22 - 58;
+    self.speedChooser.glass.frame = CGRectMake(MAX(0,right-272),MAX(self.safeAreaInsets.top,top),272,58);
+}
+
+- (void)discardSpeedChooser {
+    [self.speedChooser removeFromSuperview];
+    self.speedChooser = nil;
+}
+
+- (void)dismissSpeedChooser {
+    LumaSpeedChooser *chooser = self.speedChooser;
+    if (!chooser) return;
+    self.speedChooser = nil;
+    chooser.userInteractionEnabled = NO;
+    [UIView animateWithDuration:0.14 animations:^{
+        chooser.glass.alpha = 0;
+    } completion:^(BOOL finished){ [chooser removeFromSuperview]; }];
+    [self scheduleControlsHide];
+}
+
+- (void)holdSpeed:(UILongPressGestureRecognizer *)gesture {
+    if (gesture.state != UIGestureRecognizerStateBegan || !self.speedBlock || self.speedChooser ||
+        self.controlsLocked || self.trackPanelVisible || self.speedBoosting || self.speedButton.hidden ||
+        CGRectGetWidth(self.bounds) <= CGRectGetHeight(self.bounds)) return;
+    [self cancelControlsHide];
+    LumaSpeedChooser *chooser = [[LumaSpeedChooser alloc] initWithFrame:self.bounds];
+    self.speedChooser = chooser;
+    [chooser addTarget:self action:@selector(dismissSpeedChooser) forControlEvents:UIControlEventTouchUpInside];
+    for (UIButton *button in chooser.choices) {
+        BOOL active = fabs(self.playbackRate - LumaSpeedRates[button.tag]) < 0.001;
+        button.selected = active;
+        button.backgroundColor = [UIColor colorWithWhite:1 alpha:active ? 0.14 : 0];
+        button.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:14 weight:active ? UIFontWeightSemibold : UIFontWeightMedium];
+        [button addTarget:self action:@selector(selectSpeed:) forControlEvents:UIControlEventTouchUpInside];
     }
-    self.playbackRate = rates[next];
+    [self addSubview:chooser];
+    [self positionSpeedChooser];
+    [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
+    chooser.glass.alpha = 0;
+    if (!UIAccessibilityIsReduceMotionEnabled()) chooser.glass.transform = CGAffineTransformMakeScale(0.96,0.96);
+    [UIView animateWithDuration:0.18 animations:^{
+        chooser.glass.alpha = 1;
+        chooser.glass.transform = CGAffineTransformIdentity;
+    }];
+}
+
+- (void)selectSpeed:(UIButton *)sender {
+    if (![self.speedChooser.choices containsObject:sender]) return;
+    [self dismissSpeedChooser];
+    if (!sender.selected) [self applySpeedIndex:sender.tag];
+}
+
+- (void)speedPressed {
+    if (self.speedChooser) return;
+    NSUInteger next = 1;
+    for (NSUInteger i=0; i<LumaSpeedCount; i++) {
+        if (fabs(self.playbackRate - LumaSpeedRates[i]) < 0.001) next = (i+1)%LumaSpeedCount;
+    }
+    [self applySpeedIndex:next];
+}
+
+- (void)applySpeedIndex:(NSUInteger)index {
+    if (index >= LumaSpeedCount) return;
+    self.playbackRate = LumaSpeedRates[index];
     [self refreshSpeedTitle];
     if (self.speedBlock) self.speedBlock(self.playbackRate);
 }
@@ -1163,6 +1273,7 @@ static NSString *LumaClockString(double seconds) {
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
+    if (!self.window) [self discardSpeedChooser];
     if (self.window) {
         [self startLink];
         [self scheduleControlsHide];
@@ -1320,6 +1431,7 @@ static NSString *LumaClockString(double seconds) {
         self.speedButton.frame = CGRectMake(rightX, controlsCenterY - textHeight / 2, textWidth, textHeight);
         rightX -= LumaDSSpace2;
     }
+    if (self.speedChooser) [self positionSpeedChooser];
     if (!self.episodesButton.hidden) {
         rightX -= textWidth;
         self.episodesButton.frame = CGRectMake(rightX, controlsCenterY - textHeight / 2, textWidth, textHeight);
@@ -1414,6 +1526,7 @@ static NSString *LumaClockString(double seconds) {
     self.danmuButton.hidden = !allowed || !hasDanmu;
     self.danmuButton.enabled = hasDanmu;
     self.speedButton.hidden = !allowed || self.speedBlock == nil;
+    if (self.speedButton.hidden) [self discardSpeedChooser];
 }
 
 - (void)refreshSubtitleButton {
@@ -1687,6 +1800,7 @@ static NSString *LumaClockString(double seconds) {
 
 - (void)prepareForSession {
     [self cancelControlsHide];
+    [self discardSpeedChooser];
     self.controlsVisible=YES;
     self.controlsPlaying=NO;
     self.remuxScrubbing=NO;
