@@ -533,10 +533,15 @@ extension LumaAetherScreen: LumaAetherKernelDelegate {
             overlay.setRemuxDurationIfNeeded(duration)
             overlay.setRemuxSeekEnabled(true)
         }
-        // AET 的内嵌和外挂字幕都由引擎解码到 subtitleCues，统一同步到现有字幕覆盖层。
-        overlay.setAetherSubtitlePresentation(kernel.subtitlePresentation(at: position))
+        // AET 以 sourceTime 作为字幕时间基准，避免 currentTime 偏移造成漏显。
+        overlay.setAetherSubtitlePresentation(kernel.subtitlePresentation(at: kernel.subtitleTime))
         if !seekPending { overlay.updateRemuxPosition(position) }
         updateNowPlaying()
+    }
+
+    public func aetherKernelSubtitlePresentationDidChange(_ kernel: LumaAetherKernel) {
+        guard self.kernel === kernel else { return }
+        overlay.setAetherSubtitlePresentation(kernel.subtitlePresentation(at: kernel.subtitleTime))
     }
 
     // Aether 页播放时主窗口不再更新锁屏信息（main.m 里提前返回），这里自己维护，

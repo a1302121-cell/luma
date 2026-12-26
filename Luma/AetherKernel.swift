@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import Combine
 import AetherEngine
 
 /// AetherEngine 第二播放内核的回调。ObjC 侧实现该协议驱动现有界面。
@@ -15,6 +16,8 @@ public protocol LumaAetherKernelDelegate: AnyObject {
     /// 加载或播放失败。
     func aetherKernel(_ kernel: LumaAetherKernel, didFailWith message: String)
     @objc optional func aetherKernelDidCompleteSeek(_ kernel: LumaAetherKernel)
+    /// 字幕 cue 或启用状态变化（包括首次异步解码完成）。
+    @objc optional func aetherKernelSubtitlePresentationDidChange(_ kernel: LumaAetherKernel)
 }
 
 /// AetherEngine 第二播放内核的 ObjC 桥接。
@@ -32,6 +35,7 @@ public final class LumaAetherKernel: NSObject {
     private var engine: AetherEngine?
     private var lastRate: Float = 1
     private var ticker: Timer?
+    private var subtitleCuesObservation: AnyCancellable?
     private var loadTask: Task<Void, Never>?
     private var lastStateName = ""
     private var lastPlaying = false
@@ -46,6 +50,14 @@ public final class LumaAetherKernel: NSObject {
             let engine = try AetherEngine()
             self.engine = engine
             engine.bind(view: aetherView)
+            subtitleCuesObservation = Publishers.CombineLatest(engine.$subtitleCues, engine.$isSubtitleActive)
+                .receive(on: RunLoop.main)
+                .sink { [weak self] _, _ in
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        self.delegate?.aetherKernelSubtitlePresentationDidChange?(self)
+                    }
+                }
         } catch {
             self.lastError = "AetherEngine 初始化失败：\(error.localizedDescription)"
             return nil
@@ -65,6 +77,8 @@ public final class LumaAetherKernel: NSObject {
     @objc public var view: UIView { aetherView }
 
     @objc public var position: Double { engine?.currentTime ?? 0 }
+    /// 字幕应使用媒体源时间，而不是可能包含时钟偏移的播放位置。
+    @objc public var subtitleTime: Double { engine?.sourceTime ?? engine?.currentTime ?? 0 }
     @objc public var duration: Double { engine?.duration ?? 0 }
     @objc public var isPlaying: Bool {
         guard let state = engine?.state else { return false }
