@@ -592,7 +592,8 @@ function embyMediaSources(data){
   rows.length===1&&Array.isArray(data?.MediaStreams)?data.MediaStreams:[]}));
 }
 function embyMediaTrackMarkup(stream,type){
- const codec=embyMediaText(stream.Codec)||'未知编码',title=embyMediaText(stream.DisplayTitle||stream.Title);
+ const codec=embyMediaText(stream.Codec)||'未知编码',raw=embyMediaText(stream.DisplayTitle||stream.Title);
+ const title=raw.split(/\s+[-·–—/]\s+/).filter(x=>!/^und$/i.test(x)&&!(stream.IsDefault===true&&/^(默认|default)$/i.test(x))).join(' · ').replace(stream.IsDefault===true?/\s*[(（](默认|default)[）)]$/i:/$^/,'');
  const properties=[];
  if(type==='Video'){
   const width=Number(stream.Width),height=Number(stream.Height);
@@ -614,8 +615,9 @@ function embyMediaTrackMarkup(stream,type){
   if(stream.IsExternal===true)properties.push('外挂');
  }
  if(type!=='Video'&&stream.Language&&!properties.includes(embyMediaText(stream.Language)))properties.push(embyMediaText(stream.Language));
+ const clean=properties.filter(x=>!/^und$/i.test(x));
  const badges=[stream.IsDefault===true?'默认':'',stream.IsForced===true?'强制':''].filter(Boolean).map(x=>`<i>${escapeText(x)}</i>`).join('');
- return `<div class="embyMediaTrack"><b>${escapeText(type==='Video'?'视频':type==='Audio'?'音频':'字幕')} · ${escapeText(title||codec)}${badges}</b>${properties.length?`<small>${properties.map(escapeText).join(' · ')}</small>`:''}</div>`;
+ return `<div class="embyMediaTrack"><b>${escapeText(type==='Video'?'视频':type==='Audio'?'音频':'字幕')} · ${escapeText(title||codec)}${badges}</b>${clean.length?`<small>${clean.map(escapeText).join(' · ')}</small>`:''}</div>`;
 }
 function embyMediaInfoMarkup(layer,item){
  if(!item?.Id)return '';
@@ -931,7 +933,7 @@ function embyEpisodeThumb(row,seriesFallback=''){
 }
 function embyEpCardMarkup(row,on,number,seriesFallback=''){
  const progress=embyEpisodeProgress(row),runtime=embyRuntime(row);
- const label=`<span class="embyEpShot">${embyEpisodeThumb(row,seriesFallback)}${on?'<span class="embyEpNow">已选</span>':''}</span>${progress>0?`<span class="embyEpProgress" aria-hidden="true"><b style="width:${progress.toFixed(1)}%"></b></span>`:''}<span class="embyEpCardText"><b>第 ${escapeText(String(number))} 集</b><span>${escapeText(row.Name||'未命名单集')}</span></span>${runtime?`<small>${runtime} 分钟</small>`:''}`;
+ const label=`<span class="embyEpShot">${embyEpisodeThumb(row,seriesFallback)}${on?'<span class="embyEpNow">已选</span>':''}</span>${progress>0?`<span class="embyEpProgress" aria-hidden="true"><b style="width:${progress.toFixed(1)}%"></b></span>`:''}<span class="embyEpCardText"><b>第 ${escapeText(String(number))} 集</b>${runtime?`<small>${runtime} 分钟</small>`:''}${row.Name&&String(row.Name).replace(/\s/g,'')!==`第${number}集`?`<span>${escapeText(row.Name)}</span>`:''}</span>`;
  return act('embyEpisode:'+encodeURIComponent(row.Id),label,'embyEpCard'+(on?' current':''),'',`aria-pressed="${on}" aria-label="${escapeText('第 '+number+' 集 '+(row.Name||''))}"`);
 }
 function embySeasonLabel(layer,row){

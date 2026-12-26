@@ -1257,7 +1257,7 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail[aria-label="Emby 详情"] .embyHeroShade{background:linear-gradient(180deg,#070c1822,transparent 38%,#070c1866 64%,#070c18f5 89%,#070c18)}
 .page.embyDetail[aria-label="Emby 详情"] .embyHeroCopy{padding:calc(62px + var(--safe,0px)) 16px 0}
 .page.embyDetail[aria-label="Emby 详情"] :is(.embyHeroName,.embyHeroKicker){display:block;white-space:normal;overflow-wrap:anywhere;-webkit-line-clamp:unset;line-height:1.2}
-.page.embyDetail[aria-label="Emby 详情"] .embyBody{background:linear-gradient(#070c18,transparent 200px)}
+.page.embyDetail[aria-label="Emby 详情"] .embyBody{display:flow-root;background:linear-gradient(#070c18,transparent 200px)}
 .embyFacts,.embyLineTitle{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
 .page.embyDetail .embyFacts .embyHeroMeta{gap:4px 0;margin:0;min-width:0;display:flex;align-items:center}
 .page.embyDetail .embyFacts .embyHeroMeta span{color:#d7d9e4;font-size:12px;font-weight:600;background:none;white-space:normal;overflow-wrap:anywhere;padding:0;border:0}
@@ -1265,7 +1265,7 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail .embyFacts .embyHeroMeta span+span:before{content:'·';display:inline;margin:0 6px;color:#9197ab}
 .page.embyDetail .embyFacts .embyQuality{margin-left:auto;flex-wrap:wrap}
 .page.embyDetail .embyFacts .embyQualityBadge{font-size:10px;padding:3px 6px;border-radius:5px;color:#e1e2eb;background:#ffffff10;border:1px solid #ffffff1c}
-.page.embyDetail[aria-label="Emby 详情"] .embyPlayRow{max-width:none;margin-top:16px}
+.page.embyDetail[aria-label="Emby 详情"] .embyPlayRow{max-width:none;margin-top:0;padding-top:16px}
 .page.embyDetail[aria-label="Emby 详情"] .embyPlayBtn{background:linear-gradient(105deg,#ffae94,#f7868b);color:#301c20;padding-block:0;min-height:48px}
 .page.embyDetail[aria-label="Emby 详情"] .embyPlayLabel svg{color:inherit}
 .page.embyDetail[aria-label="Emby 详情"] :is(.embySynopsisText,.embyEpisodeCopy){display:block;overflow:hidden;-webkit-line-clamp:unset;line-height:1.65;white-space:pre-line;overflow-wrap:anywhere;padding:0}
@@ -1311,8 +1311,15 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail:not(.jellyfinDetail) .embyEpCard.current{border:1px solid var(--ds-accent)}
 .page.embyDetail:not(.jellyfinDetail) .embyEpNow{top:7px;left:7px;padding:2px 6px;border-radius:6px;background:#ff9e8c;color:#2c1613;font-size:10px;line-height:1.4}
 .page.embyDetail:not(.jellyfinDetail) .embyEpProgress{margin-top:-2px;position:relative;z-index:1}
-.page.embyDetail:not(.jellyfinDetail) .embyEpCard .embyEpCardText span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;white-space:normal;font-size:12px;line-height:1.4;min-height:2.8em;color:var(--ds-text-2)}
-.page.embyDetail:not(.jellyfinDetail) .embyEpCard>small{margin-top:auto;font-size:11px;font-variant-numeric:tabular-nums}
+.page.embyDetail:not(.jellyfinDetail) .embyEpCard{justify-content:flex-start;text-align:left;border-radius:14px}
+.page.embyDetail:not(.jellyfinDetail) .embyEpCard .embyEpCardText{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:4px;padding:9px 10px 10px;text-align:left}
+.page.embyDetail:not(.jellyfinDetail) .embyEpCard .embyEpCardText b{text-align:left;line-height:17px;font-size:13px;color:var(--ds-text)}
+.page.embyDetail:not(.jellyfinDetail) .embyEpCard.current .embyEpCardText b{color:#f3aa99}
+.page.embyDetail:not(.jellyfinDetail) .embyEpCard .embyEpCardText small{white-space:nowrap;font-size:11px;line-height:17px;color:#b9bec7;font-variant-numeric:tabular-nums}
+.page.embyDetail:not(.jellyfinDetail) .embyEpCard .embyEpCardText span{grid-column:1/-1;margin:4px 0 0;min-height:0;text-align:left;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;white-space:normal;font-size:12px;line-height:17px;color:#cbd0da}
+.page.embyDetail:not(.jellyfinDetail) .embyHeroTop button.round{background:rgba(7,12,24,.58)!important;color:white;border:1px solid #ffffff30}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold p.copy.embyEpisodeCopy{width:auto;margin:0 12px 10px;padding:0}
+
 /* Emby · 01 分组加载：转圈 + 5px 间距由按钮原有内距让出，宽度不变。 */
 .page.embyDetail .embyRange.pending{
  opacity:1;padding-inline:calc(var(--ds-chip-pad-x,13px) - 9px);gap:5px;

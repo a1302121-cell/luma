@@ -528,3 +528,12 @@ test('普通季名去重，保留独立季名与特别篇',()=>{
  assert.equal(c.embySeasonLabel(l,{Name:'节目 第2季',IndexNumber:2}),'第 2 季');
  for(const Name of ['节目 番外篇','节目 特别篇','夏日篇','第3季：特别企划'])assert.equal(c.embySeasonLabel(l,{Name,IndexNumber:3}),Name);
 });
+
+test('分集卡同排时长、无数据不占位，音轨去重',()=>{
+ const c=page().context;
+ const card=c.embyEpCardMarkup({Id:'a',Name:'标题',RunTimeTicks:24000000000},true,2);
+ assert.match(card,/<b>第 2 集<\/b><small>40 分钟<\/small><span>标题/);
+ assert.doesNotMatch(c.embyEpCardMarkup({Id:'b',Name:'第1集'},false,1),/<small>|未命名|已选/);
+ const track=c.embyMediaTrackMarkup({DisplayTitle:'AAC - 默认',IsDefault:true,Language:'und'},'Audio');
+ assert.equal(track.split('默认').length,2);assert.doesNotMatch(track,/und/);
+});
