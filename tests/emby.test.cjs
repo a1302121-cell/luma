@@ -435,3 +435,17 @@ test('无缩略图集卡回退剧集 backdrop，有缩略图不改',async()=>{
   assert.match(label,/<img class="embyEpThumb"/);assert.doesNotMatch(label,/embyEpThumbFallback/);
   await p.close?.();
 });
+
+test('详情页正常起播仅按钮反馈，首页、内核切换及兼容重试仍有提示',async()=>{
+  for(const mode of ['movie','episode','home','switch','retry']){
+    const p=page();profile(p);
+    const ep=mode==='episode';
+    const l=mode==='home'?home(p,{items:[movie]}):ep?detail(p,series,{episodes:{items:[episode(1)]},selectedEpisode:episode(1)}):detail(p,movie);
+    const args=mode==='switch'?[false,true,{resume:0}]:mode==='retry'?[true,false]:[];
+    const job=p.context.embyPlay(l,ep?'e1':'m1',...args);
+    const count=ep||mode==='movie'?0:1;
+    assert.equal(p.context.toasts.length,count,mode);
+    playReply(p,{method:mode==='retry'?'Transcode':'Aether'});await job;
+    assert.equal(p.context.toasts.length,count*2,mode);assert.equal(p.sent.length,1);
+  }
+});

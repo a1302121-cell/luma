@@ -885,7 +885,8 @@ async function embyPlay(layer,itemId,forceTranscode=false,aether=true,options={}
  embyRememberLastPlayed(itemId,item.SeriesId||layer.seriesId||'',item.SeasonId||layer.seasonId||'');
  const seq=layer.seq||0,auth=embyAuthSeq,playSeq=layer.playSeq=(layer.playSeq||0)+1;
  layer.playingId=itemId;layer.playError=null;layer.scroll=popup.scrollTop;embyRender(layer);
- toast(aether?'正在准备 Aether 内核播放…':forceTranscode?'正在准备 Emby 兼容播放…':'正在准备 Emby 播放…');
+ const inlinePreparation=layer.kind==='embyDetail'&&aether&&!forceTranscode&&options.resume===undefined;
+ if(!inlinePreparation)toast(aether?'正在准备 Aether 内核播放…':forceTranscode?'正在准备 Emby 兼容播放…':'正在准备 Emby 播放…');
  try{
   const reply=await embyBridge('embyPlay',{itemId,forceTranscode:!!forceTranscode,aether:!!aether});
   if(!embyValid(layer,seq,auth)||layer.playSeq!==playSeq||layer.signingOut)return;
@@ -896,7 +897,7 @@ async function embyPlay(layer,itemId,forceTranscode=false,aether=true,options={}
   // 内核切换时前端知道更精确的位置，随播放消息带给原生侧。
   const exact=Number(options.resume),resumeAt=Number.isFinite(exact)&&exact>0?exact:undefined;
   const method=['Transcode','LocalRemux','LocalProxy','Aether'].includes(reply.method)?reply.method:'DirectStream';
-  toast(method==='Aether'?(aether?'Emby 已响应，正在打开 Aether 内核…':'系统播放器不支持该片源，正在打开 Aether 内核…'):method==='LocalRemux'?'Emby 已响应，正在准备本机兼容播放窗口…':method==='LocalProxy'?'Emby 已响应，正在修正视频编码标记…':'Emby 已响应，正在打开系统播放器…');
+  if(!inlinePreparation)toast(method==='Aether'?(aether?'Emby 已响应，正在打开 Aether 内核…':'系统播放器不支持该片源，正在打开 Aether 内核…'):method==='LocalRemux'?'Emby 已响应，正在准备本机兼容播放窗口…':method==='LocalProxy'?'Emby 已响应，正在修正视频编码标记…':'Emby 已响应，正在打开系统播放器…');
   openSource({kind:'stream',origin:'emby',playbackId:reply.playbackId,start,session:`emby:${itemId}`,
    itemId,forceTranscode:!!forceTranscode,method,resume:resumeAt,title:typeof reply.title==='string'&&reply.title?reply.title:item.Name||'Emby',aether:method==='Aether'});
  }catch(error){
