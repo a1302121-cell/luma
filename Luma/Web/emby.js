@@ -522,7 +522,7 @@ function embySelectSeason(layer,id,internal=false){
  layer.seasonMenu=false;
  // 选季不让同层旧分集 / 旧单集详情 / 待起播响应覆盖新选择。
  layer.episodeSeq=(layer.episodeSeq||0)+1;layer.selectSeq=(layer.selectSeq||0)+1;
- layer.playSeq=(layer.playSeq||0)+1;layer.playingId='';
+ layer.playSeq=(layer.playSeq||0)+1;layer.playingId='';layer.playError=null;
  layer.mediaInfoSeq=(layer.mediaInfoSeq||0)+1;layer.mediaInfo=null;
  const previousSeason=layer.seasonId;
  layer.seasonId=id;layer.episodes={items:[],nextStart:0};layer.cardsScrolled=false;
@@ -901,7 +901,7 @@ async function embyPlay(layer,itemId,forceTranscode=false,aether=true,options={}
   openSource({kind:'stream',origin:'emby',playbackId:reply.playbackId,start,session:`emby:${itemId}`,
    itemId,forceTranscode:!!forceTranscode,method,resume:resumeAt,title:typeof reply.title==='string'&&reply.title?reply.title:item.Name||'Emby',aether:method==='Aether'});
  }catch(error){
-  if(embyValid(layer,seq,auth)&&layer.playSeq===playSeq){const message=error.message||'无法播放 Emby 内容';layer.playError={id:itemId,text:message};toast(message)}
+  if(embyValid(layer,seq,auth)&&layer.playSeq===playSeq){const message=error.message||'无法播放 Emby 内容';layer.playError={id:itemId,text:message};if(!inlinePreparation)toast(message)}
  }finally{if(layer.playSeq===playSeq){layer.playingId='';layer.scroll=popup.scrollTop;embyRender(layer)}}
 }
 

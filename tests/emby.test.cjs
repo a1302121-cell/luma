@@ -449,3 +449,27 @@ test('详情页正常起播仅按钮反馈，首页、内核切换及兼容重�
     assert.equal(p.context.toasts.length,count*2,mode);assert.equal(p.sent.length,1);
   }
 });
+
+test('切季立即清除起播错误，新季加载后不恢复，迟到的失败回包无效',async()=>{
+  const p=page(true,true);profile(p);const c=p.context,a=episode(1),b=episode(2,'season2');
+  const l=detail(p,series,{seriesId:'s1',seasons:{items:[{Id:'season1'},{Id:'season2'}]},seasonId:'season1',episodes:{items:[a]},selectedEpisode:a});
+  const visible=()=>p.el('#overlay').innerHTML.includes('id="embyPlayError"');
+  let job=c.embyPlay(l,a.Id);reply(p,'network',last(p,'embyPlay'),false);await job;
+  assert.ok(visible());assert.equal(c.toasts.length,0);
+  job=c.embySelectSeason(l,'season2');assert.equal(l.playError,null);assert.ok(!visible());
+  reply(p,{Items:[b],TotalRecordCount:1});await job;
+  assert.equal(l.selectedEpisode.Id,b.Id);assert.ok(!visible());
+  job=c.embyPlay(l,b.Id);const req=last(p,'embyPlay');const change=c.embySelectSeason(l,'season1');
+  reply(p,'timeout',req,false);await job;reply(p,{Items:[],TotalRecordCount:0});await change;
+  assert.equal(l.playError,null);assert.equal(c.toasts.length,0);
+});
+
+test('电影超时仅显示行内错误，按钮可重试，兼容重试失败保留提示',async()=>{
+  const p=page();profile(p);const c=p.context,l=detail(p,movie),timer=c.setTimeout;
+  let fire;c.setTimeout=(fn,t)=>t===105000?(fire=fn,0):timer(fn,t);
+  let job=c.embyPlay(l,'m1');fire();await job;
+  assert.ok(l.playError.text);assert.equal(c.toasts.length,0);assert.equal(l.playingId,'');
+  assert.doesNotMatch(c.embyPlayRow(l,movie),/disabled/);
+  job=c.embyPlay(l,'m1',true,false);assert.equal(l.playError,null);
+  reply(p,'network',last(p,'embyPlay'),false);await job;assert.equal(c.toasts.at(-1),l.playError.text);
+});
