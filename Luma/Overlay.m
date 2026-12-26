@@ -135,14 +135,14 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
     _glass.clipsToBounds = YES;
     _glass.layer.borderWidth = 0.5;
     _glass.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.16].CGColor;
-    _glass.contentView.backgroundColor = [UIColor colorWithWhite:0 alpha:0.18];
+    _glass.contentView.backgroundColor = [UIColor colorWithWhite:0 alpha:0.10];
     [self addSubview:_glass];
     NSMutableArray *items = [NSMutableArray array];
     for (NSUInteger i=0; i<LumaSpeedCount; i++) {
         UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
         button.tag = i;
-        button.frame = CGRectMake(6+i*65, 6, 65, 46);
-        button.layer.cornerRadius = 16;
+        button.frame = CGRectMake(4+i*62, 4, 62, 44);
+        button.layer.cornerRadius = 18;
         button.layer.cornerCurve = kCACornerCurveContinuous;
         [button setTitle:[NSString stringWithFormat:@"%g×",LumaSpeedRates[i]] forState:UIControlStateNormal];
         [button setTitleColor:[UIColor colorWithWhite:1 alpha:0.75] forState:UIControlStateNormal];
@@ -1034,8 +1034,8 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
 - (void)positionSpeedChooser {
     self.speedChooser.frame = self.bounds;
     CGFloat right = CGRectGetMaxX(self.speedButton.frame);
-    CGFloat top = CGRectGetMidY(self.speedButton.frame) - 46 - 22 - 58;
-    self.speedChooser.glass.frame = CGRectMake(MAX(0,right-272),MAX(self.safeAreaInsets.top,top),272,58);
+    CGFloat top = CGRectGetMidY(self.speedButton.frame) - 46 - 22 - 52;
+    self.speedChooser.glass.frame = CGRectMake(MAX(0,right-256),MAX(self.safeAreaInsets.top,top),256,52);
 }
 
 - (void)discardSpeedChooser {
@@ -1065,7 +1065,7 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
     for (UIButton *button in chooser.choices) {
         BOOL active = fabs(self.playbackRate - LumaSpeedRates[button.tag]) < 0.001;
         button.selected = active;
-        button.backgroundColor = [UIColor colorWithWhite:1 alpha:active ? 0.14 : 0];
+        button.backgroundColor = [UIColor colorWithWhite:1 alpha:active ? 0.10 : 0];
         button.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:14 weight:active ? UIFontWeightSemibold : UIFontWeightMedium];
         [button addTarget:self action:@selector(selectSpeed:) forControlEvents:UIControlEventTouchUpInside];
     }
