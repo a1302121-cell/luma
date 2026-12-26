@@ -96,8 +96,8 @@ static NSString *LumaClockString(double seconds) {
 
 @interface LumaOverlay () <UIGestureRecognizerDelegate>
 @property (nonatomic, strong) UILabel *subtitle;
-// Distinct from setAetherSubtitleText: to avoid recursively calling that Objective-C setter.
-@property (nonatomic, copy, nullable) NSString *aetherSubtitleDisplayText;
+@property (nonatomic, strong) UIImageView *aetherSubtitleImageView;
+@property (nonatomic, copy, nullable) NSDictionary *aetherSubtitlePresentation;
 @property (nonatomic, strong) UIView *danmuLayer;
 @property (nonatomic, strong) UIView *topGradient;
 @property (nonatomic, strong) UIView *bottomGradient;
@@ -204,6 +204,12 @@ static NSString *LumaClockString(double seconds) {
     _subtitle.userInteractionEnabled = NO;
     _subtitle.hidden = YES;
     [self addSubview:_subtitle];
+
+    _aetherSubtitleImageView = [[UIImageView alloc] initWithFrame:CGRectZero];
+    _aetherSubtitleImageView.contentMode = UIViewContentModeScaleToFill;
+    _aetherSubtitleImageView.userInteractionEnabled = NO;
+    _aetherSubtitleImageView.hidden = YES;
+    [self addSubview:_aetherSubtitleImageView];
 
     _subtitleButton = [self makeIconButton:@"captions.bubble" label:@"字幕"];
     [_subtitleButton addTarget:self action:@selector(cycleSubtitle) forControlEvents:UIControlEventTouchUpInside];
@@ -1177,7 +1183,30 @@ static NSString *LumaClockString(double seconds) {
         gradient.layer.sublayers.firstObject.frame = gradient.bounds;
     }
 
-    self.subtitle.frame = CGRectMake(LumaDSSpace5 + safeLeft, height - bottom - LumaDSSpace4 - 176, width - LumaDSSpace5 * 2 - safeLeft - safeRight, 90);
+    CGFloat subtitleHeight = MIN(112, MAX(72, height * 0.095));
+    CGFloat subtitleBottomClearance = MAX(228, height * 0.18);
+    self.subtitle.frame = CGRectMake(LumaDSSpace5 + safeLeft,
+                                     height - bottom - subtitleBottomClearance - subtitleHeight,
+                                     width - LumaDSSpace5 * 2 - safeLeft - safeRight,
+                                     subtitleHeight);
+    NSDictionary *presentation = self.aetherSubtitlePresentation;
+    CGRect normalized = [presentation[@"position"] CGRectValue];
+    if ([presentation[@"image"] isKindOfClass:UIImage.class] && !CGRectIsEmpty(normalized)) {
+        self.aetherSubtitleImageView.frame = CGRectMake(normalized.origin.x * width,
+                                                        normalized.origin.y * height,
+                                                        normalized.size.width * width,
+                                                        normalized.size.height * height);
+    } else if ([presentation[@"text"] isKindOfClass:NSString.class]
+               && [presentation[@"position"] isKindOfClass:NSValue.class]) {
+        CGPoint point = [presentation[@"position"] CGPointValue];
+        NSInteger alignment = [presentation[@"alignment"] integerValue];
+        CGFloat anchor = (alignment == 1 || alignment == 4 || alignment == 7) ? 0
+            : ((alignment == 3 || alignment == 6 || alignment == 9) ? 1 : 0.5);
+        CGFloat labelWidth = width - LumaDSSpace5 * 2 - safeLeft - safeRight;
+        self.subtitle.frame = CGRectMake(point.x * width - labelWidth * anchor,
+                                         point.y * height - subtitleHeight / 2,
+                                         labelWidth, subtitleHeight);
+    }
 
     // 顶栏：关闭、主页、片名/集数（居中）、右侧功能图标排（弹幕/字幕/音轨），全部 44pt 圆形、同间距。
     const CGFloat topRowCenterY = top + LumaDSSpace2 + LumaDSControlH / 2;
@@ -1361,22 +1390,35 @@ static NSString *LumaClockString(double seconds) {
     [self refreshButtonsVisibility];
 }
 
-- (void)setAetherSubtitleText:(NSString *)text {
-    self.aetherSubtitleDisplayText = text;
+- (void)setAetherSubtitlePresentation:(NSDictionary *)presentation {
+    self.aetherSubtitlePresentation = presentation;
+    UIImage *bitmap = [presentation[@"image"] isKindOfClass:UIImage.class] ? presentation[@"image"] : nil;
+    NSString *text = [presentation[@"text"] isKindOfClass:NSString.class] ? presentation[@"text"] : nil;
+    self.aetherSubtitleImageView.image = bitmap;
+    self.aetherSubtitleImageView.hidden = bitmap == nil;
+    if (bitmap) {
+        self.subtitle.attributedText = nil;
+        self.subtitle.hidden = YES;
+        [self setNeedsLayout];
+        return;
+    }
     if (!text.length) {
         self.subtitle.attributedText = nil;
         self.subtitle.hidden = YES;
         return;
     }
     self.subtitle.hidden = NO;
+    NSNumber *alignment = presentation[@"alignment"];
+    NSInteger assAlignment = alignment.integerValue;
     NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
-    paragraph.alignment = NSTextAlignmentCenter;
+    paragraph.alignment = (assAlignment == 1 || assAlignment == 4 || assAlignment == 7) ? NSTextAlignmentLeft
+        : ((assAlignment == 3 || assAlignment == 6 || assAlignment == 9) ? NSTextAlignmentRight : NSTextAlignmentCenter);
     paragraph.lineBreakMode = NSLineBreakByWordWrapping;
     NSShadow *shadow = [[NSShadow alloc] init];
     shadow.shadowColor = [UIColor colorWithWhite:0 alpha:LumaDSScrimAlpha];
     shadow.shadowBlurRadius = 3;
     self.subtitle.attributedText = [[NSAttributedString alloc] initWithString:text attributes:@{
-        NSFontAttributeName: LumaFont(LumaDSFontSection, LumaDSWeightControl),
+        NSFontAttributeName: [UIFont systemFontOfSize:22 weight:UIFontWeightSemibold],
         NSForegroundColorAttributeName: LumaTextColor(),
         NSStrokeColorAttributeName: UIColor.blackColor,
         NSStrokeWidthAttributeName: @(-3.2),
@@ -1386,7 +1428,7 @@ static NSString *LumaClockString(double seconds) {
 }
 
 - (void)updateSubtitleText {
-    if (self.aetherSubtitleDisplayText != nil) return;
+    if (self.aetherSubtitlePresentation != nil) return;
     if (self.trackIndex < 0 || self.trackIndex >= (NSInteger)self.tracks.count) {
         if (self.subtitle.attributedText.length) self.subtitle.attributedText = nil;
         return;

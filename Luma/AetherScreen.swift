@@ -534,7 +534,7 @@ extension LumaAetherScreen: LumaAetherKernelDelegate {
             overlay.setRemuxSeekEnabled(true)
         }
         // AET 的内嵌和外挂字幕都由引擎解码到 subtitleCues，统一同步到现有字幕覆盖层。
-        overlay.setAetherSubtitleText(kernel.subtitleText(at: position))
+        overlay.setAetherSubtitlePresentation(kernel.subtitlePresentation(at: position))
         if !seekPending { overlay.updateRemuxPosition(position) }
         updateNowPlaying()
     }

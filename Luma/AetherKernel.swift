@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import UIKit
 import AetherEngine
 
 /// AetherEngine 第二播放内核的回调。ObjC 侧实现该协议驱动现有界面。
@@ -189,14 +190,28 @@ public final class LumaAetherKernel: NSObject {
     @objc public func selectAudioTrack(at index: Int) { engine?.selectAudioTrack(index: index) }
     @objc public func selectSubtitleTrack(at index: Int) { engine?.selectSubtitleTrack(index: index) }
 
-    /// 返回当前时间点的真实 AET 字幕文本；空字符串表示已启用但当前没有字幕，nil 表示未启用。
-    @objc public func subtitleText(at seconds: Double) -> String? {
-        guard let engine, engine.isSubtitleActive else { return nil }
-        return engine.subtitleCues
-            .filter { $0.startTime <= seconds + 0.001 && $0.endTime >= seconds - 0.02 }
-            .compactMap(\.text)
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n")
+    /// 返回当前 AET 字幕 cue：文字轨与 PGS/DVD 位图轨共用覆盖层。
+    @objc public func subtitlePresentation(at seconds: Double) -> NSDictionary? {
+        guard let engine, engine.isSubtitleActive, seconds.isFinite else { return nil }
+        let active = engine.subtitleCues.filter {
+            $0.startTime <= seconds + 0.08 && $0.endTime >= seconds - 0.12
+        }
+        let lines = active.compactMap(\.text).filter { !$0.isEmpty }
+        if !lines.isEmpty {
+            let placement = active.compactMap(\.placement).last
+            var result: [String: Any] = ["text": lines.joined(separator: "\n")]
+            if let point = placement?.position { result["position"] = NSValue(cgPoint: point) }
+            if let alignment = placement?.alignment { result["alignment"] = alignment }
+            return result as NSDictionary
+        }
+        for cue in active.reversed() {
+            guard case .image(let image) = cue.body else { continue }
+            return [
+                "image": UIImage(cgImage: image.cgImage, scale: UIScreen.main.scale, orientation: .up),
+                "position": NSValue(cgRect: image.position),
+            ] as NSDictionary
+        }
+        return [:]
     }
     @objc public func clearSubtitle() { engine?.clearSubtitle() }
 
