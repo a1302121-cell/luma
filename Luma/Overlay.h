@@ -44,7 +44,9 @@ NS_ASSUME_NONNULL_BEGIN
 // 顶部片名与集数（如「S01E02」）；传 nil 隐藏。
 - (void)setTitle:(nullable NSString *)title episode:(nullable NSString *)episode;
 - (void)setRemuxSeekEnabled:(BOOL)enabled;
-// 真实播放等待状态：延迟显示非交互白色转圈，避免短暂等待闪烁。
+// Unified wait HUD: nil hides; short state label displays after the existing 0.5 s debounce.
+- (void)setWaitingMessage:(nullable NSString *)message;
+// Legacy callers remain mapped to the playback-buffering label.
 - (void)setBuffering:(BOOL)waiting;
 // 同步播放/暂停键图标（播放中显示暂停，暂停时显示播放）。
 - (void)setRemuxPlaying:(BOOL)playing;

@@ -287,6 +287,9 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
 @property (nonatomic) BOOL controlsPlaying;
 @property (nonatomic) BOOL remuxSeekPending;
 @property (nonatomic, strong) UIActivityIndicatorView *bufferingSpinner;
+@property (nonatomic, strong) UIView *bufferingCard;
+@property (nonatomic, strong) UIVisualEffectView *bufferingGlass;
+@property (nonatomic, strong) UILabel *bufferingLabel;
 @property (nonatomic) BOOL bufferingShown;
 @property (nonatomic) BOOL externalButtonsRequestedVisible;
 @property (nonatomic, strong) NSTimer *controlsHideTimer;
@@ -591,11 +594,33 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
     [self addSubview:_seekHUD];
     _gestureHUD=[[LumaGestureHUD alloc] initWithFrame:CGRectZero];
     [self addSubview:_gestureHUD];
-    _bufferingSpinner=[[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];
+    _bufferingCard=[[UIView alloc] initWithFrame:CGRectZero];
+    _bufferingCard.backgroundColor=UIColor.clearColor;
+    _bufferingCard.layer.cornerRadius=22;
+    _bufferingCard.layer.cornerCurve=kCACornerCurveContinuous;
+    _bufferingCard.layer.borderWidth=0.5;
+    _bufferingCard.layer.borderColor=[UIColor colorWithWhite:1 alpha:0.12].CGColor;
+    _bufferingCard.clipsToBounds=YES;
+    _bufferingCard.hidden=YES;
+    _bufferingCard.alpha=0;
+    _bufferingCard.userInteractionEnabled=NO;
+    _bufferingGlass=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
+    _bufferingGlass.userInteractionEnabled=NO;
+    [_bufferingCard addSubview:_bufferingGlass];
+    _bufferingSpinner=[[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
     _bufferingSpinner.color=UIColor.whiteColor;
-    _bufferingSpinner.hidesWhenStopped=YES;
+    _bufferingSpinner.hidesWhenStopped=NO;
     _bufferingSpinner.userInteractionEnabled=NO;
-    [self addSubview:_bufferingSpinner];
+    [_bufferingGlass.contentView addSubview:_bufferingSpinner];
+    _bufferingLabel=[[UILabel alloc] initWithFrame:CGRectZero];
+    _bufferingLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+    _bufferingLabel.textColor=UIColor.whiteColor;
+    _bufferingLabel.textAlignment=NSTextAlignmentLeft;
+    _bufferingLabel.adjustsFontSizeToFitWidth=YES;
+    _bufferingLabel.minimumScaleFactor=0.85;
+    _bufferingLabel.userInteractionEnabled=NO;
+    [_bufferingGlass.contentView addSubview:_bufferingLabel];
+    [self addSubview:_bufferingCard];
     return self;
 }
 
@@ -899,7 +924,7 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
                 self.panAxis=canSeek?2:1;
                 if(canSeek) {
                     self.panSeekStart=self.remuxSlider.value;
-                    self.remuxScrubbing=YES;
+                    [self setBuffering:NO]; self.remuxScrubbing=YES;
                     [self controlsInteracted];
                 }
             } else if(dy>14) {
@@ -1220,23 +1245,40 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
     [self.seekHUD present:(delta<0?@"backward.fill":@"forward.fill") text:seconds level:-1 side:(delta<0?-1:1) duration:0.5];
 }
 
-// bufferingShown 表示正在等待（含延迟窗口）；重复状态通知不能重置计时。
+// wait state includes the debounce interval; same-state notifications must not restart it.
 - (void)lumaShowPendingBuffering {
-    if (self.bufferingShown && self.window) [self.bufferingSpinner startAnimating];
+    if (!self.bufferingShown || !self.window || self.remuxScrubbing) return;
+    self.bufferingCard.hidden=NO;
+    [self.bufferingSpinner startAnimating];
+    [UIView animateWithDuration:0.18 animations:^{ self.bufferingCard.alpha=1; }];
 }
 - (void)setBuffering:(BOOL)waiting {
+    [self setWaitingMessage:(waiting?@"正在缓冲":nil)];
+}
+- (void)setWaitingMessage:(NSString *)message {
     if (![NSThread isMainThread]) {
         __weak typeof(self) weakSelf = self;
-        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf setBuffering:waiting]; });
+        NSString *copy=[message copy];
+        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf setWaitingMessage:copy]; });
         return;
     }
-    if (waiting && self.bufferingShown) return;
-    self.bufferingShown = waiting;
+    NSString *next=message.length && !self.remuxScrubbing ? message:nil;
+    BOOL waiting=next!=nil;
+    if (waiting && self.bufferingShown) {
+        self.bufferingLabel.text=next;
+        return;
+    }
+    if (!waiting && !self.bufferingShown) return;
+    self.bufferingShown=waiting;
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(lumaShowPendingBuffering) object:nil];
     if (!waiting) {
         [self.bufferingSpinner stopAnimating];
+        [UIView animateWithDuration:0.14 animations:^{ self.bufferingCard.alpha=0; } completion:^(BOOL finished){ if(!self.bufferingShown)self.bufferingCard.hidden=YES; }];
         return;
     }
+    self.bufferingLabel.text=next;
+    self.bufferingCard.alpha=0;
+    self.bufferingCard.hidden=YES;
     [self performSelector:@selector(lumaShowPendingBuffering) withObject:nil afterDelay:0.5];
 }
 
@@ -1322,7 +1364,13 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    if (!self.window) [self discardSpeedChooser];
+    if (!self.window) {
+        [self discardSpeedChooser];
+        [self setBuffering:NO];
+    } else if (self.bufferingShown && self.bufferingCard.hidden) {
+        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(lumaShowPendingBuffering) object:nil];
+        [self performSelector:@selector(lumaShowPendingBuffering) withObject:nil afterDelay:0.5];
+    }
     if (self.window) {
         [self startLink];
         [self scheduleControlsHide];
@@ -1362,7 +1410,10 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
-    self.bufferingSpinner.center=CGPointMake(CGRectGetMidX(self.bounds),CGRectGetMidY(self.bounds));
+    self.bufferingCard.frame=CGRectMake(CGRectGetMidX(self.bounds)-65, CGRectGetMidY(self.bounds)-22, 130, 44);
+    self.bufferingGlass.frame=self.bufferingCard.bounds;
+    self.bufferingSpinner.frame=CGRectMake(15,12,20,20);
+    self.bufferingLabel.frame=CGRectMake(45,0,76,44);
     CGFloat bottom = self.safeAreaInsets.bottom;
     CGFloat top = self.safeAreaInsets.top;
     CGFloat safeLeft = self.safeAreaInsets.left;

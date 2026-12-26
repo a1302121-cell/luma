@@ -18,10 +18,10 @@ function check(expr,names,rows){
  try{const exe=path.join(dir,'guard');execFileSync('clang',['-x','c','-std=c11','-Werror','-','-o',exe],{input:code});try{execFileSync(exe)}catch(e){assert.fail(`${expr} failed case ${JSON.stringify(rows[e.status-1])}`)}}finally{fs.rmSync(dir,{recursive:true,force:true})}
 }
 test('buffering: repeated wait cannot postpone spinner; stop cancels pending show',()=>{
- const s=method(overlay,'setBuffering');order(s,'if(![NSThreadisMainThread])','dispatch_async(dispatch_get_main_queue()', 'return;', 'if(waiting&&self.bufferingShown)return;', 'self.bufferingShown=waiting;', 'cancelPreviousPerformRequestsWithTarget:selfselector:@selector(lumaShowPendingBuffering)', 'if(!waiting){','stopAnimating];return;', 'performSelector:@selector(lumaShowPendingBuffering)withObject:nilafterDelay:0.5');
+ const s=method(overlay,'setWaitingMessage');order(s,'if(![NSThreadisMainThread])','dispatch_async(dispatch_get_main_queue()', 'return;', '!self.remuxScrubbing', 'if(waiting&&self.bufferingShown){self.bufferingLabel.text=next;return;}', 'self.bufferingShown=waiting;', 'cancelPreviousPerformRequestsWithTarget:selfselector:@selector(lumaShowPendingBuffering)', 'if(!waiting){','stopAnimating];','return;', 'performSelector:@selector(lumaShowPendingBuffering)withObject:nilafterDelay:0.5');
 });
-test('buffering: expired delay must not animate after detach or stop',()=>{
- const s=method(overlay,'lumaShowPendingBuffering');check(s.match(/if\((.*?)\)\[self.bufferingSpinnerstartAnimating/)[1],['self_bufferingShown','self_window'],[[0,0,0],[0,0,1],[0,1,0],[1,1,1]])
+test('waiting: expired delay cannot animate after detach, stop or scrub',()=>{
+ const s=method(overlay,'lumaShowPendingBuffering');order(s,'return;','self.bufferingCard.hidden=NO','[self.bufferingSpinnerstartAnimating]');check(s.match(/if\((.*?)\)return;/)[1],['self_bufferingShown','self_window','self_remuxScrubbing'],[[1,0,0,0],[1,0,1,0],[1,1,0,0],[0,1,1,0],[1,1,1,1]])
 });
 test('position: ignore ticks while scrubbing OR awaiting seek',()=>{
  const s=method(overlay,'updateRemuxPosition');order(s,'return;','self.lastTime=position','self.remuxSlider.value=');check(s.match(/;if\(([^;]+)\)return;/)[1],['self_remuxScrubbing','self_remuxSeekPending'],[[0,0,0],[1,0,1],[1,1,0],[1,1,1]])
@@ -39,8 +39,8 @@ test('AVPlayer: stale completion cannot release another seek',()=>{
  const expr=main.replace(/\s/g,'').match(/if\((!root\|\|root.stopping\|\|root.playerSeekSerial[^;]+)\)return;root.seekingStart=NO/)[1];
  check(expr,['root','root_stopping','root_playerSeekSerial','serial','root_screen_player','player','root_sessionItem','item'],[[0,1,0,2,2,3,3,4,4],[1,1,1,2,2,3,3,4,4],[1,1,0,2,1,3,3,4,4],[1,1,0,2,2,3,5,4,4],[1,1,0,2,2,3,3,4,5]])
 });
-test('Aether: suppress loading during seek and source replacement',()=>{
- const s=swift.match(/overlay.setBuffering\(state == "loading" (.*)\)/)[1];check('loading '+s,['loading','seekPending','switchingSource'],[[1,1,0,0],[0,0,0,0],[0,1,1,0],[0,1,0,1],[0,1,1,1]])
+test('Aether: switch and seek take precedence over generic loading',()=>{
+ order(swift,'overlay.resetRemuxDuration','overlay.setWaitingMessage("正在切集")','kernel.load(url: url,','if state == "playing" { hasStartedPlayback = true }','if switchingSource { waitingMessage = "正在切集" }','else if seekPending { waitingMessage = "正在定位" }','else if state == "loading" { waitingMessage = hasStartedPlayback ? "正在缓冲" : "正在加载" }','else { waitingMessage = nil }','overlay.setWaitingMessage(waitingMessage)')
 });
 test('drawer: detach old owner before animation, ignore outdated completion',()=>{
  order(method(main,'slide'),'token=++generation','if(!open){','self.userInteractionEnabled=NO','if(self.owner.episodeDrawer==self)self.owner.episodeDrawer=nil','animateWithDuration:', 'if(!open&&token==generation)[selfremoveFromSuperview]')

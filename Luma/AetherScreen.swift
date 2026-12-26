@@ -30,6 +30,8 @@ public final class LumaAetherScreen: UIViewController {
     private var switchingSource = false
     private var switchAttempt = 0
     private var pendingSwitch: (url: URL, headers: [String: String], start: Double)?
+    private var hasStartedPlayback = false
+    private var waitingForData = false
     /// 拖动后到引擎完成 seek 之前锁住进度条；引擎回报离开 seeking 或 1.5 秒超时后解锁。
     private var seekPending = false
     private var seekDeadline: TimeInterval = 0
@@ -470,6 +472,7 @@ public final class LumaAetherScreen: UIViewController {
         overlay.updateRemuxPosition(start)
         overlay.setRemuxPlaying(true)
         kernel.pause()
+        overlay.setWaitingMessage("正在切集")
         kernel.load(url: url, headers: headers ?? [:], startAt: start, autoplay: true)
         NSLog("Luma Aether switch: host=%@ start=%.1f", url.host ?? "-", start)
         // 换源是异步的：8 秒内没有 playing/paused 回报就重试一次，再不行就放开状态让用户重来。
@@ -493,6 +496,7 @@ public final class LumaAetherScreen: UIViewController {
             } else {
                 NSLog("Luma Aether switch gave up")
                 self.switchingSource = false
+                self.overlay.setWaitingMessage(nil)
             }
         }
     }
@@ -504,7 +508,7 @@ public final class LumaAetherScreen: UIViewController {
         seekTarget = target ?? lastPosition
         seekDeadline = ProcessInfo.processInfo.systemUptime + 1.5
         overlay.setRemuxSeekEnabled(false)
-        overlay.setBuffering(false)
+        overlay.setWaitingMessage(switchingSource ? "正在切集" : "正在定位")
         overlay.updateRemuxPosition(seekTarget)
     }
 
@@ -512,7 +516,8 @@ public final class LumaAetherScreen: UIViewController {
         guard seekPending else { return }
         seekPending = false
         overlay.setRemuxSeekEnabled(true)
-        overlay.setBuffering(false)
+        let loadingLabel = hasStartedPlayback ? "正在缓冲" : "正在加载"
+        overlay.setWaitingMessage(switchingSource ? "正在切集" : (waitingForData ? loadingLabel : nil))
     }
     public func aetherKernelDidCompleteSeek(_ kernel: LumaAetherKernel) {
         endSeek()
@@ -575,14 +580,22 @@ extension LumaAetherScreen: LumaAetherKernelDelegate {
         if state == "ended" {
             // 换集瞬间旧源可能刚好播完，这个 ended 属于上一集，不能触发关页或连播。
             if switchingSource { return }
+            overlay.setWaitingMessage(nil)
             if onFinished?() != true { closePlayer() }
             return
         }
+        waitingForData = state == "loading"
+        if state == "playing" { hasStartedPlayback = true }
         if state == "playing" || state == "paused" { switchingSource = false }
         if state == "seeking" { if !seekPending { beginSeek() } }
         else if seekPending, ProcessInfo.processInfo.systemUptime >= seekDeadline { endSeek() }
-        if state == "error" || state == "ended" { endSeek(); overlay.setBuffering(false) }
-        overlay.setBuffering(state == "loading" && !seekPending && !switchingSource)
+        if state == "error" { switchingSource = false; endSeek() }
+        let waitingMessage: String?
+        if switchingSource { waitingMessage = "正在切集" }
+        else if seekPending { waitingMessage = "正在定位" }
+        else if state == "loading" { waitingMessage = hasStartedPlayback ? "正在缓冲" : "正在加载" }
+        else { waitingMessage = nil }
+        overlay.setWaitingMessage(waitingMessage)
         // seeking/loading 期间 playing 不代表用户意图，只在确定的播放态同步图标。
         if state == "playing" || state == "paused" || state == "idle" {
             setPlaying(playing)
@@ -595,6 +608,8 @@ extension LumaAetherScreen: LumaAetherKernelDelegate {
 
     public func aetherKernel(_ kernel: LumaAetherKernel, didFailWith message: String) {
         switchingSource = false
+        endSeek()
+        overlay.setWaitingMessage(nil)
         showFailure(message)
     }
 }
