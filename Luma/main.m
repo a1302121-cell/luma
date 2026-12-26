@@ -304,6 +304,8 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
 @property(nonatomic,strong) id ended;
 // 当前 Emby/Jellyfin 播放的完整准备结果：内核切换时复用其中的地址、头与时长。
 @property(nonatomic,copy) NSDictionary *playbackContext;
+@property(nonatomic,copy) NSString *closedPiPHandle;
+@property(nonatomic) double closedPiPPosition;
 // 正在把播放从系统内核换到内置内核：关闭播放页时不结束 Emby 会话、不通知前端。
 @property(nonatomic,assign) BOOL kernelSwitching;
 @property(nonatomic,copy) NSString *sessionToken;
@@ -722,14 +724,19 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     }
     // Jellyfin 与 Emby 使用独立通道；准备播放只回复句柄，绝不把 token/URL 下发网页。
     // Only AET has a parked session. Resolve it before issuing a new media handle.
+    double closedPosition=0;
     LumaAetherScreen *parked=self.aetherScreen;
     if(parked.pipParked && [kind isKindOfClass:NSString.class]) {
         if([kind isEqual:@"embyPlay"] && [msg[@"token"] isKindOfClass:NSNumber.class] &&
            [msg[@"itemId"] isKindOfClass:NSString.class] && [msg[@"itemId"] isEqual:self.playbackContext[@"itemId"]] &&
            ![msg[@"aether"] isEqual:@NO] && ![msg[@"forceTranscode"] isEqual:@YES]) {
-            [parked reopenParked];
-            [self replyExternal:msg[@"token"] reply:@{@"ok":@YES,@"reopened":@YES}];
-            return;
+            if(!parked.closedPiP) {
+                [parked reopenParked];
+                [self replyExternal:msg[@"token"] reply:@{@"ok":@YES,@"reopened":@YES}];
+                return;
+            }
+            // Closed PiP: preserve the playhead, not the idle connection.
+            closedPosition=parked.currentPosition;
         }
         if([@[@"embyPlay",@"jellyfinPlay",@"embyLogin",@"embyLogout",@"stream",@"url",@"clip",@"file"] containsObject:kind]) {
             [parked endParked];
@@ -840,7 +847,14 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         BOOL forceTranscode=[msg[@"forceTranscode"] isEqual:@YES];
         // Aether 是默认内核：前端没有显式指定 aether 时就按 Aether 起播。
         BOOL wantsAether=![msg[@"aether"] isKindOfClass:NSNumber.class] || [msg[@"aether"] boolValue];
+        void (^rememberResume)(LumaRoot *, NSDictionary *)=^(LumaRoot *owner, NSDictionary *result){
+            if(isfinite(closedPosition) && closedPosition>0 && [result[@"ok"] boolValue] && [result[@"playbackId"] isKindOfClass:NSString.class]) {
+                owner.closedPiPHandle=result[@"playbackId"];
+                owner.closedPiPPosition=closedPosition;
+            }
+        };
         [self.emby preparePlaybackFor:itemId forceTranscode:forceTranscode aether:wantsAether completion:^(NSDictionary *reply) {
+            rememberResume(weakSelf,reply);
             LumaRoot *root=weakSelf;
             if(!root) return;
             // 一个内核算不出可播地址（容器/编码不兼容）时自动换另一个内核再试一次：
@@ -848,6 +862,7 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
             // 网络、鉴权、会话占用等失败不重试。
             if([reply[@"unsupported"] boolValue]) {
                 [root.emby preparePlaybackFor:itemId forceTranscode:forceTranscode aether:!wantsAether completion:^(NSDictionary *fallbackReply) {
+                    rememberResume(weakSelf,fallbackReply);
                     if([fallbackReply[@"ok"] boolValue]) { [root replyExternal:token reply:fallbackReply]; return; }
                     NSMutableDictionary *failure=[reply mutableCopy];
                     failure[@"error"]=[NSString stringWithFormat:@"%@。%@", wantsAether?@"系统内核也无法播放该片源":@"Aether 内核也无法播放该片源", reply[@"error"]?:@""];
@@ -933,6 +948,11 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
         if(!prepared) {[self rejectSource:@"access"];return;}
         // 内核切换时前端带回精确播放位置：覆盖服务端记录的进度，避免切换后跳回旧位置。
         NSMutableDictionary *context=[prepared mutableCopy];
+        if([self.closedPiPHandle isEqual:msg[@"playbackId"]]) {
+            context[@"resume"]=@(self.closedPiPPosition);
+            self.closedPiPHandle=nil;
+            self.closedPiPPosition=0;
+        }
         context[@"origin"]=msg[@"origin"] ?: @"";
         if([msg[@"resume"] isKindOfClass:NSNumber.class]) {
             double resume=[msg[@"resume"] doubleValue];

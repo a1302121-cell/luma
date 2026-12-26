@@ -127,7 +127,7 @@ public final class LumaAetherScreen: UIViewController {
     @objc public private(set) var pipParked = false
     @objc public var onParkChange: ((Bool) -> Void)?
     private weak var pipHost: UIViewController?
-    private var closedPiP = false
+    @objc public private(set) var closedPiP = false
     private var leaving = false
     private var pendingReturn: ((Bool) -> Void)?
     // Hide only the page, not UIKit's presentation container. The scene snapshot
