@@ -1236,6 +1236,16 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.externalPage.embyDetail .embyNotice.embyIssue{color:#ffb5ab;line-height:1.55}
 .page.embyDetail .embyIssue>span{flex:1 1 9em;min-width:0}
 .page.externalPage.embyDetail .embyIssue .pill{margin-left:auto}
+/* Emby 分集错误：卡片与网格共用，按钮保留 44pt 触控区 */
+.page.embyDetail .embyEpisodesIssue{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:var(--ds-space-3);margin:var(--ds-space-2) 0;padding:10px 14px 10px 16px;border-radius:var(--ds-radius-card);border:1px solid var(--ds-border-glass);background:linear-gradient(105deg,rgba(255,180,108,.046),transparent 70%),var(--ds-surface-glass);text-align:left}
+.page.embyDetail .embyEpisodesIssue>svg{width:24px;height:24px;color:#ffc58c;background:rgba(255,180,108,.12);border-radius:50%}
+.page.embyDetail .embyEpisodesIssue>div{min-width:0;overflow-wrap:anywhere;white-space:normal;line-height:1.45}
+.page.embyDetail .embyEpisodesIssue strong{display:block;font-size:var(--ds-font-body);font-weight:var(--ds-weight-strong);color:var(--ds-text)}
+.page.embyDetail .embyEpisodesIssue span{display:block;margin-top:var(--ds-space-1);font-size:var(--ds-font-meta);font-weight:var(--ds-weight-body);color:#abb3c8}
+.page.embyDetail .embyEpisodesRetryBtn{position:relative;min-height:var(--ds-control-h);min-width:60px;padding:0 var(--ds-space-3);color:#ffb9a6;white-space:nowrap;font-size:var(--ds-font-body);font-weight:var(--ds-weight-strong);border:none;background:transparent}
+.page.embyDetail .embyEpisodesRetryBtn::before{content:'';position:absolute;inset:6px 0;border:1px solid rgba(255,170,148,.17);background:rgba(255,150,125,.11);border-radius:var(--ds-radius-pill);pointer-events:none}
+.page.embyDetail .embyEpisodesRetryBtn:active::before{background:rgba(255,150,125,.22)}
+@media(max-width:380px){.page.embyDetail .embyEpisodesIssue{gap:var(--ds-space-2);padding-inline:10px}}
 .page.embyDetail[aria-label="Emby 详情"] .embyServerText{min-width:6em}
 .page.embyDetail[aria-label="Emby 详情"] .embyServerMedia{min-width:0;flex-shrink:1;white-space:normal;overflow-wrap:anywhere}
 .page.embyDetail[aria-label="Emby 详情"] .embyServerMediaRow{max-width:100%;white-space:normal;overflow-wrap:anywhere}

@@ -650,6 +650,12 @@ async function embyLoadMediaInfo(layer,item,force=false){
 
 function embyRetryMediaInfo(layer){const item=embyMediaActiveItem(layer);if(item)return embyLoadMediaInfo(layer,item,true)}
 
+// 初次读取与加载更多共享展示，保留各自的请求入口。
+function embyEpisodesIssueMarkup(error,more=false){
+ const reason=embyIssueText(typeof error==='string'&&error.trim()?error:'请稍后重试');
+ const retry=act(more?'embyEpisodesMore':'embyEpisodesRetry','重试','embyEpisodesRetryBtn','重试读取分集');
+ return `<div class="embyEpisodesIssue" role="alert"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v5m0 3h.01"/></svg><div><strong>分集加载失败</strong><span>${escapeText(reason)}</span></div>${retry}</div>`;
+}
 function embyPageControls(layer,name,size,label){
  const state=layer[name]||{items:[]},items=state.items||[];
  const total=Number.isFinite(Number(state.total))&&Number(state.total)>0?Number(state.total):items.length;
@@ -664,7 +670,10 @@ function embyPageControls(layer,name,size,label){
   const cls='embyRange'+(i===group?' current':'')+(i===pending?' pending':'')+(played?' played':'');
   return act('embyRange:'+name+':'+i,`${from+1}–${to}`,cls,'',`data-emby-range="${name}:${i}" aria-pressed="${i===group}"`);
  }).join('')}</div>`:'';
- const more=state.moreError&&!state.loadingMore?`<div class="embyRangeHint">${escapeText(typeof state.moreError==='string'?state.moreError:'加载失败')}${act(name==='seasons'?'embySeasonsMore':'embyEpisodesMore','重试','embyRangeRetry')}</div>`:state.loadingMore?`<div class="embyRangeHint" role="status">正在加载…</div>`:'';
+ let more=state.loadingMore?'<div class="embyRangeHint" role="status">正在加载…</div>':'';
+ if(state.moreError&&!state.loadingMore){
+  more=name==='episodes'?embyEpisodesIssueMarkup(state.moreError,true):`<div class="embyRangeHint">${escapeText(typeof state.moreError==='string'?state.moreError:'加载失败')}${act('embySeasonsMore','重试','embyRangeRetry')}</div>`;
+ }
  return {shown,ranges,more,offset:group*size};
 }
 
@@ -891,7 +900,7 @@ function embyEpisodeSection(layer,selected){
   if(mode==='grid')return act('embyEpisode:'+encodeURIComponent(row.Id),escapeText(String(number)),'embyEp'+(on?' current':''),'',`aria-pressed="${on}" aria-label="${escapeText('第 '+number+' 集 '+(row.Name||''))}" title="${escapeText(row.Name||'')}"`);
   return embyEpCardMarkup(row,on,number,seriesBackdrop);
  }).join('');
- return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集${totalEpisodes>0?`<small class="embyEpsCount">共 ${totalEpisodes} 集</small>`:''}</h2><div class="embyEpsTools">${seasonPick}${rows?viewToggle:''}</div></div>${seasons.loading?'<p class="hint" role="status">正在读取分季…</p>':''}${seasons.error?`<div class="embyNotice embyIssue" role="alert"><span>${escapeText(embyIssueText(seasons.error))}</span>${act('embySeasonsRetry','重试读取季','pill')}</div>`:''}${!seasons.loading&&!seasons.error&&!seasons.items?.length?'<p class="hint">未提供分季信息，尝试显示剧集直属单集。</p>':''}${episodes.loading?'<p class="hint" role="status">正在读取分集…</p>':''}${episodes.error?`<div class="embyNotice embyIssue" role="alert"><span>${escapeText(embyIssueText(episodes.error))}</span>${act('embyEpisodesRetry','重试读取分集','pill')}</div>`:''}${page.ranges}<div class="${mode==='grid'?'embyEpGrid':'embyEpCards'}" data-emby-cards-key="${escapeText(mode+':'+(page.shown[0]?.Id||'')+':'+(page.shown[page.shown.length-1]?.Id||''))}">${rows}</div>${page.more}${!seasons.loading&&!seasons.error&&!episodes.loading&&!episodes.error&&!episodes.items?.length?'<p class="detailEmpty">暂无可显示的单集，可稍后重试。</p>':''}</section>`;
+ return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集${totalEpisodes>0?`<small class="embyEpsCount">共 ${totalEpisodes} 集</small>`:''}</h2><div class="embyEpsTools">${seasonPick}${rows?viewToggle:''}</div></div>${seasons.loading?'<p class="hint" role="status">正在读取分季…</p>':''}${seasons.error?`<div class="embyNotice embyIssue" role="alert"><span>${escapeText(embyIssueText(seasons.error))}</span>${act('embySeasonsRetry','重试读取季','pill')}</div>`:''}${!seasons.loading&&!seasons.error&&!seasons.items?.length?'<p class="hint">未提供分季信息，尝试显示剧集直属单集。</p>':''}${episodes.loading?'<p class="hint" role="status">正在读取分集…</p>':''}${episodes.error?embyEpisodesIssueMarkup(episodes.error):''}${page.ranges}<div class="${mode==='grid'?'embyEpGrid':'embyEpCards'}" data-emby-cards-key="${escapeText(mode+':'+(page.shown[0]?.Id||'')+':'+(page.shown[page.shown.length-1]?.Id||''))}">${rows}</div>${page.more}${!seasons.loading&&!seasons.error&&!episodes.loading&&!episodes.error&&!episodes.items?.length?'<p class="detailEmpty">暂无可显示的单集，可稍后重试。</p>':''}</section>`;
 }
 function embyEpisodeFold(layer,selected){
  if(!selected)return '';
