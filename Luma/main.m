@@ -517,6 +517,9 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
     config.allowsInlineMediaPlayback=YES;
     // 网页里的 <video> 默认允许画中画；长按会把画面变成可拖动的小窗，看起来像播放器在乱跑。
     config.allowsPictureInPictureMediaPlayback=NO;
+    NSString *lumaVersion = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"";
+    NSString *lumaVersionScript = [NSString stringWithFormat:@"window.LumaAppVersion='%@';", lumaVersion];
+    [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:lumaVersionScript injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
     LumaBridge *bridge=[LumaBridge new]; bridge.target=self;
     [config.userContentController addScriptMessageHandler:bridge name:@"luma"];
     self.web=[[WKWebView alloc] initWithFrame:self.view.bounds configuration:config];

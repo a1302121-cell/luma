@@ -1391,7 +1391,7 @@ static NSString *LumaClockString(double seconds) {
 }
 
 - (void)setAetherSubtitlePresentation:(NSDictionary *)presentation {
-    self.aetherSubtitlePresentation = presentation;
+    _aetherSubtitlePresentation = [presentation copy];
     UIImage *bitmap = [presentation[@"image"] isKindOfClass:UIImage.class] ? presentation[@"image"] : nil;
     NSString *text = [presentation[@"text"] isKindOfClass:NSString.class] ? presentation[@"text"] : nil;
     self.aetherSubtitleImageView.image = bitmap;
