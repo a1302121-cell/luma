@@ -217,7 +217,7 @@ test('Series 使用 Shows Seasons 与带 UserId SeasonId 的 Episodes，数字�
   assert.match(html,/embyEpCards/);assert.match(html,/data-act="embyEpisode:e2" class="embyEpCard current"/);assert.match(html,/loading="lazy"/);
   p.context.embySetEpisodeView(l,'grid');assert.equal(l.epViewMode,'grid');p.context.embyDetailLayer(l);html=p.el('#overlay').innerHTML;
   assert.match(html,/embyEpGrid/);assert.match(html,/data-act="embyEpisode:e2" class="embyEp current"/);
-  assert.match(html,/embyEpisodeDetail:e2/);assert.match(html,/embyPlay:e2/);
+  assert.doesNotMatch(html,/embyEpisodeDetail|查看本集详情/);assert.match(html,/embyPlay:e2/);
   assert.equal(p.messages.some(m=>m.kind==='tmdbGet'),false);
 });
 
@@ -406,7 +406,7 @@ test('真实 app.js 操作分派与 embyDetail kind、popLayer 失效均已接�
   const seq=dl.seq;p.context.popLayer();assert.equal(dl.seq>seq,true);assert.equal(p.run('layers.at(-1)')===l,true);
   p.click('embyType:Series');assert.equal(query(last(p).path).get('IncludeItemTypes'),'Series');reply(p,{Items:[]});await settle();
   const source=read('app.js');for(const action of ['embyLibrary','embyMode','embyClear','embyMore','embySeason','embyEpisode',
-    'embyEpisodeDetail','embyMediaRetry','embySeasonsMore','embyEpisodesMore','embySeasonsRetry','embyEpisodesRetry','embySignOutPage'])assert.match(source,new RegExp("case '"+action+"'"));
+    'embyMediaRetry','embySeasonsMore','embyEpisodesMore','embySeasonsRetry','embyEpisodesRetry','embySignOutPage'])assert.match(source,new RegExp("case '"+action+"'"));
   assert.match(source,/if\(kind==='embyDetail'\)embyDetailLayer\(l\)/);
   assert.match(source,/case 'embyRange':.*Number\(y\)/);
   assert.match(source,/embyInvalidate\(previous\)/);
@@ -550,21 +550,15 @@ test('电影与分集保留续播文案，顶部按钮不显示进度',()=>{
  const fold=c.embyEpisodeFold({id:'s'},ep);assert.match(fold,/embyFoldChevron/);assert.doesNotMatch(fold,/已选/);
 });
 
-test('电影单张正片卡复用播放入口，无分季工具和虚构进度',()=>{
- const c=page().context,row={Id:'film/a',Type:'Movie',Name:'A<B',RunTimeTicks:24000000000};
- const h=c.embyMoviePreview({},row);
- assert.equal(h.split('<button').length,2);assert.match(h,/data-act="embyPlay:film%2Fa"/);
- assert.match(h,/embyEpThumbEmpty/);assert.match(h,/<b>正片<.b><small>40 分钟<.small><span>A&lt;B/);
- assert.doesNotMatch(h,/embyEpProgress|embySeason|embyEpisode:|第 null 集/);
- for(const r of [null,{Type:'Movie'},{...row,Type:'Series'},{...row,Type:'Episode'}])assert.equal(c.embyMoviePreview({},r),'');
+test('电影保留媒体信息箭头与唯一顶部续播入口',()=>{
+ const p=page(),item={Id:'m',Name:'电影',Type:'Movie',UserData:{PlayedPercentage:25}};
+ p.context.embyDetailLayer(detail(p,item,{item}));const h=p.el('#overlay').innerHTML;
+ assert.match(h,/embyMovieMedia.*embyFoldChevron/);assert.equal(h.split('data-act="embyPlay:m"').length,2);assert.doesNotMatch(h,/embyMoviePreview|embyEpCard|<h2>播放/);
 });
-test('电影卡：实际进度、播放准备锁定、缺少时长不占位',()=>{
- const c=page().context,row={Type:'Movie',Id:'m',Name:'电影',UserData:{PlayedPercentage:27}};
- const h=c.embyMoviePreview({playingId:'m'},row);assert.match(h,/disabled aria-busy="true"/);assert.match(h,/继续播放正片/);assert.match(h,/embyEpProgress.*27.0%/);assert.doesNotMatch(h,/分钟/);
+test('本集简介与媒体信息保留，不提供二次跳转',()=>{
+ const h=page().context.embyEpisodeFold({id:'s'},{...episode(1),Overview:'正文'});
+ assert.match(h,/本集信息.*正文.*embyMediaInfo/);assert.doesNotMatch(h,/embyFoldActions|查看本集详情/);assert.doesNotMatch(read('app.js'),/embyEpisodeDetail/);
 });
-test('电影缩略图优先横图，缺失时使用海报',()=>{
- const p=page(),row={Id:'m',Type:'Movie',ImageTags:{Primary:'p'},BackdropImageTags:['b']};
- p.run("embyProfile={configured:true,base:'https://example.org'}");
- assert.match(p.context.embyMoviePreview({},row),/Backdrop\/0/);delete row.BackdropImageTags;
- assert.match(p.context.embyMoviePreview({},row),/Images\/Primary/);
+test('分集横向双卡自适应等宽，排除 Jellyfin',()=>{
+ const css=read('tidal.css');assert.ok(css.includes(':not(.jellyfinDetail) .embyEpCards{gap:12px;padding-inline:0'));assert.ok(css.includes('flex:0 0 calc(50% - 6px)'));
 });

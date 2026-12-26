@@ -350,8 +350,6 @@ body.embyDetailOpen #nav{display:none}
 .embyEpisodeFold[open]>summary{border-bottom:1px solid #ffffff0d}
 .embyPicked{margin:10px 12px;padding:9px 11px;border-radius:9px;background:#ffb56a0f;color:#ffd6cf;font-size:12px;display:flex;align-items:center;gap:7px}
 .embyEpisodeCopy{margin:0 12px 10px;font-size:12px;line-height:1.65;color:#b8bdc7}
-.embyFoldActions{display:flex;gap:8px;flex-wrap:wrap;padding:0 12px 11px}
-.embyFoldActions .pill{height:30px;font-size:12px;padding:0 12px}
 .embyEpisodeFold .embyMediaInfo{margin:0;border:0;border-top:1px solid #ffffff0d;border-radius:0;background:transparent;padding:10px 12px 12px}
 .embyMovieMedia{margin:6px 0 12px}
 @media(max-width:360px){.embyEpCard{flex-basis:142px;width:142px}.embyQuality{max-width:30%}.embyHeroCopy{padding-inline:14px}}

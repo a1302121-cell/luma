@@ -218,7 +218,6 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b
  case 'embyRange':{const l=layers.at(-1);if(l?.kind==='embyDetail')embyJumpRange(l,embyActionValue(x),Number(y));break}
  case 'embySeason':{const l=layers.at(-1);if(l?.kind==='embyDetail')embySelectSeason(l,embyActionValue(x));break}
  case 'embyEpisode':{const l=layers.at(-1);if(l?.kind==='embyDetail')embySelectEpisode(l,embyActionValue(x));break}
- case 'embyEpisodeDetail':{const l=layers.at(-1);if(l?.kind==='embyDetail')embyOpenItem(l,embyActionValue(x));break}
  case 'embyEpView':{const l=layers.at(-1);if(l?.kind==='embyDetail')embySetEpisodeView(l,x);break}
  case 'embySummary':b.toggleEmbyCopy?.();break
  case 'embyMediaRetry':{const l=layers.at(-1);if(l?.kind==='embyDetail')embyRetryMediaInfo(l);break}
