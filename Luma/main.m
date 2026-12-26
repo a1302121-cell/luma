@@ -1969,6 +1969,10 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     __weak typeof(self) weakSelf=self;
     NSString *itemId=[prepared[@"itemId"] isKindOfClass:NSString.class]?prepared[@"itemId"]:@"";
     screen.pipPage=self.web;
+    screen.onCloseRequested=^{
+        LumaRoot *root=weakSelf;
+        if(root && !root.episodeSwitching) lumaSetOrient(UIInterfaceOrientationMaskPortrait);
+    };
     screen.onParkChange=^(BOOL hidden){
         lumaSetOrient(hidden ? UIInterfaceOrientationMaskPortrait : UIInterfaceOrientationMaskLandscape);
         if(hidden) [weakSelf notifyWeb:@{@"parked":@YES}];

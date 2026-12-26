@@ -37,6 +37,8 @@ public final class LumaAetherScreen: UIViewController {
     private var seekTarget: Double = 0
     /// 关闭时回传最后播放位置与总时长（秒），供 ObjC 侧回写 Emby 进度、释放播放会话并通知前端。
     @objc public var onClose: ((Double, Double) -> Void)?
+    /// 关闭全屏播放器前先切换应用方向掩码，避免详情页在横屏中途曝光。
+    @objc public var onCloseRequested: (() -> Void)?
     /// 条目元数据里的总时长（秒）。引擎还没回报时长时用它先把进度条解锁，0 表示未知。
     @objc public var initialDuration: Double = 0
     /// 当前播放位置/总时长（秒），供 ObjC 侧无感切换选集时结束旧会话。
@@ -402,6 +404,7 @@ public final class LumaAetherScreen: UIViewController {
 
     private func closePlayer() {
         if pipParked { finishSession(); return }
+        onCloseRequested?()
         kernel?.stop()
         dismiss(animated: true)
     }
