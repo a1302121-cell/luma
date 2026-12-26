@@ -104,6 +104,43 @@ static NSString *episodeTitle(NSString *title, UIFont *font, CGFloat width) {
 }
 @end
 
+// Fade only scrolling rows, not the fixed header or the glass behind them.
+@interface LumaEpisodeTable : UITableView
+@property(nonatomic,strong) CAGradientLayer *edgeMask;
+@end
+@implementation LumaEpisodeTable
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGRect viewport = self.bounds;
+    CGFloat h = CGRectGetHeight(viewport);
+    CGFloat overflow = self.contentSize.height - h; // zero contentInsets, adjustment disabled
+    if (overflow <= 0.5 || CGRectIsEmpty(viewport)) {
+        if (_edgeMask && self.layer.mask == _edgeMask) self.layer.mask = nil;
+        return;
+    }
+    CGFloat extent = MIN(26.0, h * 0.15);
+    CGFloat y = CGRectGetMinY(viewport);
+    CGFloat top = MIN(extent, MAX(0, y));
+    CGFloat bottom = MIN(extent, MAX(0, overflow-y));
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (!_edgeMask) {
+        _edgeMask = [CAGradientLayer layer];
+        id opaque = (__bridge id)UIColor.blackColor.CGColor;
+        id clear = (__bridge id)UIColor.clearColor.CGColor;
+        _edgeMask.colors = @[clear, opaque, opaque, clear];
+        _edgeMask.startPoint = CGPointMake(0.5,0);
+        _edgeMask.endPoint = CGPointMake(0.5,1);
+    }
+    // Scroll changes bounds.origin. Keep the mask pinned to the viewport.
+    _edgeMask.frame = viewport;
+    NSArray *stops = @[@0, @(top/h), @(1-bottom/h), @1];
+    if (![_edgeMask.locations isEqualToArray:stops]) _edgeMask.locations = stops;
+    if (self.layer.mask != _edgeMask) self.layer.mask = _edgeMask;
+    [CATransaction commit];
+}
+@end
+
 @interface LumaEpisodePanel () <UITableViewDelegate,UITableViewDataSource,UIGestureRecognizerDelegate>
 @property(nonatomic,strong) UIControl *backdrop;
 @property(nonatomic,strong) UIView *shadow, *card, *disc;
@@ -161,7 +198,7 @@ static NSString *episodeTitle(NSString *title, UIFont *font, CGFloat width) {
     _closeButton.accessibilityLabel = @"关闭选集";
     [_closeButton addTarget:self action:@selector(closePanel) forControlEvents:UIControlEventTouchUpInside];
     [_card addSubview:_closeButton];
-    _table = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
+    _table = [[LumaEpisodeTable alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
     _table.backgroundColor = UIColor.clearColor;
     _table.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     _table.insetsContentViewsToSafeArea = NO;
