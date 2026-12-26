@@ -206,7 +206,7 @@ static NSString *LumaClockString(double seconds) {
     [self addSubview:_subtitle];
 
     _aetherSubtitleImageView = [[UIImageView alloc] initWithFrame:CGRectZero];
-    _aetherSubtitleImageView.contentMode = UIViewContentModeScaleToFill;
+    _aetherSubtitleImageView.contentMode = UIViewContentModeScaleAspectFit;
     _aetherSubtitleImageView.userInteractionEnabled = NO;
     _aetherSubtitleImageView.hidden = YES;
     [self addSubview:_aetherSubtitleImageView];
@@ -1390,6 +1390,24 @@ static NSString *LumaClockString(double seconds) {
     [self refreshButtonsVisibility];
 }
 
+- (NSAttributedString *)styledSubtitle:(NSString *)text alignment:(NSTextAlignment)alignment {
+    NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+    paragraph.alignment = alignment;
+    paragraph.lineBreakMode = NSLineBreakByWordWrapping;
+    paragraph.lineSpacing = 2;
+    NSShadow *shadow = [[NSShadow alloc] init];
+    shadow.shadowColor = [UIColor colorWithWhite:0 alpha:LumaDSScrimAlpha];
+    shadow.shadowBlurRadius = 3;
+    return [[NSAttributedString alloc] initWithString:text attributes:@{
+        NSFontAttributeName: [UIFont systemFontOfSize:22 weight:UIFontWeightSemibold],
+        NSForegroundColorAttributeName: UIColor.whiteColor,
+        NSStrokeColorAttributeName: UIColor.blackColor,
+        NSStrokeWidthAttributeName: @(-2.6),
+        NSParagraphStyleAttributeName: paragraph,
+        NSShadowAttributeName: shadow,
+    }];
+}
+
 - (void)setAetherSubtitlePresentation:(NSDictionary *)presentation {
     _aetherSubtitlePresentation = [presentation copy];
     UIImage *bitmap = [presentation[@"image"] isKindOfClass:UIImage.class] ? presentation[@"image"] : nil;
@@ -1410,21 +1428,9 @@ static NSString *LumaClockString(double seconds) {
     self.subtitle.hidden = NO;
     NSNumber *alignment = presentation[@"alignment"];
     NSInteger assAlignment = alignment.integerValue;
-    NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
-    paragraph.alignment = (assAlignment == 1 || assAlignment == 4 || assAlignment == 7) ? NSTextAlignmentLeft
+    NSTextAlignment textAlignment = (assAlignment == 1 || assAlignment == 4 || assAlignment == 7) ? NSTextAlignmentLeft
         : ((assAlignment == 3 || assAlignment == 6 || assAlignment == 9) ? NSTextAlignmentRight : NSTextAlignmentCenter);
-    paragraph.lineBreakMode = NSLineBreakByWordWrapping;
-    NSShadow *shadow = [[NSShadow alloc] init];
-    shadow.shadowColor = [UIColor colorWithWhite:0 alpha:LumaDSScrimAlpha];
-    shadow.shadowBlurRadius = 3;
-    self.subtitle.attributedText = [[NSAttributedString alloc] initWithString:text attributes:@{
-        NSFontAttributeName: [UIFont systemFontOfSize:22 weight:UIFontWeightSemibold],
-        NSForegroundColorAttributeName: LumaTextColor(),
-        NSStrokeColorAttributeName: UIColor.blackColor,
-        NSStrokeWidthAttributeName: @(-3.2),
-        NSParagraphStyleAttributeName: paragraph,
-        NSShadowAttributeName: shadow,
-    }];
+    self.subtitle.attributedText = [self styledSubtitle:text alignment:textAlignment];
 }
 
 - (void)updateSubtitleText {
@@ -1464,21 +1470,9 @@ static NSString *LumaClockString(double seconds) {
         return;
     }
     NSString *joined = [lines componentsJoinedByString:@"\n"];
+    self.subtitle.hidden = NO;
     if ([self.subtitle.attributedText.string isEqualToString:joined]) return;
-    NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
-    paragraph.alignment = NSTextAlignmentCenter;
-    paragraph.lineBreakMode = NSLineBreakByWordWrapping;
-    NSShadow *shadow = [[NSShadow alloc] init];
-    shadow.shadowColor = [UIColor colorWithWhite:0 alpha:LumaDSScrimAlpha];
-    shadow.shadowBlurRadius = 3;
-    self.subtitle.attributedText = [[NSAttributedString alloc] initWithString:joined attributes:@{
-        NSFontAttributeName: LumaFont(LumaDSFontSection, LumaDSWeightControl),
-        NSForegroundColorAttributeName: LumaTextColor(),
-        NSStrokeColorAttributeName: UIColor.blackColor,
-        NSStrokeWidthAttributeName: @(-3.2),
-        NSParagraphStyleAttributeName: paragraph,
-        NSShadowAttributeName: shadow,
-    }];
+    self.subtitle.attributedText = [self styledSubtitle:joined alignment:NSTextAlignmentCenter];
 }
 
 #pragma mark - 弹幕
