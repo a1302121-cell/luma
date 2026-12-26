@@ -11,6 +11,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) void (^mediaSelectionBlock)(void);
 @property (nonatomic, copy, nullable) void (^subtitleSelectionBlock)(void);
 - (void)setTrackPanelVisible:(BOOL)visible;
+@property (nonatomic, readonly) BOOL controlsPlaying;
+@property (nonatomic, copy, nullable) void (^episodePlayingChanged)(BOOL playing);
 
 // 倍速入口：设置后右上角出现倍速按钮，点击循环 1× → 1.25× → 1.5× → 2×。
 @property (nonatomic, copy, nullable) void (^speedBlock)(double rate);

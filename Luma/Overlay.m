@@ -1120,6 +1120,7 @@ static NSString *LumaClockString(double seconds) {
 - (void)setRemuxPlaying:(BOOL)playing {
     BOOL changed=self.controlsPlaying!=playing;
     self.controlsPlaying=playing;
+    if(changed && self.episodePlayingChanged) self.episodePlayingChanged(playing);
     UIButtonConfiguration *config=self.remuxPlayPauseButton.configuration;
     config.image=LumaRegularSymbol(playing?@"pause.fill":@"play.fill", 24);
     self.remuxPlayPauseButton.configuration=config;

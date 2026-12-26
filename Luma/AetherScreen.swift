@@ -22,6 +22,8 @@ public final class LumaAetherScreen: UIViewController {
 
     private var kernel: LumaAetherKernel?
     private let overlay = LumaOverlay(frame: .zero)
+    // 原生选集与轨道面板共用控制层的显隐快照和播放状态。
+    @objc var episodeOverlay: LumaOverlay { overlay }
     private var didApplyDuration = false
     private var didReportFailure = false
     // 换集时旧片源的 ended 可能晚到：在换源窗口内忽略它，避免被当成播完而关页或自动连播。
