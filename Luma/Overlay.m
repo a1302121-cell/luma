@@ -17,6 +17,27 @@ static void LumaSetLockSymbol(UIButton *button, BOOL locked) {
 
 // 叠加层只做展示。除右上角按钮外，命中测试一律穿透，避免挡住系统播放控件。
 
+// Draw the same glyphs twice without mutating UILabel's text during layout.
+@interface LumaCaptionLabel : UILabel
+@end
+@implementation LumaCaptionLabel
+- (void)drawTextInRect:(CGRect)rect {
+    NSAttributedString *fill = self.attributedText;
+    if (!fill.length) return;
+    NSMutableAttributedString *outline = [fill mutableCopy];
+    NSShadow *shadow = [NSShadow new];
+    shadow.shadowColor = [UIColor colorWithWhite:0 alpha:LumaDSScrimAlpha];
+    shadow.shadowBlurRadius = 3;
+    [outline addAttributes:@{NSStrokeColorAttributeName: UIColor.blackColor,
+                             NSStrokeWidthAttributeName: @8.0,
+                             NSShadowAttributeName: shadow}
+                     range:NSMakeRange(0, fill.length)];
+    NSStringDrawingOptions options = NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading;
+    [outline drawWithRect:rect options:options context:nil];
+    [fill drawWithRect:rect options:options context:nil];
+}
+@end
+
 static const CGFloat kDanmuLineHeight = 24;
 static const NSTimeInterval kDanmuScroll = 8.0;
 static const NSTimeInterval kDanmuFixed = 4.0;
@@ -198,8 +219,9 @@ static NSString *LumaClockString(double seconds) {
     _danmuLayer.clipsToBounds = YES;
     [self addSubview:_danmuLayer];
 
-    _subtitle = [[UILabel alloc] initWithFrame:CGRectZero];
-    _subtitle.numberOfLines = 3;
+    _subtitle = [[LumaCaptionLabel alloc] initWithFrame:CGRectZero];
+    _subtitle.numberOfLines = 0;
+    _subtitle.contentMode = UIViewContentModeRedraw;
     _subtitle.textAlignment = NSTextAlignmentCenter;
     _subtitle.userInteractionEnabled = NO;
     _subtitle.hidden = YES;
@@ -1183,14 +1205,16 @@ static NSString *LumaClockString(double seconds) {
         gradient.layer.sublayers.firstObject.frame = gradient.bounds;
     }
 
-    CGFloat subtitleHeight = MIN(112, MAX(72, height * 0.095));
-    CGFloat subtitleBottomClearance = MAX(228, height * 0.18);
-    self.subtitle.frame = CGRectMake(LumaDSSpace5 + safeLeft,
-                                     height - bottom - subtitleBottomClearance - subtitleHeight,
-                                     width - LumaDSSpace5 * 2 - safeLeft - safeRight,
-                                     subtitleHeight);
+    CGFloat inset = LumaDSSpace5 + MAX(safeLeft, safeRight);
+    CGFloat captionWidth = MAX(1, width - 2 * inset);
+    BOOL barVisible = self.controlsConfigured && self.controlsVisible && !self.controlsLocked;
+    CGFloat captionBottom = height - (barVisible ? bottom + 112 : MAX(bottom + 12, height * 0.09));
+    CGFloat subtitleHeight = MIN(MAX(0, captionBottom - self.safeAreaInsets.top),
+                                 ceil([self.subtitle sizeThatFits:CGSizeMake(captionWidth, CGFLOAT_MAX)].height) + 4);
+    self.subtitle.frame = CGRectMake(inset, floor(captionBottom - subtitleHeight), captionWidth, subtitleHeight);
     NSDictionary *presentation = self.aetherSubtitlePresentation;
-    CGRect normalized = [presentation[@"position"] CGRectValue];
+    BOOL hasBitmap = [presentation[@"image"] isKindOfClass:UIImage.class];
+    CGRect normalized = hasBitmap ? [presentation[@"position"] CGRectValue] : CGRectZero;
     if ([presentation[@"image"] isKindOfClass:UIImage.class] && !CGRectIsEmpty(normalized)) {
         self.aetherSubtitleImageView.frame = CGRectMake(normalized.origin.x * width,
                                                         normalized.origin.y * height,
@@ -1395,21 +1419,17 @@ static NSString *LumaClockString(double seconds) {
     paragraph.alignment = alignment;
     paragraph.lineBreakMode = NSLineBreakByWordWrapping;
     paragraph.lineSpacing = 2;
-    NSShadow *shadow = [[NSShadow alloc] init];
-    shadow.shadowColor = [UIColor colorWithWhite:0 alpha:LumaDSScrimAlpha];
-    shadow.shadowBlurRadius = 3;
     return [[NSAttributedString alloc] initWithString:text attributes:@{
         NSFontAttributeName: [UIFont systemFontOfSize:22 weight:UIFontWeightSemibold],
         NSForegroundColorAttributeName: UIColor.whiteColor,
-        NSStrokeColorAttributeName: UIColor.blackColor,
-        NSStrokeWidthAttributeName: @(-2.6),
         NSParagraphStyleAttributeName: paragraph,
-        NSShadowAttributeName: shadow,
     }];
 }
 
 - (void)setAetherSubtitlePresentation:(NSDictionary *)presentation {
+    if (_aetherSubtitlePresentation == presentation || [_aetherSubtitlePresentation isEqual:presentation]) return;
     _aetherSubtitlePresentation = [presentation copy];
+    [self setNeedsLayout];
     UIImage *bitmap = [presentation[@"image"] isKindOfClass:UIImage.class] ? presentation[@"image"] : nil;
     NSString *text = [presentation[@"text"] isKindOfClass:NSString.class] ? presentation[@"text"] : nil;
     self.aetherSubtitleImageView.image = bitmap;
@@ -1473,6 +1493,7 @@ static NSString *LumaClockString(double seconds) {
     self.subtitle.hidden = NO;
     if ([self.subtitle.attributedText.string isEqualToString:joined]) return;
     self.subtitle.attributedText = [self styledSubtitle:joined alignment:NSTextAlignmentCenter];
+    [self setNeedsLayout];
 }
 
 #pragma mark - 弹幕
