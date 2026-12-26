@@ -76,7 +76,10 @@ public final class LumaAetherScreen: UIViewController {
         fatalError("init(coder:) has not been implemented")
     }
 
-    public override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
+    private var closingFullScreen = false
+    public override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        closingFullScreen ? .allButUpsideDown : .landscape
+    }
     public override var prefersStatusBarHidden: Bool { true }
     public override var prefersHomeIndicatorAutoHidden: Bool { true }
 
@@ -404,9 +407,12 @@ public final class LumaAetherScreen: UIViewController {
 
     private func closePlayer() {
         if pipParked { finishSession(); return }
+        guard !closingFullScreen, !didReportClose else { return }
+        closingFullScreen = true
+        let cover = AetherExitCover(player: view, page: pipPage)
         onCloseRequested?()
         kernel?.stop()
-        dismiss(animated: true)
+        dismiss(animated: false) { cover?.dismissed() }
     }
 
     /// 锁屏/控制中心的播放或暂停。

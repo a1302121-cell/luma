@@ -1971,7 +1971,8 @@ static BOOL LumaPublicSubtitleHost(NSString *host) {
     screen.pipPage=self.web;
     screen.onCloseRequested=^{
         LumaRoot *root=weakSelf;
-        if(root && !root.episodeSwitching) lumaSetOrient(UIInterfaceOrientationMaskPortrait);
+        // Let dismissal restore the portrait presenter; onClose requests geometry once.
+        if(root && !root.episodeSwitching) LumaOrientMask=UIInterfaceOrientationMaskPortrait;
     };
     screen.onParkChange=^(BOOL hidden){
         lumaSetOrient(hidden ? UIInterfaceOrientationMaskPortrait : UIInterfaceOrientationMaskLandscape);
