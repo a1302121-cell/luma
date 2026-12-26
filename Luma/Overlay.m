@@ -115,6 +115,91 @@ static NSString *LumaClockString(double seconds) {
 }
 @end
 
+// Presentation only. Negative level means a text-only hint; side is -1/0/+1.
+@interface LumaGestureHUD : UIView
+@property(nonatomic,strong) UIImageView *glyph;
+@property(nonatomic,strong) UILabel *caption;
+@property(nonatomic,strong) UIView *track;
+@property(nonatomic,strong) UIView *fillBar;
+@property(nonatomic,copy) NSString *symbol;
+@property(nonatomic) NSInteger side;
+- (void)present:(NSString *)symbol text:(NSString *)text level:(double)level side:(NSInteger)side duration:(NSTimeInterval)duration;
+- (void)place;
+- (void)dismiss;
+- (void)resetHint;
+@end
+
+@implementation LumaGestureHUD
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self=[super initWithFrame:frame])) return nil;
+    self.userInteractionEnabled=NO;
+    self.alpha=0;
+    self.layer.cornerRadius=22;
+    self.layer.cornerCurve=kCACornerCurveContinuous;
+    self.clipsToBounds=YES;
+    self.layer.borderWidth=0.5;
+    self.layer.borderColor=[UIColor colorWithWhite:1 alpha:0.16].CGColor;
+    UIVisualEffectView *glass=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
+    glass.frame=self.bounds;
+    glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    glass.contentView.backgroundColor=[UIColor colorWithWhite:0 alpha:0.10];
+    [self addSubview:glass];
+    _glyph=[[UIImageView alloc] initWithFrame:CGRectMake(15,12,20,20)];
+    _glyph.tintColor=UIColor.whiteColor;
+    _glyph.contentMode=UIViewContentModeScaleAspectFit;
+    [self addSubview:_glyph];
+    _caption=[UILabel new];
+    _caption.font=[UIFont monospacedDigitSystemFontOfSize:14 weight:UIFontWeightSemibold];
+    _caption.textColor=UIColor.whiteColor;
+    [self addSubview:_caption];
+    _track=[[UIView alloc] initWithFrame:CGRectMake(45,20,78,4)];
+    _track.backgroundColor=[UIColor colorWithWhite:1 alpha:0.23];
+    _track.layer.cornerRadius=2;
+    _track.clipsToBounds=YES;
+    [self addSubview:_track];
+    _fillBar=[UIView new];
+    _fillBar.backgroundColor=UIColor.whiteColor;
+    _fillBar.layer.cornerRadius=2;
+    [_track addSubview:_fillBar];
+    return self;
+}
+- (void)place {
+    CGRect b=self.superview.bounds;
+    CGFloat y=CGRectGetMidY(b);
+    if (!self.side) y=MAX(self.superview.safeAreaInsets.top+78,y-112);
+    self.center=CGPointMake(CGRectGetMidX(b)+self.side*CGRectGetWidth(b)/4,y);
+}
+- (void)present:(NSString *)symbol text:(NSString *)text level:(double)level side:(NSInteger)side duration:(NSTimeInterval)duration {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(dismiss) object:nil];
+    self.side=side;
+    if (![self.symbol isEqualToString:symbol]) {
+        self.symbol=symbol;
+        self.glyph.image=LumaRegularSymbol(symbol,16);
+    }
+    self.caption.text=text;
+    BOOL meter=level>=0;
+    self.track.hidden=!meter;
+    if (meter) self.fillBar.frame=CGRectMake(0,0,78*MIN(level,1),4);
+    CGFloat x=meter?133:43;
+    CGFloat width=ceil([self.caption sizeThatFits:CGSizeMake(CGFLOAT_MAX,44)].width);
+    if (meter) width=MAX(44,width);
+    self.caption.textAlignment=meter?NSTextAlignmentRight:NSTextAlignmentLeft;
+    self.caption.frame=CGRectMake(x,0,width,44);
+    self.bounds=CGRectMake(0,0,x+width+16,44);
+    [self place];
+    if (self.alpha==0) [UIView animateWithDuration:0.15 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{self.alpha=1;} completion:nil];
+    if (duration>0) [self performSelector:@selector(dismiss) withObject:nil afterDelay:duration];
+}
+- (void)dismiss {
+    [UIView animateWithDuration:self.side?0.45:0.2 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{ self.alpha=0; } completion:nil];
+}
+- (void)resetHint {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(dismiss) object:nil];
+    [self.layer removeAllAnimations];
+    self.alpha=0;
+}
+@end
+
 // Both the cycle action and the chooser use these exact rates.
 static const double LumaSpeedRates[] = {1, 1.25, 1.5, 2};
 static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
@@ -174,7 +259,7 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
 @property (nonatomic, strong) UIButton *nextEpisodeButton;
 @property (nonatomic, strong) UIButton *episodesButton;
 @property (nonatomic) double playbackRate;
-@property (nonatomic, strong) UILabel *seekHintLabel;
+@property (nonatomic, strong) LumaGestureHUD *seekHUD;
 @property (nonatomic, strong) UIButton *remuxPlayPauseButton;
 @property (nonatomic, strong) UIButton *seekBackButton;
 @property (nonatomic, strong) UIButton *seekForwardButton;
@@ -225,7 +310,7 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
 @property (nonatomic) BOOL controlsLocked;
 @property (nonatomic) BOOL speedBoosting;
 @property (nonatomic,strong) LumaSpeedChooser *speedChooser;
-@property (nonatomic, strong) UILabel *gestureHintLabel;
+@property (nonatomic, strong) LumaGestureHUD *gestureHUD;
 @property (nonatomic, strong) MPVolumeView *volumeView;
 @property (nonatomic, strong) UISlider *volumeSlider;
 @property (nonatomic) BOOL panAdjustsBrightness;
@@ -401,14 +486,14 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
     seekConfig.contentInsets=NSDirectionalEdgeInsetsZero;
     _seekBackButton=[UIButton buttonWithType:UIButtonTypeSystem];
     UIButtonConfiguration *backConfig=[seekConfig copy];
-    backConfig.image=LumaRegularSymbol(@"gobackward.15", 20);
+    backConfig.image=LumaRegularSymbol(@"gobackward.10", 20);
     _seekBackButton.configuration=backConfig;
     _seekBackButton.hidden=YES;
     [_seekBackButton addTarget:self action:@selector(seekBackPressed) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_seekBackButton];
     _seekForwardButton=[UIButton buttonWithType:UIButtonTypeSystem];
     UIButtonConfiguration *forwardConfig=[seekConfig copy];
-    forwardConfig.image=LumaRegularSymbol(@"goforward.15", 20);
+    forwardConfig.image=LumaRegularSymbol(@"goforward.10", 20);
     _seekForwardButton.configuration=forwardConfig;
     _seekForwardButton.hidden=YES;
     [_seekForwardButton addTarget:self action:@selector(seekForwardPressed) forControlEvents:UIControlEventTouchUpInside];
@@ -502,26 +587,10 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
     pan.cancelsTouchesInView=NO;
     pan.delegate=self;
     [self addGestureRecognizer:pan];
-    _seekHintLabel=[[UILabel alloc] initWithFrame:CGRectZero];
-    _seekHintLabel.font=LumaFont(LumaDSFontSection, LumaDSWeightControl);
-    _seekHintLabel.textColor=LumaTextColor();
-    _seekHintLabel.backgroundColor=LumaScrimColor();
-    _seekHintLabel.textAlignment=NSTextAlignmentCenter;
-    _seekHintLabel.layer.cornerRadius=LumaDSRadiusPill;
-    _seekHintLabel.clipsToBounds=YES;
-    _seekHintLabel.alpha=0;
-    _seekHintLabel.userInteractionEnabled=NO;
-    [self addSubview:_seekHintLabel];
-    _gestureHintLabel=[[UILabel alloc] initWithFrame:CGRectZero];
-    _gestureHintLabel.font=LumaFont(LumaDSFontBody, LumaDSWeightControl);
-    _gestureHintLabel.textColor=LumaTextColor();
-    _gestureHintLabel.backgroundColor=LumaScrimColor();
-    _gestureHintLabel.textAlignment=NSTextAlignmentCenter;
-    _gestureHintLabel.layer.cornerRadius=LumaDSRadiusPill;
-    _gestureHintLabel.clipsToBounds=YES;
-    _gestureHintLabel.alpha=0;
-    _gestureHintLabel.userInteractionEnabled=NO;
-    [self addSubview:_gestureHintLabel];
+    _seekHUD=[[LumaGestureHUD alloc] initWithFrame:CGRectZero];
+    [self addSubview:_seekHUD];
+    _gestureHUD=[[LumaGestureHUD alloc] initWithFrame:CGRectZero];
+    [self addSubview:_gestureHUD];
     _bufferingSpinner=[[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];
     _bufferingSpinner.color=UIColor.whiteColor;
     _bufferingSpinner.hidesWhenStopped=YES;
@@ -776,7 +845,9 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
     [self controlsInteracted];
     if(self.controlsLocked) {
         [self cancelControlsHide];
-        [self showGestureHint:@"已锁定，点锁图标解锁" duration:1.4];
+        [self.gestureHUD present:@"lock.fill" text:@"已锁定 · 点锁解锁" level:-1 side:0 duration:1.4];
+    } else {
+        [self.gestureHUD present:@"lock.open.fill" text:@"已解锁" level:-1 side:0 duration:0.9];
     }
 }
 
@@ -785,13 +856,13 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
         if(!self.controlsPlaying || !self.speedBlock || self.remuxScrubbing)return;
         self.speedBoosting=YES;
         self.speedBlock(2.0);
-        [self showGestureHint:@"2× 快进中" duration:0];
+        [self.gestureHUD present:@"forward.fill" text:@"2× 加速中" level:-1 side:0 duration:0];
     } else if(gesture.state==UIGestureRecognizerStateEnded || gesture.state==UIGestureRecognizerStateCancelled) {
         if(!self.speedBoosting)return;
         self.speedBoosting=NO;
         self.tapSuppressedUntil=CACurrentMediaTime()+0.4;
         if(self.speedBlock)self.speedBlock(self.playbackRate);
-        [self hideGestureHint];
+        [self.gestureHUD dismiss];
     }
 }
 
@@ -847,7 +918,8 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
             [self syncTimelineTracks];
             self.remuxCurrentLabel.text=[self remuxTimeString:target];
             double delta=target-self.panSeekStart;
-            [self showGestureHint:[NSString stringWithFormat:@"%@ %@  %+d 秒",delta<0?@"«":@"»",LumaClockString(target),(int)lround(delta)] duration:0];
+            NSString *preview=[NSString stringWithFormat:@"%@   %+d 秒",LumaClockString(target),(int)lround(delta)];
+            [self.gestureHUD present:(delta<0?@"backward.fill":@"forward.fill") text:preview level:-1 side:0 duration:0];
             return;
         }
         if(self.panAxis!=1)return;
@@ -856,11 +928,11 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
         if(self.panAdjustsBrightness) {
             double value=MAX(0,MIN(1,self.brightnessStart+delta));
             UIScreen.mainScreen.brightness=value;
-            [self showGestureHint:[NSString stringWithFormat:@"亮度 %d%%",(int)lround(value*100)] duration:0];
+            [self.gestureHUD present:@"sun.max.fill" text:[NSString stringWithFormat:@"%d%%",(int)lround(value*100)] level:value side:0 duration:0];
         } else if(self.volumeSlider) {
             float value=(float)MAX(0,MIN(1,self.volumeStart+delta));
             self.volumeSlider.value=value;
-            [self showGestureHint:[NSString stringWithFormat:@"音量 %d%%",(int)lround(value*100)] duration:0];
+            [self.gestureHUD present:(value<=0?@"speaker.slash.fill":@"speaker.wave.2.fill") text:[NSString stringWithFormat:@"%d%%",(int)lround(value*100)] level:value side:0 duration:0];
         }
     } else if(gesture.state==UIGestureRecognizerStateEnded || gesture.state==UIGestureRecognizerStateCancelled) {
         BOOL panSeek=self.panAxis==2;
@@ -876,23 +948,8 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
             self.remuxCurrentLabel.text=[self remuxTimeString:self.panSeekStart];
         }
         self.panAxis=0;
-        [self hideGestureHint];
+        [self.gestureHUD dismiss];
     }
-}
-
-- (void)showGestureHint:(NSString *)text duration:(NSTimeInterval)duration {
-    self.gestureHintLabel.text=text;
-    CGSize size=[text sizeWithAttributes:@{NSFontAttributeName:self.gestureHintLabel.font}];
-    CGFloat width=MIN(CGRectGetWidth(self.bounds)-80,MAX(96,size.width+32));
-    self.gestureHintLabel.frame=CGRectMake((CGRectGetWidth(self.bounds)-width)/2,CGRectGetHeight(self.bounds)/2-130,width,36);
-    [UIView animateWithDuration:0.15 animations:^{ self.gestureHintLabel.alpha=1; }];
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideGestureHint) object:nil];
-    if(duration>0)[self performSelector:@selector(hideGestureHint) withObject:nil afterDelay:duration];
-}
-
-- (void)hideGestureHint {
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideGestureHint) object:nil];
-    [UIView animateWithDuration:0.2 animations:^{ self.gestureHintLabel.alpha=0; }];
 }
 
 #pragma mark - 时间轴
@@ -1160,15 +1217,7 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
 
 - (void)flashSeekHint:(double)delta {
     NSString *seconds = [NSString stringWithFormat:@"%.0f 秒", fabs(delta)];
-    self.seekHintLabel.text = delta < 0 ? [@"« " stringByAppendingString:seconds]
-                                       : [seconds stringByAppendingString:@" »"];
-    CGFloat width = CGRectGetWidth(self.bounds);
-    self.seekHintLabel.frame = CGRectMake(delta < 0 ? width / 4 - 60 : width * 3 / 4 - 60,
-                                         CGRectGetMidY(self.bounds) - 22, 120, 44);
-    self.seekHintLabel.alpha = 0.95;
-    [UIView animateWithDuration:0.45 delay:0.5 options:UIViewAnimationOptionCurveEaseOut animations:^{
-        self.seekHintLabel.alpha = 0;
-    } completion:nil];
+    [self.seekHUD present:(delta<0?@"backward.fill":@"forward.fill") text:seconds level:-1 side:(delta<0?-1:1) duration:0.5];
 }
 
 // bufferingShown 表示正在等待（含延迟窗口）；重复状态通知不能重置计时。
@@ -1432,6 +1481,8 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
         rightX -= LumaDSSpace2;
     }
     if (self.speedChooser) [self positionSpeedChooser];
+    if (self.gestureHUD.alpha>0) [self.gestureHUD place];
+    if (self.seekHUD.alpha>0) [self.seekHUD place];
     if (!self.episodesButton.hidden) {
         rightX -= textWidth;
         self.episodesButton.frame = CGRectMake(rightX, controlsCenterY - textHeight / 2, textWidth, textHeight);
@@ -1814,13 +1865,13 @@ static const NSUInteger LumaSpeedCount = sizeof(LumaSpeedRates)/sizeof(double);
     [self refreshDanmuButton];
     self.lastTime = 0;
     self.bufferedEnd = 0;
-    self.seekHintLabel.alpha = 0;
+    [self.seekHUD resetHint];
     self.playbackRate = 1;
     [self refreshSpeedTitle];
     self.controlsLocked = NO;
     self.speedBoosting = NO;
     LumaSetLockSymbol(self.lockButton, NO);
-    self.gestureHintLabel.alpha = 0;
+    [self.gestureHUD resetHint];
     self.anchorTime = 0;
     self.anchorHost = CACurrentMediaTime();
     self.rate = 0;
