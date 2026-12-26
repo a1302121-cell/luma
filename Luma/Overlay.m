@@ -1365,8 +1365,10 @@ static NSString *LumaClockString(double seconds) {
     self.aetherSubtitleDisplayText = text;
     if (!text.length) {
         self.subtitle.attributedText = nil;
+        self.subtitle.hidden = YES;
         return;
     }
+    self.subtitle.hidden = NO;
     NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
     paragraph.alignment = NSTextAlignmentCenter;
     paragraph.lineBreakMode = NSLineBreakByWordWrapping;
