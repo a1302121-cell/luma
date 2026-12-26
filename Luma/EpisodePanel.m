@@ -16,6 +16,29 @@ static UILabel *label(CGFloat size, UIFontWeight weight, CGFloat alpha) {
     return v;
 }
 
+// Only introduce a break when both phrases fit on separate lines.
+static NSString *episodeTitle(NSString *title, UIFont *font, CGFloat width) {
+    if (width <= 0 || !title.length || title.length > 512 ||
+        [title rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].location != NSNotFound) return title;
+    NSDictionary *style = @{NSFontAttributeName:font};
+    CGFloat total = [title sizeWithAttributes:style].width;
+    if (total <= width || total > width*2+font.pointSize) return title;
+    NSCharacterSet *breaks = [NSCharacterSet characterSetWithCharactersInString:@" ，。；！？：、,;!?　\t"];
+    CGFloat best = CGFLOAT_MAX;
+    NSString *result = title;
+    for (NSUInteger i=1; i<title.length; i++) {
+        if (![breaks characterIsMember:[title characterAtIndex:i-1]]) continue;
+        NSString *left = text([title substringToIndex:i]);
+        NSString *right = text([title substringFromIndex:i]);
+        if (!left.length || !right.length) continue;
+        CGFloat a = [left sizeWithAttributes:style].width, b = [right sizeWithAttributes:style].width;
+        if (ceil(MAX(a,b)) > width || fabs(a-b) >= best) continue;
+        best = fabs(a-b);
+        result = [NSString stringWithFormat:@"%@\n%@",left,right];
+    }
+    return result;
+}
+
 @interface LumaEpisodeCell : UITableViewCell
 @property(nonatomic,strong) UILabel *number, *duration, *name;
 @property(nonatomic,strong) UIView *wave;
@@ -29,8 +52,9 @@ static UILabel *label(CGFloat size, UIFontWeight weight, CGFloat alpha) {
     self.contentView.layer.cornerRadius = 12;
     self.contentView.layer.cornerCurve = kCACornerCurveContinuous;
     _number = label(14, UIFontWeightSemibold, 1);
-    _duration = label(11, UIFontWeightRegular, 0.68);
-    _name = label(12, UIFontWeightRegular, 0.85);
+    _duration = label(11, UIFontWeightRegular, 0.55);
+    _name = label(12, UIFontWeightRegular, 0.70);
+    _name.lineBreakStrategy = NSLineBreakStrategyPushOut;
     _name.numberOfLines = 0;
     _name.lineBreakMode = NSLineBreakByWordWrapping;
     _wave = [UIView new];
@@ -123,7 +147,7 @@ static UILabel *label(CGFloat size, UIFontWeight weight, CGFloat alpha) {
     _heading.text = @"选集";
     _heading.accessibilityTraits = UIAccessibilityTraitHeader;
     [_card addSubview:_heading];
-    _series = label(12, UIFontWeightRegular, 0.72);
+    _series = label(12, UIFontWeightRegular, 0.60);
     _series.text = text(context[@"seriesName"]);
     [_card addSubview:_series];
     _disc = [UIView new];
@@ -131,7 +155,7 @@ static UILabel *label(CGFloat size, UIFontWeight weight, CGFloat alpha) {
     _disc.backgroundColor = [UIColor.whiteColor colorWithAlphaComponent:0.08];
     [_card addSubview:_disc];
     _closeButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightRegular];
+    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightRegular];
     [_closeButton setImage:[UIImage systemImageNamed:@"xmark" withConfiguration:config] forState:UIControlStateNormal];
     _closeButton.tintColor = [UIColor.whiteColor colorWithAlphaComponent:0.85];
     _closeButton.accessibilityLabel = @"关闭选集";
@@ -206,7 +230,7 @@ static UILabel *label(CGFloat size, UIFontWeight weight, CGFloat alpha) {
     NSString *title = [prefix stringByAppendingString:_titles[index]];
     if (_groups.count==1) {
         if (!_singleSeason) {
-            _singleSeason = label(12, UIFontWeightRegular, 0.72);
+            _singleSeason = label(12, UIFontWeightRegular, 0.60);
             [_card addSubview:_singleSeason];
         }
         _singleSeason.text = title;
@@ -261,7 +285,9 @@ static UILabel *label(CGFloat size, UIFontWeight weight, CGFloat alpha) {
     seasonView.frame = CGRectMake(62+seriesWidth,7,seasonWidth,44);
     CGRect list = CGRectMake(8,54,MAX(0,width-16),MAX(0,height-64));
     if (!CGSizeEqualToSize(list.size,_table.bounds.size)) _needsPosition = YES;
+    BOOL widthChanged = CGRectGetWidth(list) != CGRectGetWidth(_table.bounds);
     _table.frame = list;
+    if (widthChanged) [_table reloadData];
     if (_needsPosition && list.size.height>0 && _groups.count) {
         _needsPosition = NO;
         [_table layoutIfNeeded];
@@ -299,12 +325,12 @@ static UILabel *label(CGFloat size, UIFontWeight weight, CGFloat alpha) {
     BOOL current = [item[@"Id"] isEqual:_current];
     NSNumber *number = indexValue(item[@"IndexNumber"]);
     cell.number.text = number ? [NSString stringWithFormat:@"第 %@ 集",number] : @"单集";
-    cell.name.text = text(item[@"Name"]);
+    cell.name.text = episodeTitle(text(item[@"Name"]), cell.name.font, CGRectGetWidth(table.bounds)-24);
     cell.name.hidden = !cell.name.text.length;
     id ticks = item[@"RunTimeTicks"];
     double minutes = [ticks respondsToSelector:@selector(doubleValue)] ? [ticks doubleValue]/600000000.0 : 0;
     cell.duration.text = isfinite(minutes) && minutes>0 ? [NSString stringWithFormat:@"%.0f 分钟", MAX(1,round(minutes))] : nil;
-    cell.contentView.backgroundColor = current ? [UIColor.whiteColor colorWithAlphaComponent:0.13] : UIColor.clearColor;
+    cell.contentView.backgroundColor = current ? [UIColor.whiteColor colorWithAlphaComponent:0.08] : UIColor.clearColor;
     cell.accessibilityTraits = UIAccessibilityTraitButton | (current ? UIAccessibilityTraitSelected : 0);
     cell.wave.hidden = !current;
     [cell setAnimating:_playing];
