@@ -341,6 +341,18 @@ function embyRetry(layer){
  if(layer.kind==='embyDetail')return embyLoadDetail(layer);
  return layer.moreError?embyMore(layer):layer.viewsLoaded?embyLoadItems(layer):embyLoadViews(layer);
 }
+function embyHomeItems(items, predicate, limit=12){return (items||[]).filter(predicate).slice(0,limit)}
+function embyHomeShelf(title,items,opts={}){
+ const rows=items||[]; if(!rows.length)return '';
+ const cards=rows.map(embyCard).join('');
+ return `<section class="embyShelf ${opts.wide?'embyShelfWide':''}"><div class="section-title"><h2>${escapeText(title)}</h2>${opts.more?act(opts.more, '查看全部 ›','embyMoreLink'):''}</div><div class="embyShelfScroll">${cards}</div></section>`;
+}
+function embyHomeHero(item){
+ if(!item)return '';
+ const art=embyImage(item,'Backdrop',900)||embyPoster(item);
+ const rating=Number(item.CommunityRating), meta=[embyYear(item),embyTypeName(item),rating>0?'★ '+rating.toFixed(1):''].filter(Boolean).join(' · ');
+ return `<section class="embyHomeHero" aria-label="精选内容"><div class="embyHeroArt">${art?`<img src="${escapeText(art)}" alt="" loading="eager" referrerpolicy="no-referrer">`:''}</div><div class="embyHeroShade"></div><div class="embyHeroCopy"><small>精选内容</small><h1>${escapeText(item.Name||'未命名')}</h1><p>${escapeText(meta)}</p>${embySummary(item,92)?`<p class="embyHeroOverview">${escapeText(embySummary(item,92))}</p>`:''}<div class="actions">${act('embyItem:'+encodeURIComponent(item.Id),icon('play',16)+'继续播放','btn gold')}${item.Type==='Series'?act('embyItem:'+encodeURIComponent(item.Id),'查看详情','btn add'):''}</div></div></section>`;
+}
 function embyHomeLayer(layer){
  if(!embyCurrent(layer))return;
  if(!native||!embyProfile?.configured){
@@ -349,9 +361,13 @@ function embyHomeLayer(layer){
   embyBindSettings($('#embyBox'),layer);return;
  }
  const items=layer.items||[],tabs=[{Id:'',Name:'全部媒体'},...(layer.libraries||[])];
+ const playable=embyHomeItems(items,row=>embyIsPlayable(row),10);
+ const continueItems=embyHomeItems(items,row=>embyResumeSeconds(row)>0,8);
+ const recent=embyHomeItems(items,row=>!continueItems.includes(row),12);
+ const hero=playable[0]||items[0];
  const body=layer.loading?'<div class="empty loading" role="status">正在读取 Emby…</div>':layer.error?
   `<div class="empty">${icon('info',32)}<b>${escapeText(layer.error)}</b>${act('embyRetry','重试','pill')}</div>`:
-  items.length?`<div class="grid">${items.map(embyCard).join('')}</div>`:'<div class="empty">'+icon('search',24)+'<b>没有匹配的内容</b><small>可切换媒体库、类型或文件夹浏览</small></div>';
+  (items.length?`${embyHomeHero(hero)}${embyHomeShelf('继续观看',continueItems,{wide:true,more:'embyType:'})}${embyHomeShelf('最近更新',recent,{more:'embyType:'})}<div class="embyLibrarySummary"><div><small>当前媒体库</small><strong>${escapeText(layer.title||'Emby 媒体库')}</strong></div><div class="embyStat"><b>${items.length}</b><small>项内容</small></div></div><div class="grid embyLegacyGrid" aria-hidden="true">${items.map(embyCard).join('')}</div>`:'<div class="empty">'+icon('search',24)+'<b>没有匹配的内容</b><small>可切换媒体库、类型或文件夹浏览</small></div>');
  const more=layer.loadingMore?'<p class="hint" role="status">正在加载更多…</p>':layer.moreError?
   `<p class="hint">${escapeText(layer.moreError)}</p>${act('embyMore','重试加载更多','pill')}`:layer.hasMore?act('embyMore','加载更多','pill'):'';
  popup.innerHTML=`<div class="page extLibrary embyPage">${header('Emby')}
