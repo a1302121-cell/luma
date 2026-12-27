@@ -125,9 +125,12 @@ test('首页逐媒体库读取并呈现所有非空真实分类与原生图片�
   const requests=p.messages.filter(m=>m.kind==='embyGet'&&query(m.path).has('ParentId'));
   assert.equal(requests.length,2);
   const resume=p.messages.find(m=>m.kind==='embyGet'&&m.path.includes('/Items/Resume?'));
-  assert.ok(resume);reply(p,{Items:[{...episode(9),UserData:{PlaybackPositionTicks:790000000}}]},resume);
+  assert.ok(resume);reply(p,{Items:[{...episode(9),UserData:{PlaybackPositionTicks:790000000}}]},resume);await settle();
+  let partial=p.el('#overlay').innerHTML;
+  assert.match(partial,/embySkeletonPoster/);assert.match(partial,/embyItem:e9/);assert.doesNotMatch(partial,/正在读取 Emby…/);
   assert.match(requests[0].path,/ParentId=lib1/);assert.match(requests[1].path,/ParentId=lib2/);
-  reply(p,{Items:[movie],TotalRecordCount:25},requests[0]);
+  reply(p,{Items:[movie],TotalRecordCount:25},requests[0]);await settle();
+  partial=p.el('#overlay').innerHTML;assert.match(partial,/embyItem:m1/);assert.match(partial,/embySkeletonPoster/);
   reply(p,{Items:[series],TotalRecordCount:40},requests[1]);
   await job;
   const html=p.el('#overlay').innerHTML;

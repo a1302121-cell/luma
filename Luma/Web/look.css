@@ -423,4 +423,20 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 .embyStreamPage .embyHomeIntro:before{content:'';position:absolute;inset:0 0 -14px;z-index:-1;background:linear-gradient(#090a0ff0,#0c0e16b3);-webkit-backdrop-filter:blur(22px) saturate(135%);backdrop-filter:blur(22px) saturate(135%);-webkit-mask-image:linear-gradient(black 0 77%,transparent);opacity:var(--glass,0);pointer-events:none}
 .embyStreamPage .embyShelfNote{font-size:13px;line-height:1.45;color:#ffffff96;padding:0 var(--pad) 18px;overflow-wrap:anywhere}
 .embyStreamPage [data-shelf="resume"] .embyHomeTile>.poster{aspect-ratio:16/9}
+
+/* Emby home: quiet delayed skeleton, progressive first paint and reduced motion. */
 .embyStreamPage .embyViewCard>img{filter:saturate(.86);object-position:50% 32%}
+.embyStreamPage .embyHomeHeroSkeleton{position:relative;overflow:hidden;margin-top:calc(-58px - env(safe-area-inset-top,0px));height:clamp(345px,53vh,640px);margin-bottom:3px;background:linear-gradient(145deg,#20232d,#101116 72%,#0b0c10);isolation:isolate}
+.embyStreamPage .embyHomeHeroSkeleton:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,#08091059,transparent 37%,#0b0c1080 73%,#0b0c10);pointer-events:none}
+.embyStreamPage .embyHomeHeroSkeleton i{position:absolute;z-index:1;left:var(--pad);bottom:68px;width:min(68vw,280px);height:12px;border-radius:8px;background:#ffffff13}
+.embyStreamPage .embyHomeHeroSkeleton i:nth-child(2){bottom:44px;width:min(54vw,220px);height:30px}
+.embyStreamPage .embyHomeHeroSkeleton i:nth-child(3){bottom:25px;left:var(--pad);width:82px;height:5px}
+.embyStreamPage .embyHomeSkeleton .embyShelf{margin-block:16px 18px}
+.embyStreamPage .embySkeleton{position:relative;display:block;overflow:hidden;flex:none;border-radius:12px;background:linear-gradient(100deg,#1b1d25 8%,#272a34 34%,#1b1d25 62%);background-size:220% 100%;animation:embySkeletonShimmer 1.35s ease-in-out infinite}
+.embyStreamPage .embySkeletonPoster{width:clamp(86px,27.6vw,163px);flex-basis:clamp(86px,27.6vw,163px);aspect-ratio:2/3}
+.embyStreamPage .embySkeletonResume{width:clamp(154px,47vw,289px);flex-basis:clamp(154px,47vw,289px);aspect-ratio:16/9}
+.embyStreamPage .embySkeletonView{width:clamp(122px,36vw,210px);flex-basis:clamp(122px,36vw,210px);aspect-ratio:1.55}
+.embyStreamPage .embyHomeContentArrive{animation:embyHomeReveal .24s ease-out both}
+@keyframes embySkeletonShimmer{0%{background-position:100% 0}100%{background-position:-120% 0}}
+@keyframes embyHomeReveal{from{opacity:.76;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.embyStreamPage .embySkeleton,.embyStreamPage .embyHomeContentArrive{animation:none}}
