@@ -174,7 +174,7 @@ test('选库保留独立分类搜索与滚动，原文件夹浏览可返回原�
 test('文件夹根展示真实媒体库，空库与未登录网页都有提示',async()=>{
   const p=page();profile(p);const l=home(p,{parent:'',libraryId:''});
   await p.context.embySetMode(l,'folders');assert.equal(l.items.length,2);assert.equal(p.messages.length,0);
-  l.items=[];p.context.embyHomeLayer(l);assert.match(p.el('#overlay').innerHTML,/没有匹配的内容/);
+  l.items=[];p.context.embyHomeLayer(l);assert.match(p.el('#overlay').innerHTML,/媒体库暂无内容/);
   profile(p,{configured:false});p.context.embyHomeLayer(l);assert.match(p.el('#overlay').innerHTML,/embyForm/);
   assert.match(p.context.embyEntryLink(),/id="embyEntry"/);
   const web=page(false);const wl=home(web);web.context.embyHomeLayer(wl);
