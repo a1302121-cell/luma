@@ -106,7 +106,8 @@ test('首页保持沉浸式结构，全部媒体页承载筛选与搜索',()=>{
   const p=page();profile(p);const l=home(p,{items:[movie,series]});p.context.embyHomeLayer(l);
   let html=p.el('#overlay').innerHTML;
   assert.doesNotMatch(html,/embyLibrary:lib1/);assert.doesNotMatch(html,/海报分类/);
-  assert.doesNotMatch(html,/embyType:Movie/);assert.doesNotMatch(html,/embySearchForm/);
+  assert.doesNotMatch(html,/embyHomeHero/);assert.doesNotMatch(html,/精选内容/);
+  assert.match(html,/embyHomeIntro/);assert.doesNotMatch(html,/embyType:Movie/);assert.doesNotMatch(html,/embySearchForm/);
   assert.match(html,/embyItem:m1/);assert.match(html,/embyItem:s1/);assert.doesNotMatch(html,/embyPlay:m1/);
   assert.match(html,/继续/);assert.match(html,/★ 8.3/);assert.match(html,/embyOpenAll/);
   p.context.embyOpenAll(l);html=p.el('#overlay').innerHTML;

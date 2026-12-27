@@ -369,7 +369,7 @@ function embyHomeLayer(layer){
  const hero=playable[0]||items[0];
  const body=layer.loading?'<div class="empty loading" role="status">正在读取 Emby…</div>':layer.error?
   `<div class="empty">${icon('info',32)}<b>${escapeText(layer.error)}</b>${act('embyRetry','重试','pill')}</div>`:
-  (isHome?(items.length?`${embyHomeHero(hero)}${embyHomeShelf('继续观看',continueItems,{wide:true,more:'embyOpenAll'})}${embyHomeShelf('最近更新',recent,{more:'embyOpenAll'})}`:'<div class="empty">'+icon('search',24)+'<b>没有匹配的内容</b><small>暂无可展示的媒体</small></div>'):
+  (isHome?(items.length?`<div class="embyHomeIntro"><div><small>正在播放你的媒体库</small><strong>${escapeText(embyProfile.serverName||embyProfile.userName||'Emby')}</strong></div>${act('embyOpenAll','全部媒体 ›','embyAllLink')}</div>${embyHomeShelf('继续观看',continueItems,{wide:true})}${embyHomeShelf('最近添加',recent,{more:'embyOpenAll'})}`:'<div class="empty">'+icon('search',24)+'<b>没有匹配的内容</b><small>暂无可展示的媒体</small></div>'):
    `<div class="grid">${items.map(embyCard).join('')}</div>`);
  const controls=isHome?'':`<div class="embyBrowseTools">
   <div class="scroll chips embyTabs" role="group" aria-label="媒体库">${[{Id:'',Name:'全部媒体'},...(layer.libraries||[])].map(row=>act('embyLibrary:'+encodeURIComponent(row.Id),escapeText(row.Name||'未命名媒体库'),'pill '+((layer.libraryId||'')===row.Id?'on':''),'',`aria-pressed="${(layer.libraryId||'')===row.Id}"`)).join('')}</div>
