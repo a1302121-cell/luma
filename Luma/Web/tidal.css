@@ -1253,10 +1253,12 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 
 /* Emby detail only. Jellyfin shares the legacy class names. */
 .page.embyDetail[aria-label="Emby 详情"] .embyHero{height:auto;min-height:clamp(250px,29vh,380px);max-height:none}
-.page.embyDetail[aria-label="Emby 详情"] .embyHeroShade{background:linear-gradient(180deg,#070c1822,transparent 38%,#070c1866 64%,#070c18f5 89%,#070c18)}
+/* Clear the lower edge even with 44px parallax and 1.04 scale. */
+.page.embyDetail[aria-label="Emby 详情"] .embyHeroMedia{-webkit-mask-image:linear-gradient(#000 44%,#000c 56%,transparent calc(100% - 58px));mask-image:linear-gradient(#000 44%,#000c 56%,transparent calc(100% - 58px))}
+.page.embyDetail[aria-label="Emby 详情"] .embyHeroShade{background:linear-gradient(180deg,#070c1822,transparent 38%,#070c1866 64%,transparent 100%)}
 .page.embyDetail[aria-label="Emby 详情"] .embyHeroCopy{padding:calc(62px + var(--safe,0px)) 16px 0}
 .page.embyDetail[aria-label="Emby 详情"] :is(.embyHeroName,.embyHeroKicker){display:block;white-space:normal;overflow-wrap:anywhere;-webkit-line-clamp:unset;line-height:1.2}
-.page.embyDetail[aria-label="Emby 详情"] .embyBody{display:flow-root;background:linear-gradient(#070c18,transparent 200px)}
+.page.embyDetail[aria-label="Emby 详情"] .embyBody{display:flow-root;background:transparent}
 .embyFacts,.embyLineTitle{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
 .page.embyDetail .embyFacts .embyHeroMeta{gap:4px 0;margin:0;min-width:0;display:flex;align-items:center}
 .page.embyDetail .embyFacts .embyHeroMeta span{color:#d7d9e4;font-size:12px;font-weight:600;background:none;white-space:normal;overflow-wrap:anywhere;padding:0;border:0}

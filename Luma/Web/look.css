@@ -362,7 +362,9 @@ body.embyDetailOpen #nav{display:none}
 /* 首页独立作用域；列表和详情沿用原有规则。 */
 @media(min-width:700px){.embyPage:not(.embyStreamPage){padding-inline:22px}}
 body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
-#overlay:has(> .page.embyStreamPage){max-width:none;border-inline:0;padding-bottom:0;
+#overlay:has(> .page.embyStreamPage){max-width:none;border-inline:0;padding-bottom:0;}
+#overlay:has(> .page.embyStreamPage),
+#overlay:has(> article.page.embyDetail[aria-label="Emby 详情"]:not(.jellyfinDetail)){
   background-image:
     radial-gradient(620px 420px at 92% -6%,rgba(143,140,255,.38),transparent 62%),
     radial-gradient(520px 380px at -14% 22%,rgba(255,126,107,.24),transparent 62%),
