@@ -102,15 +102,16 @@ test('图片缺标签、继承剧集图、坏地址与年份 ticks 可靠降级'
   profile(p,{configured:false});assert.equal(p.context.embyImage(movie),'');
 });
 
-test('分类不是文件夹墙，所有影片先详情且库标签与筛选存在',()=>{
+test('首页保持沉浸式结构，全部媒体页承载筛选与搜索',()=>{
   const p=page();profile(p);const l=home(p,{items:[movie,series]});p.context.embyHomeLayer(l);
-  const html=p.el('#overlay').innerHTML;
-  assert.match(html,/embyLibrary:lib1/);assert.match(html,/embyLibrary:lib2/);
-  assert.match(html,/海报分类/);assert.match(html,/文件夹浏览/);
-  assert.match(html,/embyType:Movie/);assert.match(html,/embyType:Series/);
-  assert.match(html,/embySearchForm/);assert.match(html,/embyItem:m1/);
-  assert.match(html,/embyItem:s1/);assert.doesNotMatch(html,/embyPlay:m1/);
-  assert.match(html,/继续/);assert.match(html,/★ 8.3/);
+  let html=p.el('#overlay').innerHTML;
+  assert.doesNotMatch(html,/embyLibrary:lib1/);assert.doesNotMatch(html,/海报分类/);
+  assert.doesNotMatch(html,/embyType:Movie/);assert.doesNotMatch(html,/embySearchForm/);
+  assert.match(html,/embyItem:m1/);assert.match(html,/embyItem:s1/);assert.doesNotMatch(html,/embyPlay:m1/);
+  assert.match(html,/继续/);assert.match(html,/★ 8.3/);assert.match(html,/embyOpenAll/);
+  p.context.embyOpenAll(l);html=p.el('#overlay').innerHTML;
+  assert.match(html,/embyLibrary:lib1/);assert.match(html,/海报分类/);
+  assert.match(html,/embyType:Movie/);assert.match(html,/embyType:Series/);assert.match(html,/embySearchForm/);
 });
 
 test('递归分类使用 ParentId 类型搜索与 StartIndex Limit，超过 200 不封顶',async()=>{

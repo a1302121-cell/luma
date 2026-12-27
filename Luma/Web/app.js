@@ -208,6 +208,7 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b
  case 'embyItem':{const l=layers.at(-1);if(l?.kind==='embyHome')embyOpenItem(l,embyActionValue(x));break}
  case 'embyPlay':{const l=layers.at(-1);if(['embyHome','embyDetail'].includes(l?.kind))embyPlay(l,embyActionValue(x));break}
  case 'embyLibrary':{const l=layers.at(-1);if(l?.kind==='embyHome')embyChooseLibrary(l,embyActionValue(x));break}
+ case 'embyOpenAll':{const l=layers.at(-1);if(l?.kind==='embyHome')embyOpenAll(l);break}
  case 'embyMode':{const l=layers.at(-1);if(l?.kind==='embyHome')embySetMode(l,x);break}
  case 'embyType':{const l=layers.at(-1);if(l?.kind==='embyHome')embySetType(l,x||'');break}
  case 'embyClear':{const l=layers.at(-1);if(l?.kind==='embyHome')embySearch(l,'');break}
