@@ -38,6 +38,54 @@ function embyHomeMemoryKey(profile=embyProfile){
  if(!profile?.configured||!profile.base||!profile.userId)return '';
  return `${profile.base}|${profile.userId}`;
 }
+// One bounded preview, never persist request URLs or credentials.
+const embyPreviewSlot='luma.emby.hero.v1';
+let embyPreviewEpoch=0;
+function embyPreviewClear(){
+ ++embyPreviewEpoch;
+ try{localStorage.removeItem(embyPreviewSlot)}catch(_){}
+ popup.querySelector?.('.embyPreview')?.remove();
+}
+function embyPreviewRead(){
+ const owner=embyHomeMemoryKey();if(!owner)return null;
+ try{
+  const row=JSON.parse(localStorage.getItem(embyPreviewSlot));
+  if(!row)return null;
+  const age=Date.now()-row.at;
+  if(row.owner===owner&&age>=0&&age<86400000&&typeof row.src==='string'&&row.src.length<800000&&/^data:image\/jpeg;base64,[a-z0-9+/]+=*$/i.test(row.src))return row;
+ }catch(_){}
+ embyPreviewClear();return null;
+}
+async function embyPreviewSave(img,owner,auth){
+ const epoch=++embyPreviewEpoch;
+ const valid=()=>epoch===embyPreviewEpoch&&auth===embyAuthSeq&&owner===embyHomeMemoryKey();
+ try{
+  let source=img;
+  // A direct cross-origin image cannot be exported from canvas.
+  if(!img.src.startsWith('data:')){
+   const {item,kind,tag}=img.dataset;
+   const r=await embyBridge('embyImage',{itemId:item,imageKind:kind,tag,width:720});
+   if(!valid()||!r?.ok||!r.data||!/^image\/[a-z0-9.+-]+$/i.test(r.mime))return;
+   source=new Image();source.src=`data:${r.mime};base64,${r.data}`;await source.decode();
+  }
+  if(!valid()||!source.naturalWidth||!source.naturalHeight)return;
+  const canvas=document.createElement('canvas'),scale=Math.min(1,720/source.naturalWidth,960/source.naturalHeight);
+  canvas.width=Math.max(1,Math.round(source.naturalWidth*scale));canvas.height=Math.max(1,Math.round(source.naturalHeight*scale));
+  canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);
+  const src=canvas.toDataURL('image/jpeg',.8);
+  if(src.length<800000&&src.startsWith('data:image/jpeg;base64,'))localStorage.setItem(embyPreviewSlot,JSON.stringify({owner,at:Date.now(),src}));
+ }catch(_){} // Storage quota / decode errors must never affect the live hero.
+}
+function embyPreviewAttach(layer){
+ if(layer.focusIndex||layer.previewDone||!popup.querySelector)return;
+ const host=popup.querySelector('.embyHomeHeroSkeleton,.embyFocusSlide');
+ if(!host?.matches||host.querySelector('.embyPreview')||host.matches('.hasFocusArt,.embyImageFailed'))return;
+ const row=embyPreviewRead();if(!row)return;
+ const preview=new Image();preview.className='embyPreview';preview.__homeBound=true;preview.alt='';preview.hidden=true;
+ preview.onload=()=>{if(row.owner===embyHomeMemoryKey())preview.hidden=false;else preview.remove()};
+ preview.onerror=()=>{preview.remove();layer.previewDone=true;if(embyPreviewRead()?.src===row.src)embyPreviewClear()};
+ if(host.matches('.embyHomeHeroSkeleton'))host.append(preview);else host.prepend(preview);preview.src=row.src;
+}
 function embyHomeMemoryRead(){
  const key=embyHomeMemoryKey();
  if(!key||!embyHomeMemory||embyHomeMemory.key!==key||Date.now()-embyHomeMemory.at>120000)return null;
@@ -54,7 +102,7 @@ function embySetProfile(profile){
  embyProfile={configured:profile?.configured===true,base:embyBase(profile?.base),
   userId:String(profile?.userId||profile?.user?.id||profile?.id||''),
   userName:String(profile?.userName||''),serverName:String(profile?.serverName||'')};
- if(previousKey&&previousKey!==embyHomeMemoryKey()){embyHomeMemory=null;embyArtCache.clear()}
+ if(previousKey&&previousKey!==embyHomeMemoryKey()){embyHomeMemory=null;embyArtCache.clear();embyPreviewClear()}
  embyProfileLoaded=true;
  const entry=$('#embyEntry');if(entry)entry.outerHTML=embyEntryLink();
  return embyProfile;
@@ -631,7 +679,7 @@ function embyHomeLayer(layer){
  if(isHome&&popup.replaceChildren&&typeof document!=='undefined'&&document.createElement)embyPatchHome(layer,markup);
  else popup.innerHTML=markup;
  const form=$('#embySearchForm');if(form)form.onsubmit=e=>{e.preventDefault();const field=$('#embySearch');field?.blur?.();embySearch(layer,field?.value||'')};
- if(isHome){popup.querySelectorAll?.('.embyShelfScroll').forEach(node=>{const key=node.dataset?.scrollKey;if(key&&shelfScroll.has(key)&&node.scrollLeft!==shelfScroll.get(key))node.scrollLeft=shelfScroll.get(key)});embyFocusBind(layer)}
+ if(isHome){popup.querySelectorAll?.('.embyShelfScroll').forEach(node=>{const key=node.dataset?.scrollKey;if(key&&shelfScroll.has(key)&&node.scrollLeft!==shelfScroll.get(key))node.scrollLeft=shelfScroll.get(key)});embyFocusBind(layer);embyPreviewAttach(layer)}
  embyBindImages();
 }
 // Keep native replies only in memory. Direct URLs reuse WebKit's HTTP cache.
@@ -669,6 +717,7 @@ function embyBindImages(){
  if(typeof popup.querySelectorAll!=='function')return;
  const requests=new Map(),auth=embyAuthSeq,rails=new Set();
  popup.querySelectorAll('.embyPage img,.embyDetail img').forEach(img=>{
+  if(img.classList.contains('embyPreview'))return;
   const home=img.dataset?.embyImage==='1';
   if(home&&img.__homeBound)return;
   if(home)img.__homeBound=true;
@@ -677,6 +726,7 @@ function embyBindImages(){
   const failed=()=>{
    img.__artFinish?.();
    img.hidden=true;
+   if(rail)img.parentElement?.querySelector?.('.embyPreview')?.remove();
    if(home&&img.classList.contains('embyFocusLogo'))img.parentElement?.classList.remove('hasLogo');
    else img.parentElement?.classList.add('embyImageFailed');
   };
@@ -688,6 +738,11 @@ function embyBindImages(){
   img.onload=()=>{
    if(!valid())return;
    if(key&&!cached)embyRememberArt(key,img.src);
+   if(user&&img.parentElement&&rail.firstElementChild===img.parentElement&&user===embyHomeMemoryKey()){
+    const preview=img.parentElement.querySelector('.embyPreview');
+    if(preview)setTimeout(()=>preview.remove(),280);
+    if(!cached||!embyPreviewRead())void embyPreviewSave(img,user,auth);
+   }
    img.__artFinish?.();
    img.hidden=false;img.parentElement?.classList.remove('embyImageFailed');
    if(img.classList.contains('embyFocusLogo'))img.parentElement?.classList.add('hasLogo');

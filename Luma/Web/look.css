@@ -385,7 +385,7 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 .embyStreamPage .embyFocusRail{height:100%;scroll-snap-type:x mandatory;gap:0;margin:0;padding:0;mask-image:none;-webkit-mask-image:none}
 .embyStreamPage .embyFocusSlide{position:relative;display:block;height:100%;min-width:0;flex:0 0 100%;overflow:hidden;text-align:left;padding:0;scroll-snap-align:start;isolation:isolate;background:transparent;color:#fff}
 /* Fade only the artwork stack into the live home background, never the copy. */
-.embyStreamPage .embyFocusArt{-webkit-mask-image:linear-gradient(#000 58%,#000c 68%,#0004 78%,transparent 88%);mask-image:linear-gradient(#000 58%,#000c 68%,#0004 78%,transparent 88%)}
+.embyStreamPage .embyPreview,.embyStreamPage .embyFocusArt{-webkit-mask-image:linear-gradient(#000 58%,#000c 68%,#0004 78%,transparent 88%);mask-image:linear-gradient(#000 58%,#000c 68%,#0004 78%,transparent 88%)}
 .embyStreamPage .embyFocusSlide:has(>.embyFocusArt):not(.hasFocusArt):not(.embyImageFailed):after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 68% 42% at 50% 38%,#ffffff12,transparent)}
 @media(prefers-reduced-motion:no-preference){.embyStreamPage .embyFocusSlide:has(>.embyFocusArt):not(.hasFocusArt):not(.embyImageFailed):after{animation:embySkeletonBreathe 2s ease-in-out infinite}}
 .embyStreamPage .embyFocusSlide:not(.hasFocusArt):before,.embyStreamPage .embyFocusSlide:not(.hasFocusArt)>.embyFocusArt{opacity:0}
@@ -456,3 +456,11 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 @keyframes embySkeletonBreathe{0%,100%{opacity:.72}50%{opacity:1}}
 @keyframes embyHomeReveal{from{opacity:.76;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.embyStreamPage .embySkeleton,.embyStreamPage .embyHomeHeroSkeleton i,.embyStreamPage .embyHomeContentArrive{animation:none}}
+
+/* Cached hero underlay is independent of live image scheduling. */
+.embyStreamPage .embyPreview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 34%;pointer-events:none;filter:brightness(.72)}
+.embyStreamPage .embyPreview[hidden]{display:none}
+.embyStreamPage .embyHomeHeroSkeleton:has(.embyPreview) i{position:relative;z-index:1}
+.embyStreamPage .embyHomeContentArrive:has(.embyPreview){animation:none}
+.embyStreamPage .embyFocusSlide.hasFocusArt>.embyPreview{opacity:0;transition:opacity 260ms ease-out}
+@media(prefers-reduced-motion:reduce){.embyStreamPage .embyFocusSlide.hasFocusArt>.embyPreview{transition:none}}
