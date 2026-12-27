@@ -362,7 +362,16 @@ body.embyDetailOpen #nav{display:none}
 /* 首页独立作用域；列表和详情沿用原有规则。 */
 @media(min-width:700px){.embyPage:not(.embyStreamPage){padding-inline:22px}}
 body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
-#overlay:has(> .page.embyStreamPage){max-width:none;border-inline:0;padding-bottom:0}
+#overlay:has(> .page.embyStreamPage){max-width:none;border-inline:0;padding-bottom:0;
+  background-image:
+    radial-gradient(620px 420px at 92% -6%,rgba(143,140,255,.38),transparent 62%),
+    radial-gradient(520px 380px at -14% 22%,rgba(255,126,107,.24),transparent 62%),
+    radial-gradient(105% 41% at 8% 42%,rgba(176,78,146,.085),transparent 95%),
+    radial-gradient(120% 53% at 85% 46%,rgba(107,101,222,.20),transparent 94%),
+    radial-gradient(108% 41% at 48% 105%,rgba(74,199,204,.16),transparent 95%),
+    linear-gradient(180deg,#0a1122 0%,#070c18 48%,#060a14 100%);
+  background-attachment:scroll;
+}
 #overlay .page.embyStreamPage{--pad:clamp(14px,4.1vw,28px);--stream:var(--ds-page);position:relative;max-width:none;min-height:100%;width:100%;margin:0;padding:0 0 calc(12px + var(--b));background:transparent;color:#fafafa}
 .embyStreamPage .embyHomeIntro{position:sticky;z-index:5;top:0;padding:calc(env(safe-area-inset-top,0px) + 6px) var(--pad) 8px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:linear-gradient(180deg,#08090dc9,transparent);pointer-events:none}
 .embyStreamPage .embyHomeIntro>*{background:#1e20287d;color:#fff;border:1px solid #ffffff38;box-shadow:0 2px 9px #0002;border-radius:32px;backdrop-filter:blur(20px) saturate(1.3);-webkit-backdrop-filter:blur(20px) saturate(1.3);pointer-events:auto;display:flex;align-items:center;justify-content:center;height:44px}
@@ -420,7 +429,7 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 .embyStreamPage button:active{opacity:.76}
 .embyStreamPage .embyFocusSlide:active{opacity:.96}
 
-.embyStreamPage .embyHomeIntro:before{content:'';position:absolute;inset:0 0 -14px;z-index:-1;background:linear-gradient(color-mix(in srgb,var(--stream) 94%,transparent),color-mix(in srgb,var(--stream) 70%,transparent));-webkit-backdrop-filter:blur(22px) saturate(135%);backdrop-filter:blur(22px) saturate(135%);-webkit-mask-image:linear-gradient(black 0 77%,transparent);opacity:var(--glass,0);pointer-events:none}
+.embyStreamPage .embyHomeIntro:before{content:'';position:absolute;inset:0 0 -14px;z-index:-1;background:radial-gradient(620px 420px at 92% -50px,rgba(143,140,255,.29),transparent 62%),linear-gradient(rgba(10,17,34,.77),rgba(10,17,34,.55));-webkit-backdrop-filter:blur(22px) saturate(135%);backdrop-filter:blur(22px) saturate(135%);-webkit-mask-image:linear-gradient(black 0 77%,transparent);opacity:var(--glass,0);pointer-events:none}
 .embyStreamPage .embyShelfNote{font-size:13px;line-height:1.45;color:#ffffff96;padding:0 var(--pad) 18px;overflow-wrap:anywhere}
 .embyStreamPage [data-shelf="resume"] .embyHomeTile>.poster{aspect-ratio:16/9}
 
