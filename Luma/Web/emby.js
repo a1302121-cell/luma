@@ -351,7 +351,7 @@ function embyHomeHero(item){
  if(!item)return '';
  const art=embyImage(item,'Backdrop',900)||embyPoster(item);
  const rating=Number(item.CommunityRating), meta=[embyYear(item),embyTypeName(item),rating>0?'★ '+rating.toFixed(1):''].filter(Boolean).join(' · ');
- return `<section class="embyHomeHero" aria-label="精选内容"><div class="embyHeroArt">${art?`<img src="${escapeText(art)}" alt="" loading="eager" referrerpolicy="no-referrer">`:''}</div><div class="embyHeroShade"></div><div class="embyHeroCopy"><small>精选内容</small><h1>${escapeText(item.Name||'未命名')}</h1><p>${escapeText(meta)}</p>${embySummary(item,92)?`<p class="embyHeroOverview">${escapeText(embySummary(item,92))}</p>`:''}<div class="actions">${act('embyItem:'+encodeURIComponent(item.Id),icon('play',16)+'继续播放','btn gold')}${item.Type==='Series'?act('embyItem:'+encodeURIComponent(item.Id),'查看详情','btn add'):''}</div></div></section>`;
+ return `<section class="embyHomeHero" aria-label="精选内容"><div class="embyHeroCopy"><small>精选内容</small><h1>${escapeText(item.Name||'未命名')}</h1><p>${escapeText(meta)}</p>${embySummary(item,92)?`<p class="embyHeroOverview">${escapeText(embySummary(item,92))}</p>`:''}<div class="actions">${act('embyItem:'+encodeURIComponent(item.Id),icon('play',16)+'继续播放','btn gold')}${item.Type==='Series'?act('embyItem:'+encodeURIComponent(item.Id),'查看详情','btn add'):''}</div></div><div class="embyHeroArt">${art?`<img src="${escapeText(art)}" alt="" loading="eager" referrerpolicy="no-referrer">`:''}</div></section>`;
 }
 function embyHomeLayer(layer){
  if(!embyCurrent(layer))return;
