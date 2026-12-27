@@ -385,7 +385,7 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 .embyStreamPage .embyFocusRail{height:100%;scroll-snap-type:x mandatory;gap:0;margin:0;padding:0;mask-image:none;-webkit-mask-image:none}
 .embyStreamPage .embyFocusSlide{position:relative;display:block;height:100%;min-width:0;flex:0 0 100%;overflow:hidden;text-align:left;padding:0;scroll-snap-align:start;isolation:isolate;background:transparent;color:#fff}
 /* Fade only the artwork stack into the live home background, never the copy. */
-.embyStreamPage .embyPreview,.embyStreamPage .embyFocusArt{-webkit-mask-image:linear-gradient(#000 58%,#000c 68%,#0004 78%,transparent 88%);mask-image:linear-gradient(#000 58%,#000c 68%,#0004 78%,transparent 88%)}
+.embyStreamPage .embyPreviewArt,.embyStreamPage .embyFocusArt{-webkit-mask-image:linear-gradient(#000 58%,#000c 68%,#0004 78%,transparent 88%);mask-image:linear-gradient(#000 58%,#000c 68%,#0004 78%,transparent 88%)}
 .embyStreamPage .embyFocusSlide:has(>.embyFocusArt):not(.hasFocusArt):not(.embyImageFailed):after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 68% 42% at 50% 38%,#ffffff12,transparent)}
 @media(prefers-reduced-motion:no-preference){.embyStreamPage .embyFocusSlide:has(>.embyFocusArt):not(.hasFocusArt):not(.embyImageFailed):after{animation:embySkeletonBreathe 2s ease-in-out infinite}}
 .embyStreamPage .embyFocusSlide:not(.hasFocusArt):before,.embyStreamPage .embyFocusSlide:not(.hasFocusArt)>.embyFocusArt{opacity:0}
@@ -394,9 +394,9 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 .embyStreamPage .embyFocusSlide:before{-webkit-mask-image:linear-gradient(#000 65%,#000e 73%,#0008 83%,#0002 94%,transparent 100%);mask-image:linear-gradient(#000 65%,#000e 73%,#0008 83%,#0002 94%,transparent 100%)}
 .embyFocusSlide>.embyFocusArt{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 34%}
 .embyFocusSlide:before{position:absolute;z-index:1;content:'';inset:0;background:linear-gradient(180deg,#08091052,transparent 36%,color-mix(in srgb,var(--stream) 20%,transparent) 48%,color-mix(in srgb,var(--stream) 87%,transparent) 89%,var(--stream)),linear-gradient(45deg,#06080b6b,transparent 56%)}
-.embyFocusSlide .embyFocusCopy{position:absolute;z-index:2;bottom:37px;left:var(--pad);right:var(--pad);display:grid;gap:7px;text-shadow:0 1px 5px #000a;pointer-events:none}
-.embyFocusSlide .embyFocusCopy strong{font-size:clamp(24px,7.7vw,40px);letter-spacing:.15px;font-weight:770;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-.embyFocusSlide .embyFocusCopy>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#d4d4db;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+:is(.embyFocusSlide,.embyPreview) .embyFocusCopy{position:absolute;z-index:2;bottom:37px;left:var(--pad);right:var(--pad);display:grid;gap:7px;text-shadow:0 1px 5px #000a;pointer-events:none}
+:is(.embyFocusSlide,.embyPreview) .embyFocusCopy strong{font-size:clamp(24px,7.7vw,40px);letter-spacing:.15px;font-weight:770;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+:is(.embyFocusSlide,.embyPreview) .embyFocusCopy>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#d4d4db;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
 .embyStreamPage .embyFocusDots{position:absolute;z-index:2;bottom:11px;left:0;right:0;display:flex;gap:6px;justify-content:center;pointer-events:none}
 .embyFocusDots i{height:6px;width:6px;border-radius:8px;background:#ffffff4a;transition:width .18s,background-color .18s}
 .embyFocusDots .on{width:17px;background:#f3aa99}
@@ -458,9 +458,18 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 @media(prefers-reduced-motion:reduce){.embyStreamPage .embySkeleton,.embyStreamPage .embyHomeHeroSkeleton i,.embyStreamPage .embyHomeContentArrive{animation:none}}
 
 /* Cached hero underlay is independent of live image scheduling. */
-.embyStreamPage .embyPreview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 34%;pointer-events:none;filter:brightness(.72)}
-.embyStreamPage .embyPreview[hidden]{display:none}
-.embyStreamPage .embyHomeHeroSkeleton:has(.embyPreview) i{position:relative;z-index:1}
+/* Old copy and art share a single opacity; the live logo stays behind them. */
+.embyStreamPage .embyPreview{position:absolute;inset:0;display:block;width:100%;height:100%;padding:0;border:0;text-align:left;color:#fff;background:transparent;z-index:3;opacity:0;pointer-events:none}
+.embyStreamPage .embyPreview.ready{opacity:1}
+.embyStreamPage button.embyPreview.ready{pointer-events:auto}
+.embyStreamPage .embyPreview.sameHero{z-index:1}
+.embyStreamPage .embyPreviewArt{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 34%;filter:brightness(.72)}
+.embyStreamPage .embyHomeHeroSkeleton:has(.embyPreview.ready) i{visibility:hidden}
 .embyStreamPage .embyHomeContentArrive:has(.embyPreview){animation:none}
-.embyStreamPage .embyFocusSlide.hasFocusArt>.embyPreview{opacity:0;transition:opacity 260ms ease-out}
-@media(prefers-reduced-motion:reduce){.embyStreamPage .embyFocusSlide.hasFocusArt>.embyPreview{transition:none}}
+.embyStreamPage .embyFocusSlide:has(>.embyPreview):after{display:none}
+.embyStreamPage .embyFocusSlide:not(.hasFocusArt):has(>.embyPreview:not(.sameHero))>.embyFocusCopy{opacity:0}
+.embyStreamPage .embyFocusSlide.hasFocusArt>.embyPreview{opacity:0}
+@media(prefers-reduced-motion:no-preference){
+ .embyStreamPage .embyFocusSlide.hasFocusArt>.embyPreview.ready{transition:opacity 260ms ease-out}
+ .embyStreamPage .embyFocusSlide.hasFocusArt:has(>.embyPreview:not(.sameHero))>.embyFocusCopy{animation:embyFocusReveal 260ms ease-out}
+}

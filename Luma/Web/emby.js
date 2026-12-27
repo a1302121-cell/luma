@@ -44,7 +44,7 @@ let embyPreviewEpoch=0;
 function embyPreviewClear(){
  ++embyPreviewEpoch;
  try{localStorage.removeItem(embyPreviewSlot)}catch(_){}
- popup.querySelector?.('.embyPreview')?.remove();
+ popup.querySelector?.('.embyPreview')?.__drop?.();
 }
 function embyPreviewRead(){
  const owner=embyHomeMemoryKey();if(!owner)return null;
@@ -52,7 +52,11 @@ function embyPreviewRead(){
   const row=JSON.parse(localStorage.getItem(embyPreviewSlot));
   if(!row)return null;
   const age=Date.now()-row.at;
-  if(row.owner===owner&&age>=0&&age<86400000&&typeof row.src==='string'&&row.src.length<800000&&/^data:image\/jpeg;base64,[a-z0-9+/]+=*$/i.test(row.src))return row;
+  const card=row.card;
+  if(card&&typeof card.Id==='string'&&card.Id&&card.Id.length<=512&&
+   ['Movie','Episode','Series','MusicVideo','Video'].includes(card.Type)&&
+   typeof card.Name==='string'&&card.Name&&card.Name.length<=1024&&typeof card.meta==='string'&&card.meta.length<=2048&&
+   row.owner===owner&&age>=0&&age<86400000&&typeof row.src==='string'&&row.src.length<800000&&/^data:image\/jpeg;base64,[a-z0-9+/]+=*$/i.test(row.src))return row;
  }catch(_){}
  embyPreviewClear();return null;
 }
@@ -60,6 +64,8 @@ async function embyPreviewSave(img,owner,auth){
  const epoch=++embyPreviewEpoch;
  const valid=()=>epoch===embyPreviewEpoch&&auth===embyAuthSeq&&owner===embyHomeMemoryKey();
  try{
+  // Use the slide identity, not the image provider (episodes can inherit series art).
+  const card=JSON.parse(img.parentElement.dataset.heroCard);
   let source=img;
   // A direct cross-origin image cannot be exported from canvas.
   if(!img.src.startsWith('data:')){
@@ -73,7 +79,7 @@ async function embyPreviewSave(img,owner,auth){
   canvas.width=Math.max(1,Math.round(source.naturalWidth*scale));canvas.height=Math.max(1,Math.round(source.naturalHeight*scale));
   canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);
   const src=canvas.toDataURL('image/jpeg',.8);
-  if(src.length<800000&&src.startsWith('data:image/jpeg;base64,'))localStorage.setItem(embyPreviewSlot,JSON.stringify({owner,at:Date.now(),src}));
+  if(src.length<800000&&src.startsWith('data:image/jpeg;base64,'))localStorage.setItem(embyPreviewSlot,JSON.stringify({owner,at:Date.now(),src,card}));
  }catch(_){} // Storage quota / decode errors must never affect the live hero.
 }
 function embyPreviewAttach(layer){
@@ -81,10 +87,42 @@ function embyPreviewAttach(layer){
  const host=popup.querySelector('.embyHomeHeroSkeleton,.embyFocusSlide');
  if(!host?.matches||host.querySelector('.embyPreview')||host.matches('.hasFocusArt,.embyImageFailed'))return;
  const row=embyPreviewRead();if(!row)return;
- const preview=new Image();preview.className='embyPreview';preview.__homeBound=true;preview.alt='';preview.hidden=true;
- preview.onload=()=>{if(row.owner===embyHomeMemoryKey())preview.hidden=false;else preview.remove()};
- preview.onerror=()=>{preview.remove();layer.previewDone=true;if(embyPreviewRead()?.src===row.src)embyPreviewClear()};
- if(host.matches('.embyHomeHeroSkeleton'))host.append(preview);else host.prepend(preview);preview.src=row.src;
+ const {Id,Name,Type,meta,rating}=row.card;
+ const skeleton=host.matches('.embyHomeHeroSkeleton'),action='embyItem:'+encodeURIComponent(Id);
+ const original=host.dataset.act,label=host.getAttribute('aria-label'),same=original===action;
+ const preview=document.createElement(skeleton?'button':'span'),art=new Image();
+ preview.className='embyPreview'+(same?' sameHero':'');
+ if(skeleton)preview.type='button';
+ art.className='embyPreviewArt';art.alt='';art.__homeBound=true;
+ if(!same){
+  const score=typeof rating==='string'&&/^\d{1,2}\.\d$/.test(rating)?`<b>★ ${rating}</b>`:'';
+  preview.innerHTML=`<span class="embyFocusCopy"><strong>${escapeText(Name)}</strong><span>${score}${escapeText(meta)}</span></span>`;
+ }
+ preview.prepend(art);
+ const target=skeleton?preview:host;
+ const restore=()=>{
+  if(skeleton||same||preview.parentElement!==host)return;
+  host.dataset.act=original;host.setAttribute('aria-label',label||'');
+ };
+ preview.__drop=()=>{
+  restore();if(skeleton)host.setAttribute('aria-hidden','true');preview.remove();
+ };
+ preview.__finish=()=>{
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if(reduced||!preview.classList.contains('ready')){preview.__drop();return}
+  // ease-out crosses half opacity around 89 ms. Switch the tap target with it.
+  setTimeout(restore,89);setTimeout(preview.__drop,280);
+ };
+ art.onload=()=>{
+  if(!preview.isConnected||host.matches('.hasFocusArt,.embyImageFailed'))return;
+  if(row.owner!==embyHomeMemoryKey()){preview.__drop();return}
+  if(skeleton)host.removeAttribute('aria-hidden');
+  layer.previewItem={Id,Name,Type};layer.previewOwner=row.owner;
+  target.dataset.act=action;target.setAttribute('aria-label',Name);
+  preview.classList.add('ready');
+ };
+ art.onerror=()=>{if(!preview.isConnected)return;preview.__drop();layer.previewDone=true;if(embyPreviewRead()?.src===row.src)embyPreviewClear()};
+ host.prepend(preview);art.src=row.src;
 }
 function embyHomeMemoryRead(){
  const key=embyHomeMemoryKey();
@@ -534,7 +572,9 @@ function embyHomeHero(items,layer){
   const name=escapeText(item.Name||'未命名');
   const score=Number.isFinite(rating)&&rating>0?`<b>★ ${rating.toFixed(1)}</b>`:'';
   const label=`<span class="embyFocusCopy">${logo}<strong>${name}</strong><span>${score}${escapeText(meta)}</span></span>`;
-  return act('embyItem:'+encodeURIComponent(item.Id),art+label,'embyFocusSlide',name);
+  const card={Id:item.Id,Name:item.Name||'未命名',Type:item.Type,meta,rating:rating>0?rating.toFixed(1):''};
+  return act('embyItem:'+encodeURIComponent(item.Id),art+label,'embyFocusSlide',name,
+   index===0?`data-hero-card="${escapeText(JSON.stringify(card))}"`:'');
  }).join('');
  const dots=rows.length>1?`<div class="embyFocusDots" aria-hidden="true">${rows.map((_,i)=>`<i class="${i===selected?'on':''}"></i>`).join('')}</div>`:'';
  return `<section class="embyHomeHero" aria-label="近期上架"><div class="embyFocusRail">${slides}</div>${dots}</section>`;
@@ -630,6 +670,10 @@ function embyHomeLayer(layer){
    <div id="embyBox">${embyLoginForm()}</div></div>`;
   embyBindSettings($('#embyBox'),layer);return;
  }
+ if(layer.resumePreviewLoad){
+  layer.resumePreviewLoad=false;
+  if(!layer.homeLoadingComplete){void embyLoadViews(layer,!!layer.homeLoaded);return}
+ }
  const isHome=layer.home!==false,items=layer.items||[];
  let body='';
  if(layer.loading)body=isHome?(layer.homeSkeletonVisible?embyHomeSkeleton():''):'<div class="empty loading" role="status">正在读取 Emby…</div>';
@@ -717,7 +761,7 @@ function embyBindImages(){
  if(typeof popup.querySelectorAll!=='function')return;
  const requests=new Map(),auth=embyAuthSeq,rails=new Set();
  popup.querySelectorAll('.embyPage img,.embyDetail img').forEach(img=>{
-  if(img.classList.contains('embyPreview'))return;
+  if(img.classList.contains('embyPreviewArt'))return;
   const home=img.dataset?.embyImage==='1';
   if(home&&img.__homeBound)return;
   if(home)img.__homeBound=true;
@@ -726,7 +770,7 @@ function embyBindImages(){
   const failed=()=>{
    img.__artFinish?.();
    img.hidden=true;
-   if(rail)img.parentElement?.querySelector?.('.embyPreview')?.remove();
+   if(rail)img.parentElement?.querySelector?.('.embyPreview')?.__drop?.();
    if(home&&img.classList.contains('embyFocusLogo'))img.parentElement?.classList.remove('hasLogo');
    else img.parentElement?.classList.add('embyImageFailed');
   };
@@ -740,8 +784,8 @@ function embyBindImages(){
    if(key&&!cached)embyRememberArt(key,img.src);
    if(user&&img.parentElement&&rail.firstElementChild===img.parentElement&&user===embyHomeMemoryKey()){
     const preview=img.parentElement.querySelector('.embyPreview');
-    if(preview)setTimeout(()=>preview.remove(),280);
-    if(!cached||!embyPreviewRead())void embyPreviewSave(img,user,auth);
+    preview?.__finish();
+    if(!cached||JSON.stringify(embyPreviewRead()?.card)!==img.parentElement.dataset.heroCard)void embyPreviewSave(img,user,auth);
    }
    img.__artFinish?.();
    img.hidden=false;img.parentElement?.classList.remove('embyImageFailed');
@@ -854,7 +898,9 @@ function embyNoteLastPlayed(itemId){
 }
 function embyOpenItem(layer,id){
  if(!embyCurrent(layer))return;
- const item=embyFindItem(layer,id);if(!item)return;
+ const cached=layer.home!==false&&layer.previewItem?.Id===id&&layer.previewOwner===embyHomeMemoryKey();
+ const item=embyFindItem(layer,id)||(cached?layer.previewItem:null);if(!item)return;
+ if(cached&&!layer.homeLoadingComplete)layer.resumePreviewLoad=true;
  if(embyIsPlayable(item)||['Series','Season'].includes(item.Type))return openEmbyDetail(layer,item);
  if(embyIsFolder(item)){
   if(layer.home===true){
