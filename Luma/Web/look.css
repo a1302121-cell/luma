@@ -383,7 +383,11 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 .embyStreamPage .embyFocusRail,.embyStreamPage .embyShelfScroll{display:flex;width:100%;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
 .embyStreamPage .embyFocusRail::-webkit-scrollbar,.embyStreamPage .embyShelfScroll::-webkit-scrollbar{display:none}
 .embyStreamPage .embyFocusRail{height:100%;scroll-snap-type:x mandatory;gap:0;margin:0;padding:0;mask-image:none;-webkit-mask-image:none}
-.embyStreamPage .embyFocusSlide{position:relative;display:block;height:100%;min-width:0;flex:0 0 100%;overflow:hidden;text-align:left;padding:0;scroll-snap-align:start;isolation:isolate;background:linear-gradient(145deg,#1e2430,var(--stream));color:#fff}
+.embyStreamPage .embyFocusSlide{position:relative;display:block;height:100%;min-width:0;flex:0 0 100%;overflow:hidden;text-align:left;padding:0;scroll-snap-align:start;isolation:isolate;background:transparent;color:#fff}
+/* Fade only the artwork stack into the live home background, never the copy. */
+.embyStreamPage .embyFocusSlide:after{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(145deg,#1e2430,var(--stream))}
+.embyStreamPage .embyFocusSlide:after,.embyStreamPage .embyFocusArt{-webkit-mask-image:linear-gradient(#000 58%,#000c 68%,#0004 78%,transparent 88%);mask-image:linear-gradient(#000 58%,#000c 68%,#0004 78%,transparent 88%)}
+.embyStreamPage .embyFocusSlide:before{-webkit-mask-image:linear-gradient(#000 65%,#000e 73%,#0008 83%,#0002 94%,transparent 100%);mask-image:linear-gradient(#000 65%,#000e 73%,#0008 83%,#0002 94%,transparent 100%)}
 .embyFocusSlide>.embyFocusArt{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 34%}
 .embyFocusSlide:before{position:absolute;z-index:1;content:'';inset:0;background:linear-gradient(180deg,#08091052,transparent 36%,color-mix(in srgb,var(--stream) 20%,transparent) 48%,color-mix(in srgb,var(--stream) 87%,transparent) 89%,var(--stream)),linear-gradient(45deg,#06080b6b,transparent 56%)}
 .embyFocusSlide .embyFocusCopy{position:absolute;z-index:2;bottom:37px;left:var(--pad);right:var(--pad);display:grid;gap:7px;text-shadow:0 1px 5px #000a;pointer-events:none}
