@@ -185,8 +185,11 @@ test('首页图片先绑定再请求，原生背景失败回落主图，已离�
   const ok={ok:true,mime:'image/jpeg',data:'TEST'};
   p.context.lumaExternalReply(primary.token,ok);await main;assert.equal(img.src,'data:image/jpeg;base64,TEST');
   img.onload();assert.equal(img.hidden,false);
-  p.context.embyBindImages();const old=img.onerror();img.isConnected=false;
-  p.context.lumaExternalReply(last(p,'embyImage').token,ok);await old;assert.equal(img.src,choices[0].src);
+  const fresh={dataset:{...img.dataset},classList:el.classList,parentElement:el,isConnected:true};
+  el.querySelectorAll=()=>[img,fresh];p.context.embyBindImages();
+  assert.equal(img.src,'data:image/jpeg;base64,TEST');assert.equal(fresh.src,choices[0].src);
+  const old=fresh.onerror();fresh.isConnected=false;
+  p.context.lumaExternalReply(last(p,'embyImage').token,ok);await old;assert.equal(fresh.src,choices[0].src);
 });
 
 test('递归分类使用 ParentId 类型搜索与 StartIndex Limit，超过 200 不封顶',async()=>{

@@ -491,15 +491,49 @@ function embyHomeHero(items,layer){
  const dots=rows.length>1?`<div class="embyFocusDots" aria-hidden="true">${rows.map((_,i)=>`<i class="${i===selected?'on':''}"></i>`).join('')}</div>`:'';
  return `<section class="embyHomeHero" aria-label="近期上架"><div class="embyFocusRail">${slides}</div>${dots}</section>`;
 }
+// Keep the original nodes (including decoded images and active scroll gestures)
+// for sections whose server data did not change during progressive loading.
+function embyPatchHome(layer,html){
+ const template=document.createElement('template');template.innerHTML=html;
+ const next=template.content.querySelector('.embyHomeContent');
+ const current=popup.querySelector('.embyHomeContent');
+ const key=node=>node.dataset.shelf?node.dataset.shelf+':'+node.dataset.scrollKey:node.className;
+ const previous=current?.__homeOwner===layer?current:null;
+ if(!next||!previous){
+  if(next){next.__homeOwner=layer;for(const node of next.children)node.__source=node.outerHTML}
+  popup.replaceChildren(template.content);return;
+ }
+ const old=new Map(Array.from(previous.children,node=>[key(node),node]));
+ const anchor=Array.from(previous.children).find(node=>node.getBoundingClientRect().bottom>90&&node.dataset.shelf);
+ const top=anchor?.getBoundingClientRect().top;
+ let cursor=previous.firstElementChild;
+ for(const fresh of Array.from(next.children)){
+  const id=key(fresh),existing=old.get(id),source=fresh.outerHTML;
+  old.delete(id);
+  let node=existing;
+  if(!existing||existing.__source!==source){
+   fresh.__source=source;node=fresh;
+   if(existing){if(cursor===existing)cursor=fresh;existing.replaceWith(fresh)}
+  }
+  if(node!==cursor)previous.insertBefore(node,cursor);
+  cursor=node.nextElementSibling;
+ }
+ for(const node of old.values())node.remove();
+ if(anchor?.isConnected&&popup.scrollTop>90){
+  popup.scrollTop+=anchor.getBoundingClientRect().top-top;layer.scroll=popup.scrollTop;
+ }
+}
 function embyUpdateIntro(){
  const intro=popup.querySelector?.('.embyStreamPage .embyHomeIntro');
- intro?.style?.setProperty?.('--glass',String(Math.min(1,Math.max(0,(popup.scrollTop-8)/78))));
+ const t=Math.min(1,Math.max(0,(popup.scrollTop-12)/128));
+ intro?.style?.setProperty?.('--glass',String(t*t*(3-2*t)));
 }
 function embyFocusBind(layer){
  if(!popup.__embyIntroScrollBound){popup.addEventListener?.('scroll',embyUpdateIntro,{passive:true});popup.__embyIntroScrollBound=true}
  embyUpdateIntro();
  const rail=popup.querySelector?.('.embyFocusRail');
- if(!rail?.clientWidth||rail.children.length<2)return;
+ if(!rail?.clientWidth||rail.children.length<2||rail.__focusBound)return;
+ rail.__focusBound=true;
  const dots=popup.querySelectorAll('.embyFocusDots i');
  layer.focusIndex=Math.min(layer.focusIndex||0,rail.children.length-1);
  rail.scrollLeft=rail.clientWidth*layer.focusIndex;
@@ -560,7 +594,9 @@ function embyHomeLayer(layer){
    .filter(item=>item.Type==='Series'||embyIsPlayable(item))
    .sort((a,b)=>String(b.DateCreated||'').localeCompare(String(a.DateCreated||'')));
   const pending=shelves.some(s=>s.loading),complete=!!layer.homeLoadingComplete||(!layer.loading&&!pending&&!layer.resumeLoading);
-  const hero=embyHomeHero(recent.length?recent:resume,layer)||(!complete&&(pending||layer.resumeLoading)?embyHomeHeroSkeleton():'');
+  if(layer.heroBatch!==shelves){layer.heroBatch=shelves;layer.heroMarkup=''}
+  if(!layer.heroMarkup&&(recent.length||!pending))layer.heroMarkup=embyHomeHero(recent.length?recent:resume,layer);
+  const hero=layer.heroMarkup||(!complete&&(pending||layer.resumeLoading)?embyHomeHeroSkeleton():'');
   const views=embyHomeViews(layer.libraries,shelves);
   const resumeShelf=resume.length?embyHomeShelf('继续观看',resume,'resume','',null,'resume'):
    layer.resumeLoading?embyHomeLoadingShelf('继续观看','resume',3,'resume'):'';
@@ -587,12 +623,14 @@ function embyHomeLayer(layer){
   `<p class="hint">${escapeText(layer.moreError)}</p>${act('embyMore','重试加载更多','pill')}`:layer.hasMore?act('embyMore','加载更多','pill'):'';
  const shelfScroll=new Map();
  if(isHome)popup.querySelectorAll?.('.embyShelfScroll').forEach(node=>{const key=node.dataset?.scrollKey;if(key)shelfScroll.set(key,node.scrollLeft||0)});
- popup.innerHTML=`<div class="page extLibrary embyPage ${isHome?'embyStreamPage':''}">${isHome?embyHomeIntro():header('Emby')}
+ const markup=`<div class="page extLibrary embyPage ${isHome?'embyStreamPage':''}">${isHome?embyHomeIntro():header('Emby')}
   ${isHome?'':`<div class="section-title"><h2>${escapeText(layer.title||'Emby 媒体库')}</h2><small>${escapeText(embyProfile.serverName||embyProfile.userName||'')}</small></div>`}
   ${controls}<div id="embyBody" aria-live="${isHome?'off':'polite'}">${body}${!isHome&&!layer.loading&&!layer.error?`<p class="hint embyCount">已显示 ${items.length} 项${layer.total!=null?'，共 '+layer.total+' 项':''}</p>`:''}${isHome?'':more}</div>
   ${isHome?'':'<div class="foot">Emby 原生元数据 · 不需要 TMDB 密钥 · 登录凭据仅保存在本机</div>'}</div>`;
+ if(isHome&&popup.replaceChildren&&typeof document!=='undefined'&&document.createElement)embyPatchHome(layer,markup);
+ else popup.innerHTML=markup;
  const form=$('#embySearchForm');if(form)form.onsubmit=e=>{e.preventDefault();const field=$('#embySearch');field?.blur?.();embySearch(layer,field?.value||'')};
- if(isHome){popup.querySelectorAll?.('.embyShelfScroll').forEach(node=>{const key=node.dataset?.scrollKey;if(key&&shelfScroll.has(key))node.scrollLeft=shelfScroll.get(key)});embyFocusBind(layer)}
+ if(isHome){popup.querySelectorAll?.('.embyShelfScroll').forEach(node=>{const key=node.dataset?.scrollKey;if(key&&shelfScroll.has(key)&&node.scrollLeft!==shelfScroll.get(key))node.scrollLeft=shelfScroll.get(key)});embyFocusBind(layer)}
  embyBindImages();
 }
 function embyBindImages(){
@@ -600,6 +638,8 @@ function embyBindImages(){
  const requests=new Map(),auth=embyAuthSeq;
  popup.querySelectorAll('.embyPage img,.embyDetail img').forEach(img=>{
   const home=img.dataset?.embyImage==='1';
+  if(home&&img.__homeBound)return;
+  if(home)img.__homeBound=true;
   const failed=()=>{
    img.hidden=true;
    if(home&&img.classList.contains('embyFocusLogo'))img.parentElement?.classList.remove('hasLogo');
