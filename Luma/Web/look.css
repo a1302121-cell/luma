@@ -366,9 +366,9 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
   background-image:
     radial-gradient(620px 420px at 92% -6%,rgba(143,140,255,.38),transparent 62%),
     radial-gradient(520px 380px at -14% 22%,rgba(255,126,107,.24),transparent 62%),
-    radial-gradient(105% 41% at 8% 42%,rgba(176,78,146,.085),transparent 95%),
-    radial-gradient(120% 53% at 85% 46%,rgba(107,101,222,.20),transparent 94%),
-    radial-gradient(108% 41% at 48% 105%,rgba(74,199,204,.16),transparent 95%),
+    radial-gradient(90% 37% at -8% 37%,rgba(255,126,107,.072),transparent 88%),
+    radial-gradient(104% 48% at 92% 40%,rgba(107,101,222,.058),transparent 90%),
+    radial-gradient(100% 36% at 48% 105%,rgba(74,199,204,.10),transparent 92%),
     linear-gradient(180deg,#0a1122 0%,#070c18 48%,#060a14 100%);
   background-attachment:scroll;
 }
@@ -385,8 +385,10 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 .embyStreamPage .embyFocusRail{height:100%;scroll-snap-type:x mandatory;gap:0;margin:0;padding:0;mask-image:none;-webkit-mask-image:none}
 .embyStreamPage .embyFocusSlide{position:relative;display:block;height:100%;min-width:0;flex:0 0 100%;overflow:hidden;text-align:left;padding:0;scroll-snap-align:start;isolation:isolate;background:transparent;color:#fff}
 /* Fade only the artwork stack into the live home background, never the copy. */
-.embyStreamPage .embyFocusSlide:after{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(145deg,#1e2430,var(--stream))}
-.embyStreamPage .embyFocusSlide:after,.embyStreamPage .embyFocusArt{-webkit-mask-image:linear-gradient(#000 58%,#000c 68%,#0004 78%,transparent 88%);mask-image:linear-gradient(#000 58%,#000c 68%,#0004 78%,transparent 88%)}
+.embyStreamPage .embyFocusArt{-webkit-mask-image:linear-gradient(#000 58%,#000c 68%,#0004 78%,transparent 88%);mask-image:linear-gradient(#000 58%,#000c 68%,#0004 78%,transparent 88%)}
+.embyStreamPage .embyFocusSlide:not(.hasFocusArt):before,.embyStreamPage .embyFocusSlide:not(.hasFocusArt)>.embyFocusArt{opacity:0}
+@keyframes embyFocusReveal{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){.embyStreamPage .embyFocusSlide.hasFocusArt:before,.embyStreamPage .embyFocusSlide.hasFocusArt>.embyFocusArt{animation:embyFocusReveal 260ms ease-out}}
 .embyStreamPage .embyFocusSlide:before{-webkit-mask-image:linear-gradient(#000 65%,#000e 73%,#0008 83%,#0002 94%,transparent 100%);mask-image:linear-gradient(#000 65%,#000e 73%,#0008 83%,#0002 94%,transparent 100%)}
 .embyFocusSlide>.embyFocusArt{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 34%}
 .embyFocusSlide:before{position:absolute;z-index:1;content:'';inset:0;background:linear-gradient(180deg,#08091052,transparent 36%,color-mix(in srgb,var(--stream) 20%,transparent) 48%,color-mix(in srgb,var(--stream) 87%,transparent) 89%,var(--stream)),linear-gradient(45deg,#06080b6b,transparent 56%)}
@@ -433,14 +435,13 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 .embyStreamPage button:active{opacity:.76}
 .embyStreamPage .embyFocusSlide:active{opacity:.96}
 
-.embyStreamPage .embyHomeIntro:before{content:'';position:absolute;inset:0 0 -14px;z-index:-1;background:radial-gradient(620px 420px at 92% -50px,rgba(143,140,255,.29),transparent 62%),linear-gradient(rgba(10,17,34,.77),rgba(10,17,34,.55));-webkit-backdrop-filter:blur(22px) saturate(135%);backdrop-filter:blur(22px) saturate(135%);-webkit-mask-image:linear-gradient(black 0 77%,transparent);opacity:var(--glass,0);pointer-events:none}
+.embyStreamPage .embyHomeIntro:before{content:'';position:absolute;inset:0 0 -14px;z-index:-1;background:radial-gradient(430px 245px at -14% 145px,rgba(255,126,107,.17),transparent 78%),radial-gradient(620px 420px at 92% -50px,rgba(143,140,255,.29),transparent 62%),linear-gradient(rgba(10,17,34,.77),rgba(10,17,34,.55));-webkit-backdrop-filter:blur(22px) saturate(135%);backdrop-filter:blur(22px) saturate(135%);-webkit-mask-image:linear-gradient(black 0 77%,transparent);opacity:var(--glass,0);pointer-events:none}
 .embyStreamPage .embyShelfNote{font-size:13px;line-height:1.45;color:#ffffff96;padding:0 var(--pad) 18px;overflow-wrap:anywhere}
 .embyStreamPage [data-shelf="resume"] .embyHomeTile>.poster{aspect-ratio:16/9}
 
 /* Emby home: quiet delayed skeleton, progressive first paint and reduced motion. */
 .embyStreamPage .embyViewCard>img{filter:saturate(.86);object-position:50% 32%}
-.embyStreamPage .embyHomeHeroSkeleton{position:relative;overflow:hidden;margin-top:calc(-58px - env(safe-area-inset-top,0px));height:clamp(345px,53vh,640px);margin-bottom:3px;background:linear-gradient(145deg,color-mix(in srgb,var(--stream),white 10%),var(--stream) 95%);isolation:isolate}
-.embyStreamPage .embyHomeHeroSkeleton:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,#08091059,transparent 37%,color-mix(in srgb,var(--stream) 50%,transparent) 73%,var(--stream));pointer-events:none}
+.embyStreamPage .embyHomeHeroSkeleton.embySkeleton{position:relative;overflow:hidden;margin-top:calc(-58px - env(safe-area-inset-top,0px));height:clamp(345px,53vh,640px);margin-bottom:3px;background:transparent;animation:none;isolation:isolate}
 .embyStreamPage .embyHomeHeroSkeleton i{position:absolute;z-index:1;left:var(--pad);bottom:68px;width:min(68vw,280px);height:12px;border-radius:8px;background:#ffffff13}
 .embyStreamPage .embyHomeHeroSkeleton i:nth-child(2){bottom:44px;width:min(54vw,220px);height:30px}
 .embyStreamPage .embyHomeHeroSkeleton i:nth-child(3){bottom:25px;left:var(--pad);width:82px;height:5px}

@@ -653,6 +653,7 @@ function embyBindImages(){
   img.onload=()=>{
    img.hidden=false;img.parentElement?.classList.remove('embyImageFailed');
    if(img.classList.contains('embyFocusLogo'))img.parentElement?.classList.add('hasLogo');
+   if(img.classList.contains('embyFocusArt'))img.parentElement?.classList.add('hasFocusArt');
   };
   const next=()=>{
    if(!valid())return;
