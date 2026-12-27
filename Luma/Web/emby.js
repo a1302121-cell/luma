@@ -54,7 +54,7 @@ function embySetProfile(profile){
  embyProfile={configured:profile?.configured===true,base:embyBase(profile?.base),
   userId:String(profile?.userId||profile?.user?.id||profile?.id||''),
   userName:String(profile?.userName||''),serverName:String(profile?.serverName||'')};
- if(previousKey&&previousKey!==embyHomeMemoryKey())embyHomeMemory=null;
+ if(previousKey&&previousKey!==embyHomeMemoryKey()){embyHomeMemory=null;embyArtCache.clear()}
  embyProfileLoaded=true;
  const entry=$('#embyEntry');if(entry)entry.outerHTML=embyEntryLink();
  return embyProfile;
@@ -197,7 +197,7 @@ function embyBindSettings(box,layer){
   if(!embyBase(server)||!username){password='';toast('请填写有效的服务器地址和用户名');return}
   form.embyBusy=true;
   const submit=form.querySelector('button[type="submit"]');if(submit){submit.disabled=true;submit.textContent='正在登录…'}
-  const auth=++embyAuthSeq;++embyStatusSeq;embyStatusFlight=null;
+  const auth=++embyAuthSeq;++embyStatusSeq;embyStatusFlight=null;embyArtCache.clear();
   const request=embyBridge('embyLogin',{server,username,password});password='';const reply=await request;
   if(auth!==embyAuthSeq)return;
   form.embyBusy=false;if(submit){submit.disabled=false;submit.textContent='登录'}
@@ -217,7 +217,7 @@ async function embySignOut(layer){
  if(!native||!embyCurrent(layer)||layer.signingOut)return;
  layer.signingOut=true;
  for(const row of layers)if(['embyHome','embyDetail'].includes(row.kind))embyInvalidate(row);
- const auth=++embyAuthSeq;++embyStatusSeq;embyStatusFlight=null;
+ const auth=++embyAuthSeq;++embyStatusSeq;embyStatusFlight=null;embyArtCache.clear();
  const reply=await embyBridge('embyLogout');if(auth!==embyAuthSeq)return;
  layer.signingOut=false;
  if(!reply?.ok){if(embyCurrent(layer))toast('退出 Emby 失败，请重试');return}
@@ -542,6 +542,7 @@ function embyFocusBind(layer){
   const index=Math.min(dots.length-1,Math.max(0,Math.round(rail.scrollLeft/rail.clientWidth)));
   if(index===layer.focusIndex)return;
   dots[layer.focusIndex]?.classList.remove('on');dots[index]?.classList.add('on');layer.focusIndex=index;
+  rail.__warmArt?.(index);
  },{passive:true});
 }
 function embyShelfHeading(title,action,total){
@@ -633,14 +634,48 @@ function embyHomeLayer(layer){
  if(isHome){popup.querySelectorAll?.('.embyShelfScroll').forEach(node=>{const key=node.dataset?.scrollKey;if(key&&shelfScroll.has(key)&&node.scrollLeft!==shelfScroll.get(key))node.scrollLeft=shelfScroll.get(key)});embyFocusBind(layer)}
  embyBindImages();
 }
+// Keep native replies only in memory. Direct URLs reuse WebKit's HTTP cache.
+const embyArtCache=new Map();
+function embyRememberArt(key,src){
+ if(src.length>2000000)return;
+ embyArtCache.delete(key);
+ embyArtCache.set(key,{src,until:Date.now()+120000});
+ let size=0;
+ for(const [k,v] of Array.from(embyArtCache).reverse()){
+  size+=v.src.length;
+  if(size>6000000||v.until<=Date.now()||embyArtCache.size>10&&k===embyArtCache.keys().next().value)embyArtCache.delete(k);
+ }
+}
+function embyWarmRail(rail){
+ if(rail.__warmArt)return;
+ const arts=Array.from(rail.children,slide=>slide.querySelector('.embyFocusArt'));
+ let current=Math.max(0,arts.findIndex(img=>img?.loading==='eager'));
+ const start=(i,priority)=>{
+  const img=arts[i];if(!img||img.__artDone)return;
+  img.setAttribute('fetchpriority',priority);
+  if(img.__artStart){const run=img.__artStart;img.__artStart=null;img.loading='eager';run()}
+ };
+ const pump=()=>{
+  if(!rail.isConnected)return;
+  start(current,'high');start(current+1,'auto');start(current-1,'auto');
+  if(arts.some(img=>img&&!img.__artDone&&!img.__artStart))return;
+  const i=arts.findIndex(img=>img?.__artStart);if(i>=0)start(i,'low');
+ };
+ rail.__warmArt=i=>{current=i;pump()};
+ for(const img of arts)if(img)img.__artFinish=()=>{if(!img.__artDone){img.__artDone=true;Promise.resolve().then(pump)}};
+ pump();
+}
 function embyBindImages(){
  if(typeof popup.querySelectorAll!=='function')return;
- const requests=new Map(),auth=embyAuthSeq;
+ const requests=new Map(),auth=embyAuthSeq,rails=new Set();
  popup.querySelectorAll('.embyPage img,.embyDetail img').forEach(img=>{
   const home=img.dataset?.embyImage==='1';
   if(home&&img.__homeBound)return;
   if(home)img.__homeBound=true;
+  const rail=home&&img.classList.contains('embyFocusArt')&&img.closest?.('.embyFocusRail');
+  const user=rail&&embyHomeMemoryKey();
   const failed=()=>{
+   img.__artFinish?.();
    img.hidden=true;
    if(home&&img.classList.contains('embyFocusLogo'))img.parentElement?.classList.remove('hasLogo');
    else img.parentElement?.classList.add('embyImageFailed');
@@ -649,8 +684,11 @@ function embyBindImages(){
   const valid=()=>auth===embyAuthSeq&&img.isConnected;
   let choices;
   try{choices=JSON.parse(img.dataset.choices)}catch(_){failed();return}
-  let index=0;
+  let index=0,key='',cached=false;
   img.onload=()=>{
+   if(!valid())return;
+   if(key&&!cached)embyRememberArt(key,img.src);
+   img.__artFinish?.();
    img.hidden=false;img.parentElement?.classList.remove('embyImageFailed');
    if(img.classList.contains('embyFocusLogo'))img.parentElement?.classList.add('hasLogo');
    if(img.classList.contains('embyFocusArt'))img.parentElement?.classList.add('hasFocusArt');
@@ -661,6 +699,13 @@ function embyBindImages(){
    if(!choice){failed();return}
    const {src,item,kind,tag}=choice;
    Object.assign(img.dataset,{item,kind,tag});
+   key=user?JSON.stringify([user,src]):'';
+   const hit=key&&embyArtCache.get(key);
+   cached=!!hit&&hit.until>Date.now();
+   if(cached){
+    img.onerror=()=>{embyArtCache.delete(key);index--;next()};
+    img.src=hit.src;return;
+   }
    img.onerror=async()=>{
     img.onerror=null;
     if(!valid())return;
@@ -679,8 +724,9 @@ function embyBindImages(){
    };
    img.src=src;
   };
-  next();
+  if(rail){img.__artStart=next;rails.add(rail)}else next();
  });
+ rails.forEach(embyWarmRail);
 }
 function embyTypeName(item){return ({Movie:'电影',Series:'剧集',Episode:'单集',Season:'季',Video:'视频',MusicVideo:'音乐视频'})[item?.Type]||'文件夹'}
 function embyCard(item,opts={}){
