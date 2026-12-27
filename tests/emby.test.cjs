@@ -102,17 +102,88 @@ test('图片缺标签、继承剧集图、坏地址与年份 ticks 可靠降级'
   profile(p,{configured:false});assert.equal(p.context.embyImage(movie),'');
 });
 
-test('首页保持沉浸式结构，全部媒体页承载筛选与搜索',()=>{
-  const p=page();profile(p);const l=home(p,{items:[movie,series]});p.context.embyHomeLayer(l);
+test('首页真实点击进入全部媒体，返回仍是原内容流；筛选只在二级页出现',async()=>{
+  const p=page(true,true);profile(p);const l=home(p,{home:true,libraryId:'',parent:'',items:[movie,series]});p.context.embyHomeLayer(l);
   let html=p.el('#overlay').innerHTML;
-  assert.doesNotMatch(html,/embyLibrary:lib1/);assert.doesNotMatch(html,/海报分类/);
-  assert.doesNotMatch(html,/embyHomeHero/);assert.doesNotMatch(html,/精选内容/);
+  assert.match(html,/embyLibrary:lib1/);assert.doesNotMatch(html,/海报分类|embyBrowseTools|已显示 |加载更多|原生元数据/);
+  assert.match(html,/embyHomeHero/);assert.match(html,/embyFocusArt[^>]+Images\/Backdrop\/0/);assert.doesNotMatch(html,/精选内容/);
   assert.match(html,/embyHomeIntro/);assert.doesNotMatch(html,/embyType:Movie/);assert.doesNotMatch(html,/embySearchForm/);
   assert.match(html,/embyItem:m1/);assert.match(html,/embyItem:s1/);assert.doesNotMatch(html,/embyPlay:m1/);
   assert.match(html,/继续/);assert.match(html,/★ 8.3/);assert.match(html,/embyOpenAll/);
-  p.context.embyOpenAll(l);html=p.el('#overlay').innerHTML;
-  assert.match(html,/embyLibrary:lib1/);assert.match(html,/海报分类/);
-  assert.match(html,/embyType:Movie/);assert.match(html,/embyType:Series/);assert.match(html,/embySearchForm/);
+  p.el('#overlay').scrollTop=270;p.click('embyOpenAll');
+  assert.equal(p.run('layers.at(-1).home'),false);assert.equal(l.home,true);
+  assert.equal(query(last(p).path).has('ParentId'),false);reply(p,{Items:[movie]});await settle();
+  html=p.el('#overlay').innerHTML;
+  assert.match(html,/embyBrowseTools/);assert.match(html,/embyType:Movie/);assert.match(html,/embyType:Series/);assert.match(html,/embySearchForm/);
+  p.click('back');assert.equal(p.run('layers.at(-1)===__layer'),true);assert.equal(p.el('#overlay').scrollTop,270);
+  assert.match(p.el('#overlay').innerHTML,/embyHomeHero/);assert.doesNotMatch(p.el('#overlay').innerHTML,/embyBrowseTools/);
+});
+
+test('首页逐媒体库读取并呈现所有非空真实分类与原生图片引用',async()=>{
+  const p=page(true,true);profile(p);const l=home(p,{home:true,parent:'',libraryId:''});
+  const job=p.context.embyLoadHomeShelves(l);
+  const requests=p.messages.filter(m=>m.kind==='embyGet'&&query(m.path).has('ParentId'));
+  assert.equal(requests.length,2);
+  const resume=p.messages.find(m=>m.kind==='embyGet'&&m.path.includes('/Items/Resume?'));
+  assert.ok(resume);reply(p,{Items:[{...episode(9),UserData:{PlaybackPositionTicks:790000000}}]},resume);
+  assert.match(requests[0].path,/ParentId=lib1/);assert.match(requests[1].path,/ParentId=lib2/);
+  reply(p,{Items:[movie],TotalRecordCount:25},requests[0]);
+  reply(p,{Items:[series],TotalRecordCount:40},requests[1]);
+  await job;
+  const html=p.el('#overlay').innerHTML;
+  assert.match(html,/data-shelf="library"/);
+  assert.match(html,/电影库/);assert.match(html,/剧集库/);
+  assert.match(html,/data-emby-image="1"/);
+  assert.match(html,/data-shelf="resume"/);assert.match(html,/embyItem:e9/);
+  assert.deepEqual(plain(l.homeShelves.map(s=>s.total)),[25,40]);
+});
+
+test('首页目录库不套影视过滤，目录海报及二级切库都能进入和返回',async()=>{
+  const p=page(true,true);profile(p);const l=home(p,{home:true,parent:'',libraryId:''});
+  l.libraries[1].CollectionType='BoxSets';
+  const job=p.context.embyLoadHomeShelves(l),box={Id:'box',Name:'系列合集',Type:'BoxSet'};
+  const [resume,movies,sets]=p.messages.filter(m=>m.kind==='embyGet');
+  assert.equal(query(sets.path).get('Recursive'),'false');assert.equal(query(sets.path).has('IncludeItemTypes'),false);
+  assert.equal(query(movies.path).get('Recursive'),'true');
+  reply(p,{Items:[box]},sets);reply(p,{Items:[movie]},movies);reply(p,{Items:[]},resume);await job;
+  assert.deepEqual(plain(l.homeShelves.map(s=>s.view.Id)),['lib1','lib2']);
+  p.click('embyItem:box');assert.equal(query(last(p).path).get('ParentId'),'box');
+  reply(p,{Items:[movie]});await settle();assert.match(p.el('#overlay').innerHTML,/embyBrowseTools/);
+  p.click('back');assert.equal(p.run('layers.at(-1)===__layer'),true);
+  p.click('embyLibrary:lib1');reply(p,{Items:[movie]});await settle();p.click('embyLibrary:lib2');
+  assert.equal(query(last(p).path).get('ParentId'),'lib2');assert.equal(query(last(p).path).has('IncludeItemTypes'),false);
+  reply(p,{Items:[box]});await settle();assert.match(p.el('#overlay').innerHTML,/embyItem:box/);
+});
+
+test('首页异常列表必须可重试，真实空库保留入口，其他库可继续使用',async()=>{
+  const p=page(true,true);profile(p);const l=home(p,{home:true,parent:'',libraryId:'',viewsLoaded:false});
+  const views=p.context.embyLoadViews(l);reply(p,{});await views;
+  assert.match(p.el('#overlay').innerHTML,/响应格式异常/);assert.equal(l.viewsLoaded,false);
+  const job=p.context.embyRetry(l);reply(p,{Items:l.libraries});await settle();
+  const [resume,first,second]=p.messages.filter(m=>m.kind==='embyGet').slice(-3);
+  reply(p,{Items:[]},resume);reply(p,{Items:[movie]},first);reply(p,{Items:null},second);await job;
+  const html=p.el('#overlay').innerHTML;
+  assert.match(html,/剧集库 暂时无法读取/);assert.match(html,/embyRetry/);assert.match(html,/embyItem:m1/);
+  const retry=p.context.embyRetry(l);for(const msg of p.messages.filter(m=>m.kind==='embyGet').slice(-3))reply(p,{Items:[]},msg);
+  await retry;const empty=p.el('#overlay').innerHTML;
+  assert.match(empty,/媒体库暂无内容/);assert.match(empty,/embyLibrary:lib2/);assert.doesNotMatch(empty,/暂时无法读取/);
+});
+
+test('首页图片先绑定再请求，原生背景失败回落主图，已离开页面忽略旧回包',async()=>{
+  const p=page();profile(p);const el=p.el('#overlay');
+  const choices=[{src:'https://nas.test/bg',item:'m1',kind:'Backdrop',tag:'bg'},{src:'https://nas.test/main',item:'m1',kind:'Primary',tag:'p1'}];
+  const img={dataset:{embyImage:'1',choices:JSON.stringify(choices),width:'1080'},classList:el.classList,parentElement:el,isConnected:true};
+  el.querySelectorAll=()=>[img];p.context.embyBindImages();
+  assert.equal(img.src,choices[0].src);const bg=img.onerror();assert.equal(img.onerror,null);
+  const req=last(p,'embyImage');assert.equal(req.imageKind,'Backdrop');assert.equal(req.width,1080);
+  p.context.lumaExternalReply(req.token,{ok:false});await bg;
+  assert.equal(img.src,choices[1].src);const main=img.onerror(),primary=last(p,'embyImage');
+  assert.equal(primary.imageKind,'Primary');assert.equal(primary.tag,'p1');assert.equal(primary.itemId,'m1');
+  const ok={ok:true,mime:'image/jpeg',data:'TEST'};
+  p.context.lumaExternalReply(primary.token,ok);await main;assert.equal(img.src,'data:image/jpeg;base64,TEST');
+  img.onload();assert.equal(img.hidden,false);
+  p.context.embyBindImages();const old=img.onerror();img.isConnected=false;
+  p.context.lumaExternalReply(last(p,'embyImage').token,ok);await old;assert.equal(img.src,choices[0].src);
 });
 
 test('递归分类使用 ParentId 类型搜索与 StartIndex Limit，超过 200 不封顶',async()=>{
@@ -386,7 +457,9 @@ test('登录表单空密码兼容，密码提交后不留 DOM，返回状态白�
   const job=p.el('#embyForm').onsubmit({preventDefault(){}});const login=last(p,'embyLogin');
   assert.equal(login.password,'');assert.equal(login.username,'name');assert.equal(p.el('#embyPass').value,'');
   p.context.lumaExternalReply(login.token,{ok:true,profile:{configured:true,base:'https://nas.test/emby',userId:'u1',token:'must-not-cache'}});
-  await settle();reply(p,{Items:[]});await settle();reply(p,{Items:[]});await job;
+  await settle();reply(p,{Items:[]});await settle();
+  const jobs=p.messages.filter(m=>m.kind==='embyGet'&&m.path.includes('/Items'));
+  assert.equal(jobs.length,2);for(const msg of jobs)reply(p,{Items:[]},msg);await job;
   assert.equal(p.run('embyProfile.configured'),true);assert.equal(p.run('embyProfile.token'),undefined);
   assert.match(p.context.embyLoginForm(),/已连接到/);
 });

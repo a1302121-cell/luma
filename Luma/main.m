@@ -808,6 +808,16 @@ static void lumaSetOrient(UIInterfaceOrientationMask mask) {
             @"error":done?@"":@"storage"}];
         return;
     }
+    if([kind isEqualToString:@"embyImage"]) {
+        NSNumber *token=msg[@"token"];
+        if(![token isKindOfClass:NSNumber.class])return;
+        NSUInteger width=[msg[@"width"] isKindOfClass:NSNumber.class]?[msg[@"width"] unsignedIntegerValue]:300;
+        __weak typeof(self) weakSelf=self;
+        [self.emby fetchImage:msg[@"itemId"] kind:msg[@"imageKind"] tag:msg[@"tag"] width:width completion:^(NSDictionary *reply){
+            [weakSelf replyExternal:token reply:reply];
+        }];
+        return;
+    }
     if([kind isEqualToString:@"embyGet"]) {
         NSNumber *token=msg[@"token"];
         NSString *path=msg[@"path"];

@@ -24,6 +24,7 @@
 
 // 返回未启动的取图任务，调用者负责启动与取消。
 - (NSURLSessionDataTask *)episodeThumbnail:(NSString *)item completion:(void (^)(NSData *))completion;
+- (void)fetchImage:(NSString *)item kind:(NSString *)kind tag:(NSString *)tag width:(NSUInteger)width completion:(void (^)(NSDictionary *reply))completion;
 
 // 进度回写：记录已看位置（ticks 为 100 纳秒单位，Emby 的标准单位）。
 - (void)reportProgress:(NSString *)itemId ticks:(long long)ticks played:(BOOL)played

@@ -300,6 +300,32 @@ static const long long kTicksPerSecond = 10000000LL;
     }];
 }
 
+- (void)fetchImage:(NSString *)item kind:(NSString *)kind tag:(NSString *)tag width:(NSUInteger)width completion:(void (^)(NSDictionary *))completion {
+    // 首页直连图片失败时才走本机鉴权，不接受 Web 端传入的任意地址。
+    if(!embyIdentifier(embyString(item)) || ![@[@"Primary",@"Backdrop",@"Logo"] containsObject:embyString(kind)] || !embyString(tag).length || tag.length>256){
+        completion(@{@"ok":@NO,@"error":@"Emby 图片参数无效"});return;
+    }
+    NSDictionary *row=[self loadConfig];
+    NSURL *base=row?[NSURL URLWithString:row[@"base"]]:nil;
+    if(!base){completion(@{@"ok":@NO,@"error":@"尚未登录 Emby"});return;}
+    NSString *path=[NSString stringWithFormat:@"Items/%@/Images/%@",item,[kind isEqualToString:@"Backdrop"]?@"Backdrop/0":kind];
+    NSURLComponents *parts=[NSURLComponents componentsWithURL:[base URLByAppendingPathComponent:path] resolvingAgainstBaseURL:NO];
+    parts.queryItems=@[[NSURLQueryItem queryItemWithName:@"maxWidth" value:@(MAX(1,MIN(1280,width))).stringValue],
+                       [NSURLQueryItem queryItemWithName:@"tag" value:tag]];
+    NSMutableURLRequest *request=[NSMutableURLRequest requestWithURL:parts.URL];
+    request.timeoutInterval=kEmbyTimeout;
+    [request setValue:row[@"token"] forHTTPHeaderField:@"X-Emby-Token"];
+    [request setValue:[self authHeader] forHTTPHeaderField:@"X-Emby-Authorization"];
+    [[_session dataTaskWithRequest:request completionHandler:^(NSData *data,NSURLResponse *response,NSError *error){
+        NSInteger status=[response isKindOfClass:NSHTTPURLResponse.class]?((NSHTTPURLResponse *)response).statusCode:0;
+        NSString *mime=response.MIMEType.lowercaseString;
+        BOOL valid=!error && status==200 && data.length>0 && data.length<=2*1024*1024 && [mime hasPrefix:@"image/"];
+        NSDictionary *reply=valid ? @{@"ok":@YES,@"mime":mime,@"data":[data base64EncodedStringWithOptions:0]}
+                                  : @{@"ok":@NO,@"error":@"Emby 海报读取失败"};
+        dispatch_async(dispatch_get_main_queue(),^{completion(reply);});
+    }] resume];
+}
+
 - (void)fetchPath:(NSString *)path completion:(void (^)(NSDictionary *))completion {
     void (^done)(NSDictionary *) = ^(NSDictionary *reply) {
         if (completion) completion(reply ?: @{@"ok": @NO, @"error": @"Emby 请求失败"});

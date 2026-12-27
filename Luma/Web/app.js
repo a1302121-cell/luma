@@ -265,7 +265,7 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
  const TRIGGER=76;    // 横向位移超过这个值才返回
  const MAX_DRAG=60;   // 跟手位移上限，超出部分打折，避免整页飞出
  let sx=0,sy=0,dx=0,dy=0,tracking=false,armed=false,dragging=false,sliding=false,slideTimer=0,lastTouchAt=0;
- const blocked=t=>!!(t.closest&&t.closest('.scroll,.tmdbEpGrid,.embyEpGrid,.embyEpCards,.embySeasons,.extRanges,select,input,textarea,.dots'));
+ const blocked=t=>!!(t.closest&&t.closest('.scroll,.tmdbEpGrid,.embyFocusRail,.embyShelfScroll,.embyEpGrid,.embyEpCards,.embySeasons,.extRanges,select,input,textarea,.dots'));
  const ease='transform .24s cubic-bezier(.32,.72,0,1),opacity .24s ease';
  function reset(withEase){
   if(sliding)return;
