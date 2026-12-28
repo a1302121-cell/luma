@@ -1370,3 +1370,16 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 
 .page.embyDetail:not(.jellyfinDetail) .embyMovieMedia>summary:has(.embyFoldChevron)::after{content:none}
 .page.embyDetail:not(.jellyfinDetail) .embyMovieMedia[open] .embyFoldChevron{transform:rotate(180deg)}
+
+/* Emby detail only: keep the entry still visible until decoded art covers it. */
+.embyHeroMedia img:is(.embyDetailStill,.embyDetailHD){background:transparent}
+.embyHeroMedia img.embyDetailHD{z-index:2;opacity:0;transition:opacity 300ms ease-out}
+.embyHeroMedia img.embyDetailHD.ready{opacity:1}
+.embyHeroTitle:has(.embyDetailLogo){position:relative;min-height:54px}
+.embyHeroTitle .embyDetailLogo{position:absolute;bottom:0;left:0;opacity:0;transition:opacity .2s ease-out}
+.embyHeroTitle .embyDetailLogo.ready{opacity:1}
+.page.embyDetail[aria-label="Emby 详情"] .embyHeroTitle .embyHeroName{margin:0;transition:opacity .15s ease-out}
+.embyHeroTitle:has(.embyDetailLogo.ready) .embyHeroName{opacity:0}
+@media(prefers-reduced-motion:reduce){
+ .embyHeroMedia img.embyDetailHD,.embyHeroTitle .embyDetailLogo,.page.embyDetail[aria-label="Emby 详情"] .embyHeroTitle .embyHeroName{transition:none}
+}
