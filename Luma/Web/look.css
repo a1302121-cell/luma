@@ -179,10 +179,6 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .embySettings label input{display:block;width:100%;margin-top:4px}
 
 /* Emby 分类与独立详情。全部限定在 Emby 容器中，不改变 TMDB / Jellyfin 布局。 */
-.embyTabs{padding-top:4px;padding-bottom:13px}
-.embyModes{flex-wrap:wrap;gap:8px}
-.embyModes .pill:last-child{margin-left:auto}
-.embyTypes{padding-top:14px;padding-bottom:18px}
 .embyCount{padding-top:18px}
 .embyPage .grid .tile small{line-height:1.5;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .embyPage .posterFallback,.embyDetail .posterFallback{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(145deg,#202731,#12151b);color:#78818f}
@@ -228,7 +224,7 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 .embyMediaTrack{display:grid;gap:3px;min-width:0}
 .embyMediaTrack>b{font-size:12px;font-weight:600;overflow-wrap:anywhere}
 .embyMediaTrack i{font-style:normal;font-size:10px;color:#ffd098;border:1px solid #ffce9140;border-radius:5px;padding:1px 5px;margin-left:5px}
-@media(max-width:350px){.embyModes .pill{padding-inline:11px}.embySummary{gap:13px}.embySummary h1{font-size:22px}}
+@media(max-width:350px){.embySummary{gap:13px}.embySummary h1{font-size:22px}}
 /* v0.9.7：Emby 详情页默认保持紧凑，媒体信息与演职员按需展开。 */
 .embyDetail .embySummary{position:relative;margin:12px 0 15px;padding:0;gap:13px;align-items:center}
 .embyDetail .embySummary .poster{flex:0 0 86px;width:86px;height:122px;border-radius:10px}
