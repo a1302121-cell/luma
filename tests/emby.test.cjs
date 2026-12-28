@@ -21,7 +21,7 @@ function page(native = true, app = false) {
       key,innerHTML:'',outerHTML:'',value:'',hidden:true,scrollTop:0,scrollLeft:0,disabled:false,textContent:'',
       dataset:{},style:{},offsetWidth:1,classList:{add(){},remove(){},toggle(){},contains(){return false}},
       insertAdjacentHTML(pos,html){this.innerHTML+=html},querySelector:sel=>el(sel),querySelectorAll:()=>[],
-      addEventListener(){},remove(){},blur(){},focus(){},select(){},setAttribute(){},getBoundingClientRect(){return {width:390}}
+      events:{},addEventListener(type,fn){this.events[type]=fn},remove(){},blur(){},focus(){},select(){},setAttribute(){},getBoundingClientRect(){return {width:390}}
     });
     return nodes.get(key);
   };
@@ -117,6 +117,37 @@ test('首页真实点击进入全部媒体，返回仍是原内容流；筛选�
   assert.match(html,/embyBrowseTools/);assert.match(html,/embyType:Movie/);assert.match(html,/embyType:Series/);assert.match(html,/data-browse-panel="search"[^>]*\bhidden\b/);assert.match(html,/embySearchForm/);
   p.click('back');assert.equal(p.run('layers.at(-1)===__layer'),true);assert.equal(p.el('#overlay').scrollTop,270);
   assert.match(p.el('#overlay').innerHTML,/embyHomeHero/);assert.doesNotMatch(p.el('#overlay').innerHTML,/embyBrowseTools/);
+});
+
+test('首页与分类快速进退只标记内容动画，详情仍沿用原转场',()=>{
+  const p=page(true,true);profile(p);home(p,{home:true,libraryId:'',parent:''});
+  const host=p.el('#overlay'),classes=new Set();
+  host.classList.add=(...names)=>names.forEach(n=>classes.add(n));
+  host.classList.remove=(...names)=>names.forEach(n=>classes.delete(n));
+  const motion=()=>[...classes].filter(n=>/^(layer|catalog)(In|Back)$/.test(n));
+  p.run('showLayer()');assert.deepEqual(motion(),['layerIn']);
+  for(const action of ['embyLibrary:lib1','embyLibrary:lib2','embyOpenAll']){
+    host.scrollTop=230;p.click(action);
+    assert.deepEqual(motion(),['catalogIn']);assert.match(host.innerHTML,/embyCatalog/);
+    p.run('showLayer()');assert.deepEqual(motion(),['catalogIn']);
+    p.click('back');assert.deepEqual(motion(),['catalogBack']);
+    assert.equal(host.scrollTop,230);assert.match(host.innerHTML,/embyStreamPage/);
+  }
+  p.run('embyDetailLayer=()=>{};layers.push({kind:"embyDetail"});showLayer()');
+  assert.deepEqual(motion(),['layerIn']);p.run('popLayer()');assert.deepEqual(motion(),['layerBack']);
+});
+
+test('分类侧滑只移动内容，取消、中断、提交均不移动或淡出覆盖层',()=>{
+  const p=page(true,true);profile(p);home(p,{home:true,libraryId:'',parent:''});
+  const host=p.el('#overlay'),content=host.querySelector(':scope > .embyCatalog');content.parentNode=host;
+  const fire=(name,x)=>{const a=[{clientX:x,clientY:180}];host.events[name]({target:content,touches:a,changedTouches:a})};
+  const fixed=()=>{assert.ok(!host.style.transform&&!host.style.opacity);assert.ok(!host.dataset.sliding)};
+  p.run('showLayer()');host.scrollTop=238;p.click('embyLibrary:lib1');
+  for(const [event,x,depth] of [['touchend',50,2],['touchcancel',130,2],['touchend',130,1]]){
+    fire('touchstart',8);fire('touchmove',x);fixed();assert.match(content.style.transform,/translate3d/);
+    fire(event,x);fixed();assert.equal(p.run('layers.length'),depth);assert.ok(!content.style.transform&&!content.style.opacity);
+  }
+  assert.match(host.innerHTML,/embyStreamPage/);assert.equal(host.scrollTop,238);
 });
 
 function homeRequests(p,start=0){

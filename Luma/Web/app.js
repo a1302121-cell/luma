@@ -104,20 +104,26 @@ const header=t=>`<div class="head">${circle('back','back','返回')}<b>${t}</b>$
 function results(){const q=query.trim(),r=films.filter(f=>[f.title,f.en,f.year,...f.types].join(' ').toLowerCase().includes(q.toLowerCase()));const g=$('#results');if(g)g.innerHTML=r.length?r.map(f=>filmCard(f.id)).join(''):`<div class="empty">${icon('search',30)}没有匹配的影片</div>`;const h=g&&g.closest('.sec')&&g.closest('.sec').querySelector('.sec-head');if(h)h.innerHTML=`<h3>${q?'搜索结果':'全部影片'}</h3><span>${r.length} 部</span>`;const c=document.querySelector('.clearBtn');if(c)c.hidden=!q}
 function about(){return screenPage(pageHead('About','关于映屿','版本、片源与许可')+`<div class="about">${discover()}<p>v${escapeText(window.LumaAppVersion||'未知') } · 个人试用版</p><p>内置 8 部开放电影的节选。片单中的每一集是独立短片。仅在此设备保存样片的收藏和播放记录。本地文件和网络直链不会加入历史。</p><p>${native?'iOS 系统播放器':'WebKit 网页预览'} · 播放格式取决于设备。内置离线片单可直接播放；导入模块后可在模块中心启用，模块在独立沙箱中运行，仅能访问 HTTPS 公网地址。模块提供的外挂字幕与弹幕会在系统播放器上叠加显示。</p></div><div class="about license"><h3>影片与美术署名</h3><p>© Blender Foundation / Blender Studio，Spring 导演 Andy Goralczyk。视频选段通过 Wikimedia Commons 获取，封面和字标来自各影片项目页。为试播截取转码，配图有裁切、调色与排版。</p><p>《宇宙洗衣店》相关素材及改编采用 CC BY-SA 3.0，其他 7 部采用 CC BY 4.0。</p><p>https://creativecommons.org/licenses/by/4.0/<br>https://creativecommons.org/licenses/by-sa/3.0/</p>${films.map(f=>`<p>${f.en}<br><small>https://studio.blender.org/projects/${f.slug}/</small></p>`).join('')}</div>`,'aboutPage')}
 function lock(){document.body.classList.toggle('lock',!watch.hidden||!popup.hidden)}
-function showLayer(focus=false){let l=layers.at(-1);document.body.classList.toggle('embyDetailOpen',['embyDetail','jellyfinDetail'].includes(l?.kind));stopDiscovery();popup.hidden=!l;lock();if(!l){popup.innerHTML='';layerDepth=0;cancelExternal();popup.style.transition='none';popup.style.transform='';popup.style.opacity='';requestAnimationFrame(()=>{popup.style.transition=''});return}
+// 仅限媒体库首页与其分类之间。#overlay 的 transform 还负责水平居中，不能随内容横移。
+function embyCatalogPair(browse,home){
+ return browse?.kind==='embyHome'&&browse.home===false&&home?.kind==='embyHome'&&home.home===true;
+}
+function showLayer(focus=false,popped=null){let l=layers.at(-1);document.body.classList.toggle('embyDetailOpen',['embyDetail','jellyfinDetail'].includes(l?.kind));stopDiscovery();popup.hidden=!l;lock();if(!l){popup.innerHTML='';layerDepth=0;cancelExternal();popup.style.transition='none';popup.style.transform='';popup.style.opacity='';requestAnimationFrame(()=>{popup.style.transition=''});return}
  // 打开新层前清掉上一次手势可能留下的位移，避免弹层停在半屏。
  if(!popup.dataset.sliding&&(popup.style.transform||popup.style.opacity)){popup.style.transition='none';popup.style.transform='';popup.style.opacity='';requestAnimationFrame(()=>{if(!popup.dataset.sliding)popup.style.transition=''})}
  // 层级变化时给一层轻量过渡：进入从右侧浮入，返回从左侧浮回，
  // 不再靠手势也显得连贯（手势滑出时由 app.js 末尾的动画负责，跳过这里）。
  const depth=layers.length;
  if(depth!==layerDepth&&!suppressLayerAnim){
-  popup.classList.remove('layerIn','layerBack');
+  const forward=depth>layerDepth;
+  const catalog=forward?embyCatalogPair(l,layers.at(-2)):embyCatalogPair(popped,l);
+  popup.classList.remove('layerIn','layerBack','catalogIn','catalogBack');
   void popup.offsetWidth;
-  popup.classList.add(depth>layerDepth?'layerIn':'layerBack');
+  popup.classList.add(catalog?(forward?'catalogIn':'catalogBack'):(forward?'layerIn':'layerBack'));
   // 动画结束后摘掉类（fill:both 的 transform 会常驻，盖住后续手势位移）；
   // 后台或被系统降级时 animationend 不触发，所以再加一个定时兜底。
   clearTimeout(layerAnimTimer);
-  layerAnimTimer=setTimeout(()=>popup.classList.remove('layerIn','layerBack'),300);
+  layerAnimTimer=setTimeout(()=>popup.classList.remove('layerIn','layerBack','catalogIn','catalogBack'),300);
  }
  suppressLayerAnim=false;
  layerDepth=depth; let {kind,id}=l;
@@ -163,7 +169,7 @@ function popLayer(quiet=false){
  if(['jellyfinHome','jellyfinDetail'].includes(previous?.kind)&&typeof jellyfinInvalidate==='function')jellyfinInvalidate(previous);
  if(['embyHome','embyDetail'].includes(previous?.kind)&&typeof embyInvalidate==='function')embyInvalidate(previous);
  if(quiet)suppressLayerAnim=true;
- showLayer();
+ showLayer(false,previous);
 }
 // 动画结束就摘掉类，避免 fill:both 的 transform 常驻、盖住之后的内联手势位移。
 popup.addEventListener('animationend',e=>{
@@ -271,13 +277,16 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
  let sx=0,sy=0,dx=0,dy=0,tracking=false,armed=false,dragging=false,sliding=false,slideTimer=0,lastTouchAt=0;
  const blocked=t=>!!(t.closest&&t.closest('.scroll,.tmdbEpGrid,.embyFocusRail,.embyShelfScroll,.embyEpGrid,.embyEpCards,.embySeasons,.extRanges,select,input,textarea,.dots'));
  const ease='transform .24s cubic-bezier(.32,.72,0,1),opacity .24s ease';
+ let catalogDrag=null;
  function reset(withEase){
   if(sliding)return;
   host.classList.remove('layerIn','layerBack');
-  host.style.transition=withEase?ease:'none';
-  host.style.transform='';
-  host.style.opacity='';
-  if(withEase)setTimeout(()=>{if(!dragging&&!sliding)host.style.transition=''},260);
+  const target=catalogDrag||host;
+  catalogDrag=null;
+  target.style.transition=withEase?ease:'none';
+  target.style.transform='';
+  target.style.opacity='';
+  if(withEase)setTimeout(()=>{if(!dragging&&!sliding)target.style.transition=''},260);
  }
  // 手势被打断（多指、来电、下拉通知、触摸丢失等）时兜底复位，绝不让弹层停在半屏。
  function abortGesture(){tracking=false;armed=false;dragging=false;reset(true)}
@@ -307,13 +316,21 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
   if(!dragging){
    if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>12){tracking=false;return}
    if(dx<=0)return;
-   if(Math.abs(dx)>6){dragging=true;host.style.transition='none'}
+   if(Math.abs(dx)>6){
+    if(embyCatalogPair(layers.at(-1),layers.at(-2))){
+     host.classList.remove('catalogIn','catalogBack');
+     catalogDrag=host.querySelector(':scope > .embyCatalog');
+     if(!catalogDrag){tracking=false;return}
+    }
+    dragging=true;(catalogDrag||host).style.transition='none';
+   }
    else return;
   }
   // 跟手：前半段 1:1，超过 MAX_DRAG 后减速，手感更接近系统返回。
   const shift=dx<=MAX_DRAG?dx:MAX_DRAG+(dx-MAX_DRAG)*.28;
-  host.style.transform='translate3d('+shift.toFixed(1)+'px,0,0)';
-  host.style.opacity=String(Math.max(.55,1-dx/460));
+  const target=catalogDrag||host;
+  target.style.transform='translate3d('+shift.toFixed(1)+'px,0,0)';
+  target.style.opacity=String(Math.max(.55,1-dx/460));
  },{passive:true});
  const finish=e=>{
   if(!tracking||!armed){
@@ -327,6 +344,13 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
   tracking=false;armed=false;dragging=false;
   if(!wasDragging){reset(false);return}
   if(fx>TRIGGER&&Math.abs(fx)>Math.abs(fy)*1.2){
+   // 分类只拖内容，提交时直接接首页的内容回场；不能把整个覆盖层滑出。
+   if(catalogDrag){
+    const current=catalogDrag.parentNode===host&&embyCatalogPair(layers.at(-1),layers.at(-2));
+    reset(false);
+    if(current)popLayer();
+    return;
+   }
    // 越过阈值：顺势滑出屏幕，先把下层渲染好再复位，避免内容闪一下。
    sliding=true;host.dataset.sliding='1';
    host.style.transition='transform .22s cubic-bezier(.4,0,.9,.4),opacity .2s ease';
@@ -356,7 +380,7 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
  // 超过 1.2 秒没有新的触摸事件，说明手势已经中断（touchend 丢失），直接复位。
  const heal=()=>{
   if(sliding&&host.hidden){sliding=false;delete host.dataset.sliding;clearTimeout(slideTimer);host.style.transform='';host.style.opacity='';return}
-  if(!sliding&&(!dragging||Date.now()-lastTouchAt>1200)&&(host.style.transform||host.style.opacity)){abortGesture()}
+  if(!sliding&&(!dragging||Date.now()-lastTouchAt>1200)&&(catalogDrag||host.style.transform||host.style.opacity)){abortGesture()}
  };
  const healTimer=setInterval(heal,600);
  // 单元测试在 Node 里跑，定时器不能阻止进程退出。
