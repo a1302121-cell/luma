@@ -119,27 +119,31 @@ test('首页真实点击进入全部媒体，返回仍是原内容流；筛选�
   assert.match(p.el('#overlay').innerHTML,/embyHomeHero/);assert.doesNotMatch(p.el('#overlay').innerHTML,/embyBrowseTools/);
 });
 
-test('首页与分类快速进退只标记内容动画，详情仍沿用原转场',()=>{
+test('Emby 首入、分类、详情和返回只标记内容动画，退出后恢复通用转场',()=>{
   const p=page(true,true);profile(p);home(p,{home:true,libraryId:'',parent:''});
   const host=p.el('#overlay'),classes=new Set();
   host.classList.add=(...names)=>names.forEach(n=>classes.add(n));
   host.classList.remove=(...names)=>names.forEach(n=>classes.delete(n));
-  const motion=()=>[...classes].filter(n=>/^(layer|catalog)(In|Back)$/.test(n));
-  p.run('showLayer()');assert.deepEqual(motion(),['layerIn']);
+  host.classList.toggle=(name,yes)=>yes?classes.add(name):classes.delete(name);
+  const motion=()=>[...classes].filter(n=>/^(layer|emby)(In|Back)$/.test(n));
+  p.run('showLayer()');assert.deepEqual(motion(),['embyIn']);assert.ok(classes.has('embySurface'));
   for(const action of ['embyLibrary:lib1','embyLibrary:lib2','embyOpenAll']){
     host.scrollTop=230;p.click(action);
-    assert.deepEqual(motion(),['catalogIn']);assert.match(host.innerHTML,/embyCatalog/);
-    p.run('showLayer()');assert.deepEqual(motion(),['catalogIn']);
-    p.click('back');assert.deepEqual(motion(),['catalogBack']);
+    assert.deepEqual(motion(),['embyIn']);assert.match(host.innerHTML,/embyCatalog/);
+    p.run('showLayer()');assert.deepEqual(motion(),['embyIn']);
+    p.click('back');assert.deepEqual(motion(),['embyBack']);
     assert.equal(host.scrollTop,230);assert.match(host.innerHTML,/embyStreamPage/);
   }
   p.run('embyDetailLayer=()=>{};layers.push({kind:"embyDetail"});showLayer()');
-  assert.deepEqual(motion(),['layerIn']);p.run('popLayer()');assert.deepEqual(motion(),['layerBack']);
+  assert.deepEqual(motion(),['embyIn']);p.run('popLayer()');assert.deepEqual(motion(),['embyBack']);
+  p.run('popLayer()');assert.ok(host.hidden);assert.ok(!classes.has('embySurface'));assert.deepEqual(motion(),[]);
+  p.run('function jellyfinHomeLayer(){};layers.push({kind:"jellyfinHome"});showLayer()');
+  assert.deepEqual(motion(),['layerIn']);assert.ok(!classes.has('embySurface'));
 });
 
 test('分类侧滑只移动内容，取消、中断、提交均不移动或淡出覆盖层',()=>{
   const p=page(true,true);profile(p);home(p,{home:true,libraryId:'',parent:''});
-  const host=p.el('#overlay'),content=host.querySelector(':scope > .embyCatalog');content.parentNode=host;
+  const host=p.el('#overlay'),content=host.querySelector(':scope > .page');content.parentNode=host;
   const fire=(name,x)=>{const a=[{clientX:x,clientY:180}];host.events[name]({target:content,touches:a,changedTouches:a})};
   const fixed=()=>{assert.ok(!host.style.transform&&!host.style.opacity);assert.ok(!host.dataset.sliding)};
   p.run('showLayer()');host.scrollTop=238;p.click('embyLibrary:lib1');
@@ -148,6 +152,36 @@ test('分类侧滑只移动内容，取消、中断、提交均不移动或淡�
     fire(event,x);fixed();assert.equal(p.run('layers.length'),depth);assert.ok(!content.style.transform&&!content.style.opacity);
   }
   assert.match(host.innerHTML,/embyStreamPage/);assert.equal(host.scrollTop,238);
+});
+
+test('详情长拖、取消及提交只影响当前内容，首页确认退出才回到「我的」',()=>{
+  const p=page(true,true);profile(p);home(p,{home:true,libraryId:'',parent:''});
+  const host=p.el('#overlay'),content=host.querySelector(':scope > .page');content.parentNode=host;
+  const fire=(name,x)=>{const a=[{clientX:x,clientY:190}];host.events[name]({target:content,touches:a,changedTouches:a})};
+  const drag=()=>{fire('touchstart',6);fire('touchmove',295);assert.match(content.style.transform,/translate3d/);
+    assert.ok(!host.hidden&&!host.style.opacity&&!host.style.transform&&!host.dataset.sliding)};
+  p.run('showLayer();embyDetailLayer=()=>{}');
+  for(const search of [false,true]){
+    if(search)p.click('embyOpenSearch');
+    const parent=p.run('layers.at(-1)');parent.scroll=213;
+    p.run('layers.push({kind:"embyDetail"});showLayer()');
+    drag();fire('touchcancel',295);assert.ok(!content.style.transform&&!content.style.opacity);
+    assert.equal(p.run('layers.at(-1).kind'),'embyDetail');
+    drag();fire('touchend',295);assert.equal(p.run('layers.at(-1)'),parent);
+    assert.equal(host.scrollTop,213);assert.ok(!host.hidden&&!host.style.opacity&&!host.style.transform&&!host.dataset.sliding);
+    if(search)p.run('popLayer()');
+  }
+  drag();fire('touchcancel',295);assert.ok(!host.hidden);
+  drag();fire('touchend',295);assert.ok(host.hidden);assert.equal(p.run('layers.length'),0);
+});
+
+test('详情拖动中被替换或已经返回时，迟到的 touchend 不得再退一层',()=>{
+  const p=page(true,true);profile(p);home(p,{home:true,libraryId:'',parent:''});
+  const host=p.el('#overlay'),content=host.querySelector(':scope > .page');content.parentNode=host;
+  const fire=(name,x)=>{const a=[{clientX:x,clientY:165}];host.events[name]({target:content,touches:a,changedTouches:a})};
+  p.run('showLayer();embyDetailLayer=()=>{};layers.push({kind:"embyDetail"});showLayer()');
+  fire('touchstart',8);fire('touchmove',204);p.run('popLayer()');fire('touchend',204);
+  assert.equal(p.run('layers.length'),1);assert.ok(!host.hidden&&!content.style.transform);
 });
 
 function homeRequests(p,start=0){

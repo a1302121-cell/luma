@@ -1353,8 +1353,9 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 @media(prefers-reduced-motion:reduce){.page.embyDetail .embySeasonPop{animation:none}}
 
 /* Emby only: edge-to-edge header; the navigation bar is hidden here. */
-#overlay:has(>article.embyDetail:not(.jellyfinDetail)){max-width:760px;border-inline:0;padding-bottom:0}
-#overlay>article.embyDetail:not(.jellyfinDetail){padding:0}
+#overlay:has(>article.embyDetail:not(.jellyfinDetail)){border-inline:0;padding-bottom:0}
+#overlay>article.embyDetail:not(.jellyfinDetail){padding:0;max-width:760px;margin-inline:auto}
+#overlay.embySurface>.embyLoginPage{max-width:560px;margin-inline:auto}
 .page.embyDetail:not(.jellyfinDetail) .embyBody{min-height:0;padding-bottom:calc(28px + var(--b))}
 .page.embyDetail:not(.jellyfinDetail) .embyEpCards{padding-bottom:0;margin-bottom:0}
 .page.embyDetail:not(.jellyfinDetail) .embyEpGrid{margin-bottom:0}
@@ -1367,8 +1368,6 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail:not(.jellyfinDetail) .embyMovieMedia>summary:has(.embyFoldChevron)::after{content:none}
 .page.embyDetail:not(.jellyfinDetail) .embyMovieMedia[open] .embyFoldChevron{transform:rotate(180deg)}
 
-/* lumaLayerIn animates transform, so center this layer with auto margins during entry. */
-#overlay.layerIn:has(>article.embyDetail[aria-label="Emby 详情"]:not(.jellyfinDetail)){left:0;right:0;margin-inline:auto;transform:none}
 /* Emby detail only: keep the entry still visible until decoded art covers it. */
 .embyHeroMedia img:is(.embyDetailStill,.embyDetailHD){background:transparent}
 .embyHeroMedia img.embyDetailHD{z-index:2;opacity:0;transition:opacity 300ms ease-out}

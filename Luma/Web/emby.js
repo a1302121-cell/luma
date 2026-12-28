@@ -1222,17 +1222,17 @@ function embyDetailEntry(parent,item){
   const score=(preview||img.dataset.kind==='Backdrop'?100000:0)+img.naturalWidth;
   if(score>rank){rank=score;source=img}
  }
- // Keep the original scrolled library underneath the entering overlay. No second
- // library render, duplicate IDs, interactive controls or long-lived DOM cache.
+ // Crossfade the inert library over a continuously opaque Emby surface. Same
+ // stacking level, later sibling; no second library render or interactive controls.
  const under=document.createElement('div');under.className='embyDetailUnderlay';
  under.inert=true;under.setAttribute('aria-hidden','true');
  under.style.zIndex=getComputedStyle(popup).zIndex;
- popup.before(under);under.append(page);under.scrollTop=parent.scroll;
+ popup.after(under);under.append(page);under.scrollTop=parent.scroll;
  const done=e=>{
-  if(e&&(e.target!==popup||e.animationName!=='lumaLayerIn'))return;
-  popup.removeEventListener('animationend',done);under.remove();
+  if(e&&(e.target!==under||e.animationName!=='embyLibraryExit'))return;
+  under.removeEventListener('animationend',done);under.removeEventListener('animationcancel',done);under.remove();
  };
- popup.addEventListener('animationend',done);setTimeout(done,330);
+ under.addEventListener('animationend',done);under.addEventListener('animationcancel',done);setTimeout(done,330);
  if(!source)return null;
  // Move the already decoded image. Only its temporary underlay copy is cloned.
  source.replaceWith(source.cloneNode());source.onload=source.onerror=null;

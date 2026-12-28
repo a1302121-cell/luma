@@ -168,12 +168,19 @@ nav{position:fixed;display:flex;bottom:0;left:0;right:0;background:#101216df;z-i
 @keyframes lumaLayerIn{from{transform:translate3d(9%,0,0);opacity:.5}to{transform:translate3d(0,0,0);opacity:1}}
 @keyframes lumaLayerBack{from{transform:translate3d(-5%,0,0);opacity:.6}to{transform:translate3d(0,0,0);opacity:1}}
 @media(prefers-reduced-motion:reduce){#overlay.layerIn,#overlay.layerBack{animation:none}}
-/* Emby 首页 ↔ 分类：固定不透明底层，保留 #overlay 的居中定位，只让内容轻移。 */
-#overlay:has(> .page.embyCatalog){overflow-x:hidden}
+/* 外壳不参与位移或透明度动画。保留主页面滚动布局，退出 Emby 才恢复可见。 */
+#overlay.embySurface{left:0;right:0;margin-inline:auto;max-width:none;transform:none;animation:none;overflow-x:hidden;background-color:var(--bg)}
+body:has(> #overlay.embySurface:not([hidden])) > :is(#main,#nav){visibility:hidden;pointer-events:none}
 @media(prefers-reduced-motion:no-preference){
-  #overlay.catalogIn>.page.embyCatalog{animation:embyCatalogArrive .22s cubic-bezier(.32,.72,0,1)}
-  #overlay.catalogBack>.page.embyStreamPage{animation:embyCatalogReturn .22s cubic-bezier(.32,.72,0,1)}
+  #overlay.embyIn>.page{animation:embyCatalogArrive .22s cubic-bezier(.32,.72,0,1)}
+  #overlay.embyBack>.page{animation:embyCatalogReturn .22s cubic-bezier(.32,.72,0,1)}
+  #overlay.embyIn>article.embyDetail{animation:lumaLayerIn .26s cubic-bezier(.32,.72,0,1)}
+  /* 已有媒体库快照时与详情交叉淡化，不重复降低详情透明度。 */
+  #overlay.embyIn:has(+ .embyDetailUnderlay)>article.embyDetail{animation-name:embyDetailArrive}
+  #overlay.embyIn:has(>article.embyDetail)+.embyDetailUnderlay{visibility:visible;animation:embyLibraryExit .26s cubic-bezier(.32,.72,0,1) both}
 }
+@keyframes embyDetailArrive{from{transform:translate3d(9%,0,0)}to{transform:none}}
+@keyframes embyLibraryExit{from{opacity:.5}to{opacity:0}}
 @keyframes embyCatalogArrive{from{transform:translate3d(16px,0,0);opacity:.82}to{transform:none;opacity:1}}
 @keyframes embyCatalogReturn{from{transform:translate3d(-12px,0,0);opacity:.86}to{transform:none;opacity:1}}
 /* Emby 媒体库：卡片与占位图沿用片库的 .tile 网格，这里只补缺图的兜底样式 */
@@ -367,7 +374,7 @@ body.embyDetailOpen #nav{display:none}
 @media(min-width:700px){.embyPage:not(.embyStreamPage){padding-inline:22px}}
 body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 #overlay:has(> .page.embyStreamPage){max-width:none;border-inline:0;padding-bottom:0;}
-.embyDetailUnderlay{position:fixed;inset:0;overflow:hidden;pointer-events:none;background-color:var(--bg)}
+.embyDetailUnderlay{visibility:hidden;position:fixed;inset:0;overflow:hidden;pointer-events:none;background-color:var(--bg)}
 .embyDetailUnderlay,
 #overlay:has(> .page.embyStreamPage),
 #overlay:has(> article.page.embyDetail[aria-label="Emby 详情"]:not(.jellyfinDetail)){
