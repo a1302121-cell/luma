@@ -209,7 +209,10 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b
  case 'embyPlay':{const l=layers.at(-1);if(['embyHome','embyDetail'].includes(l?.kind))embyPlay(l,embyActionValue(x));break}
  case 'embyLibrary':{const l=layers.at(-1);if(l?.kind==='embyHome')embyChooseLibrary(l,embyActionValue(x));break}
  case 'embyOpenAll':{const l=layers.at(-1);if(l?.kind==='embyHome')embyOpenAll(l);break}
+ case 'embyRecent':{const l=layers.at(-1);if(l?.kind==='embyHome')embyRecent(l);break}
+ case 'embySort':{const l=layers.at(-1);if(l?.kind==='embyHome')embySort(l,embyActionValue(x));break}
  case 'embyMode':{const l=layers.at(-1);if(l?.kind==='embyHome')embySetMode(l,x);break}
+ case 'embyGenre':{const l=layers.at(-1);if(l?.kind==='embyHome'){const id=embyActionValue(x),row=l.genres?.find(item=>String(item.Id)===String(id));if(row)embyChooseGenre(l,row.Id,row.Name)}break}
  case 'embyType':{const l=layers.at(-1);if(l?.kind==='embyHome')embySetType(l,x||'');break}
  case 'embyClear':{const l=layers.at(-1);if(l?.kind==='embyHome')embySearch(l,'');break}
  case 'embyMore':{const l=layers.at(-1);if(l?.kind==='embyHome')embyMore(l);break}

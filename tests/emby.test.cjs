@@ -103,7 +103,7 @@ test('图片缺标签、继承剧集图、坏地址与年份 ticks 可靠降级'
 });
 
 test('首页真实点击进入全部媒体，返回仍是原内容流；筛选只在二级页出现',async()=>{
-  const p=page(true,true);profile(p);const l=home(p,{home:true,libraryId:'',parent:'',items:[movie,series]});p.context.embyHomeLayer(l);
+  const p=page(true,true);profile(p);const l=home(p,{home:true,libraryId:'',parent:'',items:[movie,series],recentItems:[movie,series]});p.context.embyHomeLayer(l);
   let html=p.el('#overlay').innerHTML;
   assert.match(html,/embyLibrary:lib1/);assert.doesNotMatch(html,/海报分类|embyBrowseTools|已显示 |加载更多|原生元数据/);
   assert.match(html,/embyHomeHero/);assert.match(html,/embyFocusArt[^>]+Images\/Backdrop\/0/);assert.doesNotMatch(html,/精选内容/);
@@ -119,12 +119,74 @@ test('首页真实点击进入全部媒体，返回仍是原内容流；筛选�
   assert.match(p.el('#overlay').innerHTML,/embyHomeHero/);assert.doesNotMatch(p.el('#overlay').innerHTML,/embyBrowseTools/);
 });
 
+function homeRequests(p,start=0){
+  const gets=p.messages.slice(start).filter(m=>m.kind==='embyGet'&&m.path.startsWith('Users/u1/Items'));
+  const resume=gets.find(m=>m.path.startsWith('Users/u1/Items/Resume?'));
+  const items=gets.filter(m=>m.path.startsWith('Users/u1/Items?'));
+  const recent=items.find(m=>!query(m.path).has('ParentId'));
+  const requests=items.filter(m=>query(m.path).has('ParentId'));
+  assert.ok(resume);assert.ok(recent);assert.equal(gets.length,requests.length+2);
+  assert.equal(gets[0],resume);assert.equal(gets[1],recent);
+  return {resume,recent,requests,library:id=>requests.find(m=>query(m.path).get('ParentId')===id)};
+}
+
+test('首页单库也独立读取全库最近更新，支持缓存和条目查找',async()=>{
+  const p=page(true,true);profile(p);const l=home(p,{home:true,parent:'',libraryId:''});l.libraries.length=1;
+  const job=p.context.embyLoadHomeShelves(l),{resume,recent,library}=homeRequests(p),q=query(recent.path);
+  assert.equal(q.get('IncludeItemTypes'),'Movie,Series,Video,MusicVideo');assert.equal(q.get('Recursive'),'true');
+  assert.equal(q.get('SortBy'),'DateCreated');assert.equal(q.get('SortOrder'),'Descending');assert.equal(q.get('Limit'),'12');
+  reply(p,{Items:[series]},recent);await settle();assert.match(p.el('#overlay').innerHTML,/embyRecent/);
+  reply(p,{Items:[]},resume);reply(p,{Items:[movie]},library('lib1'));await job;
+  assert.deepEqual(plain(l.recentItems),[series]);assert.equal(p.context.embyFindItem(l,'s1').Name,series.Name);
+  assert.deepEqual(plain(p.context.embyHomeMemoryRead().recentItems),[series]);
+  const shelf=p.el('#overlay').innerHTML.split('data-shelf="recent"')[1].split('</section>')[0];
+  assert.match(shelf,/data-act="embyRecent"[^>]*><strong>最近更新<\/strong>/);assert.match(shelf,/embyItem:s1/);assert.doesNotMatch(shelf,/embyItem:m1/);
+  const start=p.messages.length,retry=p.context.embyRetry(l),next=homeRequests(p,start);
+  reply(p,{Items:[]},next.resume);reply(p,{},next.recent);reply(p,{Items:[movie]},next.library('lib1'));await retry;
+  assert.deepEqual(plain(l.recentItems),[series]);assert.match(p.el('#overlay').innerHTML,/最近更新 暂时无法读取/);
+});
+
+test('首页点击最近更新打开全部媒体，翻页保留按添加日期降序',async()=>{
+  const p=page(true,true);profile(p);home(p,{home:true,parent:'',libraryId:'',recentItems:[series],items:[series]});
+  for(const [index,action] of ['embyRecent','embyMore'].entries()){
+    const previous=last(p);p.click(action);const msg=last(p);
+    assert.ok(msg&&msg!==previous);assert.match(msg.path,/^Users\/u1\/Items\?/);
+    const next=query(msg.path);
+    assert.equal(next.get('IncludeItemTypes'),'Movie,Series,Video,MusicVideo');
+    assert.equal(next.has('ParentId'),false);assert.equal(next.get('StartIndex'),String(index));
+    assert.equal(next.get('SortBy'),'DateCreated');assert.equal(next.get('SortOrder'),'Descending');
+    reply(p,{Items:[index?movie:series],TotalRecordCount:2});await settle();
+  }
+  assert.deepEqual(plain(p.run('layers.at(-1).items.map(i=>i.Id)')),['s1','m1']);
+});
+
+test('首页最近更新失败不阻塞分库，不伪造最近结果',async()=>{
+  const p=page(true,true);profile(p);const l=home(p,{home:true});
+  const job=p.context.embyLoadHomeShelves(l),{resume,recent,library}=homeRequests(p);
+  reply(p,'timeout',recent,false);reply(p,{Items:[movie]},library('lib1'));await settle();
+  assert.match(p.el('#overlay').innerHTML,/embyItem:m1/);
+  reply(p,{Items:[]},resume);reply(p,{Items:[series]},library('lib2'));await job;
+  assert.deepEqual(plain(l.recentItems),[]);assert.equal(l.homeLoadingComplete,true);
+  const html=p.el('#overlay').innerHTML;assert.match(html,/embyItem:s1/);assert.match(html,/最近更新 暂时无法读取/);
+  assert.doesNotMatch(html,/data-shelf="recent"/);assert.match(html,/embyRetry/);
+});
+
+test('首页无库或只有音乐库只发一次全库最近更新',async()=>{
+  for(const Items of [[],[{Id:'music',CollectionType:'Music'}]]){
+    const p=page(true,true);profile(p);const l=home(p,{home:true});
+    const job=p.context.embyLoadViews(l);reply(p,{Items});await settle();
+    const {resume,recent,requests}=homeRequests(p);assert.equal(requests.length,0);
+    reply(p,{Items:[]},resume);reply(p,{Items:[series]},recent);await job;
+    assert.deepEqual(plain(l.recentItems),[series]);assert.equal(l.homeShelves.length,0);
+    assert.equal(p.el('#overlay').innerHTML.split('data-shelf="recent"').length,2);
+  }
+});
+
 test('首页逐媒体库读取并呈现所有非空真实分类与原生图片引用',async()=>{
   const p=page(true,true);profile(p);const l=home(p,{home:true,parent:'',libraryId:''});
   const job=p.context.embyLoadHomeShelves(l);
-  const requests=p.messages.filter(m=>m.kind==='embyGet'&&query(m.path).has('ParentId'));
+  const {requests,resume,recent}=homeRequests(p);
   assert.equal(requests.length,2);
-  const resume=p.messages.find(m=>m.kind==='embyGet'&&m.path.includes('/Items/Resume?'));
   assert.ok(resume);reply(p,{Items:[{...episode(9),UserData:{PlaybackPositionTicks:790000000}}]},resume);await settle();
   let partial=p.el('#overlay').innerHTML;
   assert.match(partial,/embySkeletonPoster/);assert.match(partial,/embyItem:e9/);assert.doesNotMatch(partial,/正在读取 Emby…/);
@@ -132,6 +194,7 @@ test('首页逐媒体库读取并呈现所有非空真实分类与原生图片�
   reply(p,{Items:[movie],TotalRecordCount:25},requests[0]);await settle();
   partial=p.el('#overlay').innerHTML;assert.match(partial,/embyItem:m1/);assert.match(partial,/embySkeletonPoster/);
   reply(p,{Items:[series],TotalRecordCount:40},requests[1]);
+  reply(p,{Items:[series,movie]},recent);
   await job;
   const html=p.el('#overlay').innerHTML;
   assert.match(html,/data-shelf="library"/);
@@ -145,7 +208,8 @@ test('首页目录库不套影视过滤，目录海报及二级切库都能进�
   const p=page(true,true);profile(p);const l=home(p,{home:true,parent:'',libraryId:''});
   l.libraries[1].CollectionType='BoxSets';
   const job=p.context.embyLoadHomeShelves(l),box={Id:'box',Name:'系列合集',Type:'BoxSet'};
-  const [resume,movies,sets]=p.messages.filter(m=>m.kind==='embyGet');
+  const {resume,recent,library}=homeRequests(p),movies=library('lib1'),sets=library('lib2');
+  reply(p,{Items:[movie]},recent);
   assert.equal(query(sets.path).get('Recursive'),'false');assert.equal(query(sets.path).has('IncludeItemTypes'),false);
   assert.equal(query(movies.path).get('Recursive'),'true');
   reply(p,{Items:[box]},sets);reply(p,{Items:[movie]},movies);reply(p,{Items:[]},resume);await job;
@@ -163,11 +227,13 @@ test('首页异常列表必须可重试，真实空库保留入口，其他库�
   const views=p.context.embyLoadViews(l);reply(p,{});await views;
   assert.match(p.el('#overlay').innerHTML,/响应格式异常/);assert.equal(l.viewsLoaded,false);
   const job=p.context.embyRetry(l);reply(p,{Items:l.libraries});await settle();
-  const [resume,first,second]=p.messages.filter(m=>m.kind==='embyGet').slice(-3);
+  const {resume,recent,library}=homeRequests(p),first=library('lib1'),second=library('lib2');
+  reply(p,{Items:[movie]},recent);
   reply(p,{Items:[]},resume);reply(p,{Items:[movie]},first);reply(p,{Items:null},second);await job;
   const html=p.el('#overlay').innerHTML;
   assert.match(html,/剧集库 暂时无法读取/);assert.match(html,/embyRetry/);assert.match(html,/embyItem:m1/);
-  const retry=p.context.embyRetry(l);for(const msg of p.messages.filter(m=>m.kind==='embyGet').slice(-3))reply(p,{Items:[]},msg);
+  const start=p.messages.length,retry=p.context.embyRetry(l),next=homeRequests(p,start);
+  for(const msg of [next.resume,next.recent,next.library('lib1'),next.library('lib2')])reply(p,{Items:[]},msg);
   await retry;const empty=p.el('#overlay').innerHTML;
   assert.match(empty,/媒体库暂无内容/);assert.match(empty,/embyLibrary:lib2/);assert.doesNotMatch(empty,/暂时无法读取/);
 });
@@ -642,4 +708,39 @@ test('本集简介与媒体信息保留，不提供二次跳转',()=>{
 });
 test('分集横向双卡自适应等宽，排除 Jellyfin',()=>{
  const css=read('tidal.css');assert.ok(css.includes(':not(.jellyfinDetail) .embyEpCards{gap:12px;padding-inline:0'));assert.ok(css.includes('flex:0 0 calc(50% - 6px)'));
+});
+
+test('分类：电影库题材、四海报、题材翻页与返回，切换文件夹清空限制',async()=>{
+ const p=page(true,true);profile(p);const l=home(p,{home:false,hasMore:true,error:'旧错误'});l.libraries[0].CollectionType='movies';
+ p.click('embyMode:genres');let path=last(p).path;
+ assert.match(path,/^Genres\?/);assert.equal(query(path).get('ParentId'),'lib1');assert.equal(query(path).get('IncludeItemTypes'),'Movie');
+ reply(p,{Items:[{Id:'77',Name:'动作'}]});await settle();path=last(p).path;
+ assert.equal(query(path).get('GenreIds'),'77');assert.equal(query(path).get('Limit'),'4');
+ reply(p,{Items:[1,2,3,4].map(i=>({...movie,Id:'m'+i}))});await settle();
+ const grid=p.context.embyGenreGrid(l);assert.equal((grid.match(/data-emby-image/g)||[]).length,4);assert.match(grid,/动作/);
+ assert.equal(l.hasMore,false);p.click('embyGenre:77');assert.equal(query(last(p).path).get('GenreIds'),'77');
+ reply(p,{Items:[movie],TotalRecordCount:2});await settle();assert.doesNotMatch(p.el('#overlay').innerHTML,/\[object Object\]/);
+ p.click('embyMore');assert.equal(query(last(p).path).get('GenreIds'),'77');reply(p,{Items:[]});await settle();
+ p.click('embyUp');assert.equal(l.browseMode,'genres');assert.equal(l.genres[0].posters.length,4);
+ p.click('embyMode:folders');assert.equal(query(last(p).path).has('GenreIds'),false);reply(p,{Items:[]});await settle();
+});
+test('分类：剧集题材异常重试、空结果与切库迟到响应隔离',async()=>{
+ const p=page(true,true);profile(p);const l=home(p,{home:false});l.libraries[0].CollectionType='tvshows';
+ p.click('embyMode:genres');assert.equal(query(last(p).path).get('IncludeItemTypes'),'Series');reply(p,{});await settle();
+ assert.match(p.context.embyGenreGrid(l),/embyRetry/);p.click('embyRetry');reply(p,{Items:[]});await settle();
+ assert.match(p.context.embyGenreGrid(l),/暂无类型/);p.click('embyMode:catalog');reply(p,{Items:[]});await settle();
+ p.click('embyMode:genres');const stale=last(p);p.click('embyLibrary:lib2');reply(p,{Items:[movie]});reply(p,{Items:[{Id:'1',Name:'旧库'}]},stale);await settle();
+ assert.equal(l.browseMode,'catalog');assert.equal(l.genres.length,0);assert.equal(l.items[0].Id,movie.Id);
+});
+test('分类：十项单选排序按参考顺序，文件名方向切换并保持分页',async()=>{
+ const p=page(true,true);profile(p);const l=home(p,{home:false,sortBy:'SortName',sortOrder:'Ascending'});
+ const keys=['SortName','DateCreated','PremiereDate','CommunityRating','CriticRating','OfficialRating','PlayCount','DatePlayed','Filename','Runtime'];
+ assert.deepEqual([...p.context.embySortMenu(l).matchAll(/data-act="embySort:(\w+)"/g)].map(m=>m[1]),keys);
+ for(const key of [...keys,'Filename','Filename']){
+  p.click('embySort:'+key);assert.equal(query(last(p).path).get('SortBy'),key);assert.equal(query(last(p).path).get('StartIndex'),'0');
+  reply(p,{Items:[movie],TotalRecordCount:3});await settle();const menu=p.context.embySortMenu(l);
+  assert.equal((menu.match(/✓/g)||[]).length,1);assert.equal((menu.match(/aria-pressed="true"/g)||[]).length,1);
+ }
+ assert.match(p.context.embySortMenu(l),/文件名 ↓/);p.click('embyMore');const q=query(last(p).path);
+ assert.equal(q.get('SortBy'),'Filename');assert.equal(q.get('SortOrder'),'Descending');assert.equal(q.get('StartIndex'),'1');reply(p,{Items:[]});await settle();
 });

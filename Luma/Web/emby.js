@@ -6,8 +6,14 @@ let embyProfile=null;          // 白名单展示资料；凭据与播放地址�
 let embyProfileLoaded=false,embyAuthSeq=0,embyStatusSeq=0,embyStatusFlight=null;
 let embyHomeMemory=null;
 const EMBY_PAGE_SIZE=60,EMBY_SEASON_SIZE=24,EMBY_EPISODE_SIZE=30;
-const EMBY_FIELDS='Overview,Genres,People,Studios,Taglines,ParentId';
+const EMBY_FIELDS='Overview,Genres,People,Studios,Taglines,ParentId,DateCreated,PremiereDate';
 const EMBY_MEDIA_FIELDS='MediaSources,MediaStreams';
+const EMBY_SORTS=[
+ ['SortName','Ascending','标题'],['DateCreated','Descending','添加日期'],
+ ['PremiereDate','Descending','发行日期'],['CommunityRating','Descending','公众评分'],
+ ['CriticRating','Descending','影评人评分'],['OfficialRating','Ascending','分级'],
+ ['PlayCount','Descending','播放次数'],['DatePlayed','Descending','播放日期'],['Filename','Ascending','文件名'],['Runtime','Descending','文件时长']
+];
 
 const embyErrors={
  timeout:'Emby 请求超时，服务器暂时没有回应',
@@ -128,12 +134,12 @@ function embyHomeMemoryRead(){
  const key=embyHomeMemoryKey();
  if(!key||!embyHomeMemory||embyHomeMemory.key!==key||Date.now()-embyHomeMemory.at>120000)return null;
  return {...embyHomeMemory,libraries:[...embyHomeMemory.libraries],homeShelves:embyHomeMemory.homeShelves.map(row=>({...row,loading:false})),
-  resumeItems:[...embyHomeMemory.resumeItems],items:[...embyHomeMemory.items]};
+  resumeItems:[...embyHomeMemory.resumeItems],recentItems:[...(embyHomeMemory.recentItems||[])],items:[...embyHomeMemory.items]};
 }
 function embyHomeMemoryWrite(layer){
  const key=embyHomeMemoryKey();if(!key||!layer.homeLoadingComplete)return;
  embyHomeMemory={key,at:Date.now(),libraries:[...(layer.libraries||[])],homeShelves:(layer.homeShelves||[]).map(row=>({...row,loading:false})),
-  resumeItems:[...(layer.resumeItems||[])],items:[...(layer.items||[])],focusIndex:layer.focusIndex||0};
+  resumeItems:[...(layer.resumeItems||[])],recentItems:[...(layer.recentItems||[])],items:[...(layer.items||[])],focusIndex:layer.focusIndex||0};
 }
 function embySetProfile(profile){
  const previousKey=embyHomeMemoryKey();
@@ -309,7 +315,7 @@ async function embySignOut(layer){
  if(!reply?.ok){if(embyCurrent(layer))toast('退出 Emby 失败，请重试');return}
  embySetProfile(null);
  for(const row of layers)if(['embyHome','embyDetail'].includes(row.kind)){
-  embyInvalidate(row);row.items=[];row.stack=[];row.libraryStates=new Map();row.libraries=[];row.homeShelves=[];row.resumeItems=[];row.focusIndex=0;
+  embyInvalidate(row);row.items=[];row.stack=[];row.libraryStates=new Map();row.libraries=[];row.homeShelves=[];row.resumeItems=[];row.recentItems=[];row.recentLoading=false;row.recentFailed=false;row.focusIndex=0;
   row.item=null;row.base=null;row.seasons={items:[]};row.episodes={items:[]};row.selectedEpisode=null;
   row.loading=false;row.loadingMore=false;row.error='';row.moreError='';row.scroll=0;
  }
@@ -342,7 +348,7 @@ async function openEmbyHome(){
  if(layers.length)layers.at(-1).scroll=popup.scrollTop;
  const cached=embyHomeMemoryRead();
  const layer={kind:'embyHome',home:true,view:{kind:'items'},parent:'',libraryId:'',libraries:[],libraryStates:new Map(),
-  title:'Emby 媒体库',browseMode:'catalog',type:'',keyword:'',items:cached?.items||[],loading:!cached,loadingMore:false,
+  title:'Emby 媒体库',browseMode:'catalog',type:'',genre:'',genreId:'',keyword:'',sortBy:'SortName',sortOrder:'Ascending',items:cached?.items||[],recentItems:cached?.recentItems||[],loading:!cached,loadingMore:false,
   error:'',moreError:'',scroll:0,stack:[],seq:0,nextStart:0,total:null,hasMore:false,
   homeShelves:cached?.homeShelves||[],resumeItems:cached?.resumeItems||[],focusIndex:cached?.focusIndex||0,
   homeLoaded:!!cached,homeLoadingComplete:!!cached,homeSkeletonVisible:false};
@@ -389,7 +395,7 @@ function embyRows(rows){return Array.isArray(rows)?rows.filter(row=>row&&typeof 
 function embyQuery(values){return Object.entries(values).filter(([,v])=>v!==''&&v!=null).map(([k,v])=>encodeURIComponent(k)+'='+encodeURIComponent(String(v))).join('&')}
 function embySnapshot(layer){
  const saved={};
- for(const key of ['view','parent','title','items','browseMode','type','keyword','nextStart','total','hasMore','error','moreError'])saved[key]=layer[key];
+ for(const key of ['view','parent','title','items','browseMode','type','genre','genreId','keyword','sortBy','sortOrder','genres','genreError','nextStart','total','hasMore','error','moreError'])saved[key]=layer[key];
  saved.scroll=popup.scrollTop;return saved;
 }
 async function embyChooseLibrary(layer,id){
@@ -397,19 +403,67 @@ async function embyChooseLibrary(layer,id){
  if(layer.home===true)return embyOpenAll(layer,id);
  if(id===(layer.libraryId||''))return;
  layer.libraryStates??=new Map();
- if(!layer.loading&&!layer.loadingMore)layer.libraryStates.set(layer.libraryId||'',{...embySnapshot(layer),stack:layer.stack});
+ if(!layer.loading&&!layer.loadingMore&&!layer.genreLoading)layer.libraryStates.set(layer.libraryId||'',{...embySnapshot(layer),stack:layer.stack});
  embyInvalidate(layer);layer.libraryId=id;
  const cached=layer.libraryStates.get(id);
- if(cached){Object.assign(layer,cached,{loading:false,loadingMore:false});embyRender(layer);return}
+ if(cached)return embyRestoreBrowse(layer,cached);
  const view=layer.libraries.find(row=>row.Id===id);
  layer.parent=id;layer.title=view?.Name||'Emby 媒体库';
- layer.view={kind:'items'};layer.browseMode=embyFolderOnly(view)?'folders':'catalog';layer.type='';layer.keyword='';layer.stack=[];layer.scroll=0;
+ layer.view={kind:'items'};layer.browseMode=embyFolderOnly(view)?'folders':'catalog';layer.type='';layer.genre='';layer.genreId='';layer.keyword='';layer.sortBy='SortName';layer.sortOrder='Ascending';layer.genres=[];layer.genreError='';layer.genreLoading=false;layer.stack=[];layer.scroll=0;
  return embyLoadItems(layer);
 }
+function embyRestoreBrowse(layer,state){
+ Object.assign(layer,state,{loading:false,loadingMore:false,genreLoading:false});embyRender(layer);
+ if(layer.browseMode==='genres')return embyLoadMosaics(layer);
+}
 function embySetMode(layer,mode){
- if(!embyCurrent(layer)||!['catalog','folders'].includes(mode)||layer.browseMode===mode)return;
- layer.browseMode=mode;layer.parent=layer.libraryId||'';layer.stack=[];layer.scroll=0;
- layer.view={kind:mode==='folders'&&!layer.parent?'views':'items'};
+ if(!embyCurrent(layer)||!['catalog','folders','genres'].includes(mode))return;
+ if(layer.browseMode===mode&&!layer.genreId&&!layer.stack?.length)return;
+ const id=layer.libraryId||'',view=layer.libraries?.find(v=>v.Id===id);
+ Object.assign(layer,{browseMode:mode,parent:id,title:view?.Name||'全部媒体',stack:[],scroll:0,
+  genre:'',genreId:'',genreLoading:false,genreError:'',type:'',keyword:'',view:{kind:mode==='folders'&&!id?'views':'items'}});
+ return mode==='genres'?embyLoadGenres(layer):embyLoadItems(layer);
+}
+function embyGenreTypes(layer){
+ const view=layer.libraries?.find(v=>v.Id===layer.libraryId);
+ return ({movies:'Movie',tvshows:'Series'})[String(view?.CollectionType||'').toLowerCase()]||'Movie,Series';
+}
+async function embyLoadGenres(layer){
+ if(!embyCurrent(layer))return;
+ embyInvalidate(layer);const seq=layer.seq,auth=embyAuthSeq;
+ Object.assign(layer,{genreLoading:true,genreError:'',genres:[],error:'',moreError:'',items:[],total:null,hasMore:false});embyRender(layer);
+ try{
+  const query=embyQuery({UserId:embyUserId(),ParentId:layer.libraryId||'',IncludeItemTypes:embyGenreTypes(layer),Recursive:true,SortBy:'SortName',SortOrder:'Ascending'});
+  const body=await embyListing('Genres?'+query);if(!embyValid(layer,seq,auth))return;
+  layer.genres=embyRows(body.Items).map(({Id,Name})=>({Id,Name}));
+ }catch(error){if(!embyValid(layer,seq,auth))return;layer.genreError=error?.message||'类型读取失败'}
+ layer.genreLoading=false;embyRender(layer);
+ return embyLoadMosaics(layer);
+}
+// 只替换返回的拼贴，不重建正在滚动的列表；从子页返回后补齐未加载的卡片。
+async function embyLoadMosaics(layer){
+ const seq=layer.seq,auth=embyAuthSeq,rows=layer.genres||[],types=embyGenreTypes(layer);
+ const current=()=>embyValid(layer,seq,auth)&&layer.browseMode==='genres';
+ let cursor=0;
+ async function worker(){
+  while(current()&&cursor<rows.length){
+   const index=cursor++,genre=rows[index];if(genre.posters)continue;
+   const query=embyQuery({ParentId:layer.libraryId||'',Recursive:true,IncludeItemTypes:types,GenreIds:genre.Id,
+    StartIndex:0,Limit:4,ImageTypes:'Primary',EnableImages:true,ImageTypeLimit:1,EnableImageTypes:'Primary',EnableTotalRecordCount:false});
+   try{
+    const body=await embyListing(`Users/${encodeURIComponent(embyUserId())}/Items?`+query);
+    if(!current())return;
+    genre.posters=embyRows(body.Items).slice(0,4);
+    const cell=popup.querySelector?.(`[data-mosaic="${index}"]`);
+    if(cell){cell.innerHTML=embyMosaic(genre);embyBindImages(cell)}
+   }catch(_){/* 单张拼贴失败不影响类型入口 */}
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(4,rows.length)},worker));
+}
+function embyChooseGenre(layer,id,name){
+ if(!embyCurrent(layer)||layer.browseMode!=='genres'||!id)return;
+ layer.stack=[embySnapshot(layer)];layer.genreId=id;layer.genre=name||'';layer.browseMode='catalog';layer.scroll=0;
  return embyLoadItems(layer);
 }
 function embySetType(layer,type){
@@ -432,7 +486,7 @@ async function embyOpenFolder(layer,item){
  if(!row||!embyIsFolder(row))return;
  layer.stack??=[];layer.stack.push(embySnapshot(layer));
  layer.parent=row.Id;layer.title=row.Name||'Emby';layer.view={kind:'items',item:row};
- layer.browseMode='folders';layer.keyword='';layer.type='';layer.scroll=0;
+ layer.browseMode='folders';layer.keyword='';layer.type='';layer.genre='';layer.genreId='';layer.scroll=0;
  return embyLoadItems(layer);
 }
 async function embyBack(layer){
@@ -440,7 +494,7 @@ async function embyBack(layer){
  embyInvalidate(layer);
  const previous=layer.stack?.pop();
  if(!previous){popLayer();return}
- Object.assign(layer,previous,{loading:false,loadingMore:false});embyRender(layer);
+ return embyRestoreBrowse(layer,previous);
 }
 // 首页以 Views 为目录，首个请求完成即呈现，其余分区按返回顺序补齐。
 async function embyLoadHomeShelves(layer,preserveHome=!!layer.homeLoaded){
@@ -448,7 +502,9 @@ async function embyLoadHomeShelves(layer,preserveHome=!!layer.homeLoaded){
  preserveHome=preserveHome||!!layer.homeLoaded||!!layer.homeShelves?.some(row=>row.items?.length);
  embyInvalidate(layer);
  const seq=layer.seq,auth=embyAuthSeq,user=encodeURIComponent(embyUserId());
- const libraries=layer.libraries||[],views=libraries.length?libraries:[null];
+ // 无可见分库时也只发一次全库请求，不再用空 view 创建第二份全库数据。
+ const views=(layer.libraries||[]).filter(view=>String(view.CollectionType||'').toLowerCase()!=='music');
+ layer.libraries=views;
  const previous=new Map((layer.homeShelves||[]).filter(row=>row.view?.Id).map(row=>[row.view.Id,row]));
  const slots=views.map(view=>{
   const old=view?.Id?previous.get(view.Id):null;
@@ -456,13 +512,14 @@ async function embyLoadHomeShelves(layer,preserveHome=!!layer.homeLoaded){
  });
  Object.assign(layer,{home:true,loading:!preserveHome,error:'',homeShelves:slots,
   items:preserveHome?(layer.items||[]):[],resumeItems:preserveHome?(layer.resumeItems||[]):[],
+  recentItems:preserveHome?(layer.recentItems||[]):[],recentLoading:true,recentFailed:false,
   resumeLoading:true,homeLoadingComplete:false,homeRefreshing:preserveHome});
  if(!preserveHome&&!layer.homeSkeletonTimer&&!layer.homeSkeletonVisible)embyStartHomeSkeleton(layer);
  embyRender(layer);
  const common={EnableUserData:true,ImageTypeLimit:1,EnableImageTypes:'Primary,Backdrop,Logo',Fields:'DateCreated,Genres,RecursiveItemCount,Overview'};
  const current=()=>layers.includes(layer)&&layer.seq===seq&&auth===embyAuthSeq;
  const path=`Users/${user}/Items`;
- const updateItems=()=>{const rows=slots.flatMap(row=>row.items||[]);layer.items=[...new Map([...rows,...(layer.resumeItems||[])].map(item=>[item.Id,item])).values()]};
+ const updateItems=()=>{const rows=slots.flatMap(row=>row.items||[]);layer.items=[...new Map([...layer.recentItems,...rows,...(layer.resumeItems||[])].map(item=>[item.Id,item])).values()]};
  const publish=()=>{
   if(!current())return;
   layer.loading=false;layer.homeSkeletonVisible=false;
@@ -474,20 +531,31 @@ async function embyLoadHomeShelves(layer,preserveHome=!!layer.homeLoaded){
  const resume=embyGet(path+'/Resume?'+embyQuery({...common,MediaTypes:'Video',Limit:10}))
   .then(body=>{if(!current())return;layer.resumeItems=embyRows(body.Items).filter(row=>embyIsPlayable(row)&&embyResumeSeconds(row)>0);layer.resumeLoading=false;publish()})
   .catch(()=>{if(!current())return;if(!preserveHome)layer.resumeItems=[];layer.resumeLoading=false;publish()});
+ function fetchShelf(view){
+  const folder=embyFolderOnly(view);
+  return embyListing(path+'?'+embyQuery({...common,ParentId:view?.Id,Recursive:!folder,IncludeItemTypes:folder?'':'Movie,Series,Video,MusicVideo',
+   StartIndex:0,Limit:12,EnableTotalRecordCount:true,SortBy:'DateCreated',SortOrder:'Descending'}));
+ }
+ async function loadRecent(){
+  try{
+   const body=await fetchShelf();
+   if(!current())return;
+   layer.recentItems=embyRows(body.Items);
+  }catch(_){if(!current())return;layer.recentFailed=true}
+  layer.recentLoading=false;publish();
+ }
  let next=0;
  async function load(){
   while(current()&&next<views.length){
-   const index=next++,view=views[index],folder=embyFolderOnly(view);
-   const query=embyQuery({...common,ParentId:view?.Id,Recursive:!folder,IncludeItemTypes:folder?'':'Movie,Series,Video,MusicVideo',
-    StartIndex:0,Limit:12,EnableTotalRecordCount:true,SortBy:'DateCreated',SortOrder:'Descending'});
+   const index=next++,view=views[index];
    try{
-    const body=await embyListing(path+'?'+query),items=embyRows(body.Items),total=Number(body.TotalRecordCount);
+    const body=await fetchShelf(view),items=embyRows(body.Items),total=Number(body.TotalRecordCount);
     slots[index]={view,items,total:body.TotalRecordCount!=null&&Number.isSafeInteger(total)&&total>=items.length?total:null,loading:false};
    }catch(_){slots[index]={view,items:[],total:null,loading:false,failed:true}}
    publish();
   }
  }
- await Promise.all([Promise.all(Array.from({length:Math.min(4,views.length)},load)),resume]);
+ await Promise.all([resume,loadRecent(),...Array.from({length:Math.min(4,views.length)},load)]);
  if(!current())return;
  layer.loading=false;layer.homeLoadingComplete=true;layer.homeLoaded=true;layer.homeRefreshing=false;
  layer.resumeLoading=false;layer.homeSkeletonVisible=false;updateItems();
@@ -499,10 +567,10 @@ function embyItemsPath(layer,start){
  const user=embyUserId();if(!user)throw new Error('尚未登录 Emby，请重新登录');
  return `Users/${encodeURIComponent(user)}/Items?`+embyQuery({
   ParentId:layer.parent||'',Recursive:layer.browseMode!=='folders'||!!layer.keyword||!!layer.type,
-  IncludeItemTypes:layer.type||(layer.browseMode==='folders'&&!layer.keyword?'':'Movie,Series,Video,MusicVideo'),
-  SearchTerm:layer.keyword||'',StartIndex:start,Limit:EMBY_PAGE_SIZE,EnableTotalRecordCount:true,
+  IncludeItemTypes:layer.type||(layer.genreId?embyGenreTypes(layer):layer.browseMode==='folders'&&!layer.keyword?'':'Movie,Series,Video,MusicVideo'),
+  SearchTerm:layer.keyword||'',GenreIds:layer.genreId||'',StartIndex:start,Limit:EMBY_PAGE_SIZE,EnableTotalRecordCount:true,
   Fields:EMBY_FIELDS,EnableUserData:true,ImageTypeLimit:1,EnableImageTypes:'Primary,Backdrop',
-  SortBy:layer.type==='Episode'?'ParentIndexNumber,IndexNumber':layer.home!==false?'DateCreated':'SortName',SortOrder:layer.home!==false?'Descending':'Ascending'});
+  SortBy:layer.sortBy||(layer.home!==false?'DateCreated':'SortName'),SortOrder:layer.sortOrder||(layer.home!==false?'Descending':'Ascending')});
 }
 function embyApplyPage(target,body,start,more,size,key='items'){
  const raw=Array.isArray(body?.Items)?body.Items:[],rows=embyRows(raw);
@@ -541,18 +609,30 @@ function embyMore(layer){return embyLoadPage(layer,true)}
 function embyRetry(layer){
  if(!embyCurrent(layer))return;
  if(layer.kind==='embyDetail')return embyLoadDetail(layer);
+ if(layer.home===false&&layer.browseMode==='genres')return embyLoadGenres(layer);
  if(layer.home===true&&layer.viewsLoaded)return embyLoadHomeShelves(layer);
  return layer.moreError?embyMore(layer):layer.viewsLoaded?embyLoadItems(layer):embyLoadViews(layer);
 }
-function embyOpenAll(layer,id='',folder=null){
+function embyOpenAll(layer,id='',folder=null,options={}){
  if(!embyCurrent(layer)||layer.home===false)return;
  const libraries=layer.libraries||[],view=libraries.find(row=>row.Id===id);
  if(id&&!view)return;
  layer.scroll=popup.scrollTop;
  const browse={kind:'embyHome',home:false,viewsLoaded:true,libraries,libraryStates:new Map(),stack:[],
   parent:folder?.Id||id,libraryId:id,title:folder?.Name||view?.Name||'全部媒体',view:{kind:'items'},items:[],seq:0,scroll:0,
-  browseMode:folder||embyFolderOnly(view)?'folders':'catalog',type:'',keyword:''};
+  browseMode:folder||embyFolderOnly(view)?'folders':'catalog',type:'',keyword:'',genres:[],genreLoading:false,genreError:'',genre:'',genreId:'',sortBy:options.sortBy||'SortName',sortOrder:options.sortOrder||'Ascending'};
  layers.push(browse);return embyLoadItems(browse);
+}
+function embyRecent(layer){
+ if(!embyCurrent(layer)||layer.home===false)return;
+ return embyOpenAll(layer,'',null,{sortBy:'DateCreated',sortOrder:'Descending'});
+}
+function embySort(layer,key){
+ const row=EMBY_SORTS.find(item=>item[0]===key);
+ if(!embyCurrent(layer)||layer.home!==false||layer.browseMode==='genres'||!row)return;
+ layer.sortOrder=layer.sortBy===key?(layer.sortOrder==='Ascending'?'Descending':'Ascending'):row[1];
+ layer.sortBy=key;layer.scroll=0;
+ return embyLoadItems(layer);
 }
 function embyHomeIntro(){
  const server=escapeText(embyProfile.serverName||embyProfile.userName||'Emby');
@@ -661,9 +741,25 @@ function embyHomeViews(libraries,shelves){
 }
 function embyHomeHeroSkeleton(){return '<div class="embyHomeHeroSkeleton embySkeleton" aria-hidden="true"><i></i><i></i><i></i></div>'}
 function embyHomeSkeleton(){
- return `<div class="embyHomeSkeleton" role="status" aria-label="正在加载媒体库">${embyHomeHeroSkeleton()}${embyHomeLoadingShelf('继续观看','resume',3,'resume')}${embyHomeLoadingShelf('我的媒体','views',3,'views')}${embyHomeLoadingShelf('最近添加','recent',5,'recent')}</div>`;
+ return `<div class="embyHomeSkeleton" role="status" aria-label="正在加载媒体库">${embyHomeHeroSkeleton()}${embyHomeLoadingShelf('继续观看','resume',3,'resume')}${embyHomeLoadingShelf('我的媒体','views',3,'views')}${embyHomeLoadingShelf('最近更新','recent',5,'recent')}</div>`;
 }
-// Classification is a presentation of the existing browse layer, not a new query mode.
+function embyMosaic(genre){
+ return (genre.posters||[]).map(item=>embyHomeImage(item,['Primary'],180)).join('')||'<i></i>';
+}
+function embyGenreGrid(layer){
+ if(layer.genreLoading)return '<div class="empty loading" role="status">正在读取类型…</div>';
+ if(layer.genreError)return `<div class="empty"><b>${escapeText(layer.genreError)}</b>${act('embyRetry','重试','pill')}</div>`;
+ if(!layer.genres?.length)return '<div class="empty"><b>当前媒体库暂无类型</b></div>';
+ return `<div class="embyGenreGrid">${layer.genres.map((row,i)=>`<button class="embyGenreTile" data-act="embyGenre:${encodeURIComponent(row.Id)}"><span class="embyGenreMosaic" data-mosaic="${i}">${embyMosaic(row)}</span><strong>${escapeText(row.Name||'未命名类型')}</strong></button>`).join('')}</div>`;
+}
+function embySortMenu(layer){
+ const buttons=EMBY_SORTS.map(([key,,label])=>{
+  const active=(layer.sortBy||'SortName')===key;
+  const arrow=active?(layer.sortOrder==='Descending'?' ↓':' ↑'):'';
+  return act('embySort:'+key,`<span aria-hidden="true">${active?'✓':''}</span>${label}${arrow}`,'','','aria-pressed="'+active+'"');
+ });
+ return `<div data-browse-panel="sort" hidden><button type="button" class="browseDismiss" aria-label="收起排序"></button><div class="browseSort" role="group" aria-label="排序"><small>排序</small>${buttons.join('')}</div></div>`;
+}
 function embyBrowseHeader(layer){
  const views=[{Id:'',Name:'全部媒体'},...(layer.libraries||[])],current=views.find(v=>v.Id===(layer.libraryId||''));
  const catalog=({movies:'电影',tvshows:'剧集'})[String(current?.CollectionType||'').toLowerCase()]||'全部';
@@ -673,13 +769,17 @@ function embyBrowseHeader(layer){
  const menu='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.85"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
  const types=[['','全部'],['Movie','电影'],['Series','剧集'],['Episode','单集'],['Video','其他视频']];
  const filter=types.find(([value])=>value===layer.type)?.[1];
+ const genres=layer.browseMode==='genres';
+ const title=escapeText(layer.genre||layer.title||current?.Name||'全部媒体');
+ const actions=genres?'':toggle('search',icon('search',21),'搜索')+toggle('sort',menu,'排序');
  return `<div class="embyBrowseTools">
-  <div class="browseBar">${act('back',icon('back',21),'','返回')}<b>${escapeText(layer.title||current?.Name||'全部媒体')}</b>${toggle('search',icon('search',21),'搜索')}${toggle('libraries',menu,'媒体库菜单')}</div>
-  <div class="browseSegments" role="group" aria-label="浏览方式">${segment('catalog',catalog,!folders)}${toggle('types',layer.type?'类型 · '+filter:'类型','媒体类型')}${segment('folders','文件夹',folders)}</div>
+  <div class="browseBar">${act(layer.stack?.length?'embyUp':'back',icon('back',21),'','返回')}${toggle('libraries',`<b>${title}</b><span aria-hidden="true"></span>`,'媒体库菜单')}${actions}</div>
+  <div class="browseSegments" role="group" aria-label="浏览方式">${segment('catalog',catalog,!genres&&!folders)}${segment('genres','类型',genres)}${segment('folders','文件夹',folders)}</div>
+  ${genres?'':embySortMenu(layer)}
   <div data-browse-panel="search" hidden><form id="embySearchForm"><label class="bar">${icon('search',18)}<input id="embySearch" type="search" enterkeyhint="search" autocomplete="off" maxlength="80" placeholder="在当前媒体库搜索" aria-label="搜索 Emby" value="${escapeText(layer.keyword||'')}"><button type="submit">搜索</button>${layer.keyword?act('embyClear','清空','','','type="button"'):''}</label></form></div>
-  <div data-browse-panel="libraries" hidden><div class="browseLibraries">${views.map(v=>act('embyLibrary:'+encodeURIComponent(v.Id),escapeText(v.Name||'未命名媒体库'),'','','aria-pressed="'+(current===v)+'"')).join('')}</div><div class="browseAccount"><span>${escapeText(embyProfile.serverName||embyProfile.userName||'')}</span>${act('embySignOutPage','退出登录')}</div></div>
+  <div data-browse-panel="libraries" hidden><div class="browseLibraries">${views.map(v=>act('embyLibrary:'+encodeURIComponent(v.Id),escapeText(v.Name||'未命名媒体库'),'','','aria-pressed="'+(current===v)+'"')).join('')}</div><div class="browseAccount">${genres?'':toggle('types',layer.type?'媒体类型 · '+filter:'媒体类型','媒体类型筛选')}<span>${escapeText(embyProfile.serverName||embyProfile.userName||'')}</span>${act('embySignOutPage','退出登录')}</div></div>
   <div data-browse-panel="types" hidden>${types.map(([value,label])=>act('embyType:'+value,label,'','','aria-pressed="'+((layer.type||'')===value)+'"')).join('')}</div>
-  ${layer.keyword||layer.stack?.length?`<div class="browseContext">${layer.stack?.length?act('embyUp',icon('back',16)+'上一级'):''}${layer.keyword?act('embyClear','搜索：'+escapeText(layer.keyword)+' ×','','清空搜索'):''}</div>`:''}
+  ${layer.keyword?`<div class="browseContext">${layer.keyword?act('embyClear','搜索：'+escapeText(layer.keyword)+' ×','','清空搜索'):''}</div>`:''}
  </div>`;
 }
 function embyBindBrowse(page){
@@ -709,28 +809,31 @@ function embyHomeLayer(layer){
  let body='';
  if(layer.loading)body=isHome?(layer.homeSkeletonVisible?embyHomeSkeleton():''):'<div class="empty loading" role="status">加载中…</div>';
  else if(layer.error)body=`<div class="empty">${icon('info',32)}<b>${escapeText(layer.error)}</b>${act('embyRetry','重试','pill')}</div>`;
+ else if(!isHome&&layer.browseMode==='genres')body=embyGenreGrid(layer);
  else if(!isHome)body=items.length?`<div class="grid">${items.map(item=>embyCard(item,{home:true,kind:'catalog'})).join('')}</div>`:
-  `<div class="empty"><b>${layer.keyword||layer.type?'没有符合条件的媒体':'媒体库暂无内容'}</b></div>`;
+  `<div class="empty"><b>${layer.keyword||layer.type||layer.genre?'没有符合条件的媒体':'媒体库暂无内容'}</b></div>`;
  else{
   const shelves=layer.homeShelves||[],failed=shelves.filter(s=>s.failed);
   const resume=layer.resumeItems?.length?layer.resumeItems:items.filter(row=>embyResumeSeconds(row)>0).slice(0,10);
-  const recent=[...new Map((shelves.length?shelves.flatMap(s=>s.items||[]):items).map(item=>[item.Id,item])).values()]
+  const recent=layer.recentItems||[];
+  if(layer.recentFailed)failed.push({view:{Name:'最近更新'}});
+  const highlights=[...new Map((shelves.length?shelves.flatMap(s=>s.items||[]):items).map(item=>[item.Id,item])).values()]
    .filter(item=>item.Type==='Series'||embyIsPlayable(item))
    .sort((a,b)=>String(b.DateCreated||'').localeCompare(String(a.DateCreated||'')));
-  const pending=shelves.some(s=>s.loading),complete=!!layer.homeLoadingComplete||(!layer.loading&&!pending&&!layer.resumeLoading);
+  const pending=layer.recentLoading||shelves.some(s=>s.loading),complete=!!layer.homeLoadingComplete||(!layer.loading&&!pending&&!layer.resumeLoading);
   if(layer.heroBatch!==shelves){layer.heroBatch=shelves;layer.heroMarkup=''}
-  if(!layer.heroMarkup&&(recent.length||!pending))layer.heroMarkup=embyHomeHero(recent.length?recent:resume,layer);
+  if(!layer.heroMarkup&&(highlights.length||!shelves.some(s=>s.loading)))
+   layer.heroMarkup=embyHomeHero(highlights.length?highlights:resume,layer);
   const hero=layer.heroMarkup||(!complete&&(pending||layer.resumeLoading)?embyHomeHeroSkeleton():'');
   const views=embyHomeViews(layer.libraries,shelves);
   const resumeShelf=resume.length?embyHomeShelf('继续观看',resume,'resume','',null,'resume'):
    layer.resumeLoading?embyHomeLoadingShelf('继续观看','resume',3,'resume'):'';
-  const rows=shelves.map(s=>s.items?.length?embyHomeShelf(s.view?.Name||'最近添加',s.items,'library',
+  const rows=shelves.map(s=>s.items?.length?embyHomeShelf(s.view?.Name||'媒体库',s.items,'library',
    s.view?'embyLibrary:'+encodeURIComponent(s.view.Id):'embyOpenAll',s.total,s.view?.Id||'recent-library'):
    s.loading?embyHomeLoadingShelf(s.view?.Name||'正在读取媒体库','library',4,s.view?.Id||'recent-library'):'').join('');
   const problems=failed.length?`<div class="embyShelfError"><span>${escapeText(failed.map(s=>s.view?.Name||'媒体库').join('、'))} 暂时无法读取</span>${act('embyRetry','重试','pill')}</div>`:'';
-  const hasRecentShelf=(layer.libraries||[]).length>1||!(layer.libraries||[]).length;
-  const latest=hasRecentShelf?(recent.length?embyHomeShelf('最近添加',recent.slice(0,12),'recent','embyOpenAll',null,'recent'):
-   pending?embyHomeLoadingShelf('最近添加','recent',5,'recent'):''):'';
+  const latest=recent.length?embyHomeShelf('最近更新',recent.slice(0,12),'recent','embyRecent',null,'recent'):
+   layer.recentLoading?embyHomeLoadingShelf('最近更新','recent',5,'recent'):'';
   body=hero+resumeShelf+views+problems+latest+rows;
   if(complete&&!items.length&&!failed.length)body+='<div class="empty"><b>媒体库暂无内容</b></div>';
   if(!layer.homeDidReveal&&(items.length||complete||shelves.some(s=>!s.loading&&!s.failed))){
@@ -743,7 +846,7 @@ function embyHomeLayer(layer){
  const shelfScroll=new Map();
  if(isHome)popup.querySelectorAll?.('.embyShelfScroll').forEach(node=>{const key=node.dataset?.scrollKey;if(key)shelfScroll.set(key,node.scrollLeft||0)});
  const markup=`<div class="page extLibrary embyPage ${isHome?'embyStreamPage':'embyCatalog'}">${isHome?embyHomeIntro():''}
-  ${controls}<div id="embyBody" aria-live="${isHome?'off':'polite'}">${body}${!isHome&&!layer.loading&&!layer.error?`<p class="hint embyCount">已显示 ${items.length} 项${layer.total!=null?'，共 '+layer.total+' 项':''}</p>`:''}${isHome?'':more}</div>
+  ${controls}<div id="embyBody" aria-live="${isHome?'off':'polite'}">${body}${!isHome&&layer.browseMode!=='genres'&&!layer.loading&&!layer.error?`<p class="hint embyCount">已显示 ${items.length} 项${layer.total!=null?'，共 '+layer.total+' 项':''}</p>`:''}${isHome?'':more}</div>
 </div>`;
  if(isHome&&popup.replaceChildren&&typeof document!=='undefined'&&document.createElement)embyPatchHome(layer,markup);
  else popup.innerHTML=markup;
@@ -785,10 +888,10 @@ function embyWarmRail(rail){
  for(const img of arts)if(img)img.__artFinish=()=>{if(!img.__artDone){img.__artDone=true;Promise.resolve().then(pump)}};
  pump();
 }
-function embyBindImages(){
- if(typeof popup.querySelectorAll!=='function')return;
+function embyBindImages(root=popup){
+ if(typeof root.querySelectorAll!=='function')return;
  const requests=new Map(),auth=embyAuthSeq,rails=new Set();
- popup.querySelectorAll('.embyPage img,.embyDetail img').forEach(img=>{
+ root.querySelectorAll('.embyPage img,.embyDetail img').forEach(img=>{
   if(img.classList.contains('embyPreviewArt'))return;
   const home=img.dataset?.embyImage==='1';
   if(home&&img.__homeBound)return;
@@ -881,7 +984,7 @@ function embyCard(item,opts={}){
 
 /* ---------- 独立详情：只使用 Emby ID 与 Emby 元数据 ---------- */
 function embyFindItem(layer,id){
- return [layer?.item,layer?.selectedEpisode,...(layer?.items||[]),...(layer?.episodes?.items||[])].find(row=>row?.Id===id);
+ return [layer?.item,layer?.selectedEpisode,...(layer?.items||[]),...(layer?.recentItems||[]),...(layer?.episodes?.items||[])].find(row=>row?.Id===id);
 }
 /* ---------- 最近播放 ---------- */
 // 记住最近播放的一集：回到详情页时直接展开那一季并定位到它，而不是每次都从第一集开始。

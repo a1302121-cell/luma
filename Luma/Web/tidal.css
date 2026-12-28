@@ -1387,12 +1387,15 @@ body:has(#overlay:not([hidden]) > .embyCatalog) nav#nav{display:none}
 #overlay:has(> .embyCatalog){max-width:none;border-inline:0;padding-bottom:0;background:radial-gradient(620px 420px at 92% -6%,#8f8cff55,transparent 62%),radial-gradient(520px 380px at -14% 22%,#ff7e6b30,transparent 62%),linear-gradient(#0a1122,#070c18 48%,#060a14)}
 #overlay .page.embyCatalog{--edge:clamp(12px,3.6vw,24px);background:none;max-width:none;margin:0;width:100%;min-height:100%;padding:0 0 calc(16px + var(--b))}
 .embyCatalog .embyBrowseTools{position:sticky;top:0;z-index:6;padding:calc(env(safe-area-inset-top,0px) + 3px) var(--edge) 12px;background:#090e1b63;-webkit-backdrop-filter:blur(26px) saturate(1.3);backdrop-filter:blur(26px) saturate(1.3)}
-.embyCatalog .browseBar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px;align-items:center;margin:0 -10px 6px}
-.embyCatalog .browseBar b{padding-left:44px;text-align:center;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:18px;font-weight:650}
-.embyCatalog .browseBar button{display:grid;place-items:center;width:44px;height:44px}
+.embyCatalog .browseBar{display:grid;grid-template-columns:44px 44px minmax(0,1fr) 44px 44px;align-items:center;margin-bottom:6px}
+.embyCatalog .browseBar button{display:grid;place-items:center;width:44px;height:44px;padding:0;min-width:0}
+.embyCatalog .browseBar [data-browse-toggle=libraries]{grid-column:3;display:flex;align-items:center;justify-content:center;gap:6px;width:100%}
+.embyCatalog .browseBar b{text-align:center;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:18px;font-weight:650}
+.embyCatalog .browseBar b+span{flex:none;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);opacity:.65}
 .embyCatalog .browseSegments{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#ffffff10;border-radius:22px;padding:3px}
+.embyCatalog .browseSegments button{display:flex;justify-content:center;align-items:center;text-align:center;padding:0;margin:0;width:100%;min-width:0;line-height:20px}
 .embyCatalog .browseSegments button,.embyCatalog [data-browse-panel] button{border-radius:18px;font-size:13px;min-height:32px;color:#ffffffac;font-weight:550}
-.embyCatalog .embyBrowseTools button[aria-pressed=true]{background:#040812b8;color:white;font-weight:650}
+.embyCatalog .embyBrowseTools button[aria-pressed=true]{background:#ffffff32;color:white;font-weight:650}
 .embyCatalog .embyBrowseTools button[aria-expanded=true],.embyCatalog .browseContext button,.embyCatalog .browseAccount button{color:#f3aa99}
 .embyCatalog [data-browse-panel]{margin-top:10px}
 .embyCatalog [data-browse-panel=types]:not([hidden]),.embyCatalog .browseContext{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
@@ -1417,4 +1420,19 @@ body:has(#overlay:not([hidden]) > .embyCatalog) nav#nav{display:none}
 .embyCatalog #embyBody .embyCount{margin:18px 0 8px}
 .embyCatalog #embyBody .loading{min-height:54vh;justify-content:center}
 .embyCatalog #embyBody .loading:before{content:'';width:24px;height:24px;border-radius:50%;border:2px solid #ffffff24;border-top-color:#f3aa99;animation:catalogSpin .9s linear infinite}
+.embyCatalog [data-browse-panel=sort]{position:absolute;inset:0 0 auto;margin:0;z-index:2}
+.embyCatalog [data-browse-panel=sort] .browseDismiss{position:absolute;inset:0 0 auto;width:100%;height:100vh;touch-action:none;background:transparent}
+.embyCatalog .browseSort{position:absolute;right:var(--edge);top:calc(env(safe-area-inset-top,0px) + 10px);width:min(232px,78vw);max-height:calc(100dvh - env(safe-area-inset-top,0px) - var(--b) - 30px);overflow:auto;overscroll-behavior:contain;padding:7px 0;border-radius:26px;background:#232329ed;border:1px solid #ffffff1a;box-shadow:0 12px 40px #0005;-webkit-backdrop-filter:blur(26px);backdrop-filter:blur(26px)}
+.embyCatalog .browseSort small{display:block;color:#ffffff99;font-size:14px;line-height:36px;font-weight:600;padding-left:40px;text-align:left}
+.embyCatalog .embyBrowseTools .browseSort button,.embyCatalog .embyBrowseTools .browseSort button[aria-pressed=true]{display:flex;align-items:center;width:100%;min-height:44px;padding:0 12px;text-align:left;border-radius:0;color:white;background:none;font-size:17px;font-weight:500}
+.embyCatalog .browseSort button span{width:28px;text-align:center;font-weight:700}
+.embyCatalog .embyBrowseTools .browseSort button:active{background:#ffffff15}
+.embyCatalog .embyGenreGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 9px;text-align:left}
+.embyCatalog .embyGenreTile{display:block;min-width:0;padding:0;background:none;text-align:left;color:#fff}
+.embyCatalog .embyGenreMosaic{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));width:100%;aspect-ratio:2/3;border-radius:12px;overflow:hidden;background:#ffffff12;gap:0}
+.embyCatalog .embyGenreMosaic img{width:100%;height:100%;object-fit:cover;min-width:0;min-height:0}
+.embyCatalog .embyGenreMosaic:has(img:only-child) img{grid-column:1/3;grid-row:1/3}
+.embyCatalog .embyGenreTile strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:6px;font-size:13px;line-height:18px}
+.embyCatalog .embyGenreMosaic:has(>img:nth-child(2):last-child) img{grid-row:1/3}
+.embyCatalog .embyGenreMosaic:has(>img:nth-child(3):last-child) img:first-child{grid-row:1/3}
 @keyframes catalogSpin{to{transform:rotate(360deg)}}
