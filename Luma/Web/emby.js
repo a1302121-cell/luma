@@ -60,10 +60,15 @@ function embySavedSort(id){
  return null;
 }
 // Emby Web 使用用户设置字典；有些版本只在浏览器内保存排序。
-// 没有可用的分库偏好时不发送排序参数，只勾选服务器默认。
+// 无有效偏好时按库类型回退；不写入用户手选。
 const embyInitialSorts=new Map();
-function embyBrowseSort(id){
- return embySavedSort(id)||embyInitialSorts.get(embySortSlot(id))||{sortBy:'',sortOrder:''};
+function embyBrowseSort(id,views=[]){
+ const preferred=embySavedSort(id)||embyInitialSorts.get(embySortSlot(id));
+ if(preferred)return preferred;
+ const view=views.find(v=>v.Id===id);
+ if(!view)return id?{sortBy:'',sortOrder:''}:{sortBy:'DateCreated',sortOrder:'Descending'};
+ const movies=String(view.CollectionType||'').toLowerCase()==='movies';
+ return {sortBy:movies?'PremiereDate':'DateCreated',sortOrder:'Descending'};
 }
 function embySortKey(value){
  if(value==='ProductionYear,PremiereDate,SortName')return 'PremiereDate';
@@ -222,7 +227,7 @@ function embySetProfile(profile){
  embyProfile={configured:profile?.configured===true,base:embyBase(profile?.base),
   userId:String(profile?.userId||profile?.user?.id||profile?.id||''),
   userName:String(profile?.userName||''),serverName:String(profile?.serverName||'')};
- if(previousKey&&previousKey!==embyHomeMemoryKey()){embyInitialSorts.clear();embySortResets.clear();embyHomeMemory=null;embyArtCache.clear();embyPreviewClear()}
+ if(previousKey&&previousKey!==embyHomeMemoryKey()){embyInitialSorts.clear();embyHomeMemory=null;embyArtCache.clear();embyPreviewClear()}
  embyProfileLoaded=true;
  const entry=$('#embyEntry');if(entry)entry.outerHTML=embyEntryLink();
  return embyProfile;
@@ -457,7 +462,7 @@ async function embyLoadViews(layer,preserveHome=false){
   else{
    if(initial)await initial;
    if(!embyValid(layer,seq,auth))return;
-   if(layer.libraryId)Object.assign(layer,embyBrowseSort(layer.libraryId));
+   if(layer.libraryId)Object.assign(layer,embyBrowseSort(layer.libraryId,layer.libraries));
    layer.loading=false;await embyLoadItems(layer);
   }
  }catch(error){
@@ -494,12 +499,12 @@ async function embyChooseLibrary(layer,id){
  if(cached)return embyRestoreBrowse(layer,cached);
  const view=layer.libraries.find(row=>row.Id===id);
  layer.parent=id;layer.title=view?.Name||'Emby 媒体库';
- layer.view={kind:'items'};layer.browseMode=embyFolderOnly(view)?'folders':'catalog';layer.type='';layer.genre='';layer.genreId='';layer.keyword='';Object.assign(layer,embyBrowseSort(id));layer.genres=[];layer.genreError='';layer.genreLoading=false;layer.stack=[];layer.scroll=0;
+ layer.view={kind:'items'};layer.browseMode=embyFolderOnly(view)?'folders':'catalog';layer.type='';layer.genre='';layer.genreId='';layer.keyword='';Object.assign(layer,embyBrowseSort(id,layer.libraries));layer.genres=[];layer.genreError='';layer.genreLoading=false;layer.stack=[];layer.scroll=0;
  return embyLoadItems(layer);
 }
 function embyRestoreBrowse(layer,state){
  Object.assign(layer,state,{loading:false,loadingMore:false,genreLoading:false});
- const sort=layer.libraryId?embyBrowseSort(layer.libraryId):null;
+ const sort=layer.libraryId?embyBrowseSort(layer.libraryId,layer.libraries):null;
  if(sort&&((layer.sortBy||'')!==sort.sortBy||(layer.sortOrder||'')!==sort.sortOrder)){
   Object.assign(layer,sort);
   if(layer.browseMode!=='genres'){layer.scroll=0;return embyLoadItems(layer)}
@@ -590,7 +595,7 @@ async function embyBack(layer){
 const EMBY_SHELF_SIZE=12;
 const EMBY_SHELF_FIELDS={EnableUserData:true,ImageTypeLimit:1,EnableImageTypes:'Primary,Backdrop,Logo',Fields:'DateCreated,Genres,RecursiveItemCount,Overview'};
 function embyFetchShelf(view){
- const folder=embyFolderOnly(view),sort=view?embyBrowseSort(view.Id):{sortBy:'DateCreated',sortOrder:'Descending'};
+ const folder=embyFolderOnly(view),sort=view?embyBrowseSort(view.Id,[view]):{sortBy:'DateCreated',sortOrder:'Descending'};
  return embyListing(`Users/${encodeURIComponent(embyUserId())}/Items?`+embyQuery({...EMBY_SHELF_FIELDS,
   ParentId:view?.Id,Recursive:!folder,IncludeItemTypes:folder?'':'Movie,Series,Video,MusicVideo',StartIndex:0,
   Limit:EMBY_SHELF_SIZE,EnableTotalRecordCount:true,SortBy:sort.sortBy,SortOrder:sort.sortOrder}));
@@ -617,34 +622,10 @@ function embyShareFirstPage(layer,body){
  }
 }
 // 快速返回或筛选中改排序：只补取缺失分区，同一槽位仅发一次。
-// 恢复默认时，曾在本机手选的库可能尚未读过账号设置。首页和列表等待同一请求。
-const embySortResets=new Map();
-function embyResetSort(layer){
- const id=layer.libraryId,slot=embySortSlot(id);
- if(!layer.sortBy&&(!slot||!embySavedSort(id)))return;
- if(slot){
-  embySortSession.set(slot,null);
-  try{localStorage.removeItem(slot)}catch(_){toast('排序仅本次有效，设备存储不可用')}
-  const view=layer.libraries?.find(row=>row.Id===id);
-  const flight=view&&!embySortResets.has(slot)&&embyReadInitialSorts([view]);
-  if(flight){
-   embySortResets.set(slot,flight);
-   flight.finally(()=>{if(embySortResets.get(slot)===flight)embySortResets.delete(slot)});
-  }
-  embyRefreshSortedShelf(id);
- }
- Object.assign(layer,embyBrowseSort(id),{scroll:0});
- return embyLoadItems(layer);
-}
 async function embyResolveShelf(layer,index,slot){
  slot.fetching=true;
  const auth=embyAuthSeq,seq=layer.seq,owner=embyHomeMemoryKey(),view=slot.view;
  let result;
- const reset=embySortResets.get(embySortSlot(view.Id));
- if(reset){
-  await reset;
-  if(!layers.includes(layer)||layer.seq!==seq||auth!==embyAuthSeq||owner!==embyHomeMemoryKey()||layer.homeShelves[index]!==slot)return;
- }
  try{result=embyShelfResult(view,await embyFetchShelf(view))}
  catch(_){result={view,items:[],total:null,loading:false,failed:true}}
  if(!layers.includes(layer)||layer.seq!==seq||auth!==embyAuthSeq||owner!==embyHomeMemoryKey()||layer.homeShelves[index]!==slot)return;
@@ -746,12 +727,12 @@ async function embyLoadPage(layer,more=false){
  if(!more){layer.items=[];layer.nextStart=0;layer.total=null;layer.hasMore=false}
  embyRender(layer);
  try{
-  if(!more&&layer.libraryId&&!layer.sortBy){
-   const flight=embySortResets.get(embySortSlot(layer.libraryId))||layers.find(h=>h.home===true&&h.libraries===layer.libraries)?.initialSortFlight;
+  if(!more&&layer.libraryId&&!embySavedSort(layer.libraryId)){
+   const flight=layers.find(h=>h.home===true&&h.libraries===layer.libraries)?.initialSortFlight;
    if(flight){
     await flight;
     if(!embyValid(layer,seq,auth))return;
-    Object.assign(layer,embyBrowseSort(layer.libraryId));
+    Object.assign(layer,embyBrowseSort(layer.libraryId,layer.libraries));
    }
   }
   const rootFolders=layer.browseMode==='folders'&&!layer.parent&&!layer.keyword&&!layer.type;
@@ -782,7 +763,7 @@ function embyOpenAll(layer,id='',folder=null,options={}){
  layer.scroll=popup.scrollTop;
  const browse={kind:'embyHome',home:false,viewsLoaded:true,libraries,libraryStates:new Map(),stack:[],
   parent:folder?.Id||id,libraryId:id,title:folder?.Name||view?.Name||'全部媒体',view:{kind:'items'},items:[],seq:0,scroll:0,
-  browseMode:folder||embyFolderOnly(view)?'folders':'catalog',type:'',keyword:'',genres:[],genreLoading:false,genreError:'',genre:'',genreId:'',...embyBrowseSort(id),...options};
+  browseMode:folder||embyFolderOnly(view)?'folders':'catalog',type:'',keyword:'',genres:[],genreLoading:false,genreError:'',genre:'',genreId:'',...embyBrowseSort(id,layer.libraries),...options};
  layers.push(browse);return embyLoadItems(browse);
 }
 function embyRecent(layer){
@@ -792,7 +773,6 @@ function embyRecent(layer){
 function embySort(layer,key){
  const row=EMBY_SORTS.find(item=>item[0]===key);
  if(!embyCurrent(layer)||layer.home!==false||layer.browseMode==='genres')return;
- if(key==='server')return embyResetSort(layer);
  if(!row)return;
  layer.sortOrder=embySortKey(layer.sortBy)===key?(layer.sortOrder==='Ascending'?'Descending':'Ascending'):row[1];
  layer.sortBy=key;layer.scroll=0;embySaveSort(layer);
@@ -801,7 +781,7 @@ function embySort(layer,key){
 function embyHomeIntro(){
  const server=escapeText(embyProfile.serverName||embyProfile.userName||'Emby');
  const rack='<svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.65" stroke-linecap="round"><rect x="3" y="4" width="18" height="6" rx="2.2"/><rect x="3" y="14" width="18" height="6" rx="2.2"/><path d="M6.5 7H7m-.5 10H7M15 7h2.5M15 17h2.5"/></svg>';
- return `<div class="embyHomeIntro">${act('back',icon('back',20),'embyHomeRound','返回')}<div class="embyServerBadge">${rack}<strong>${server}</strong></div>${act('embyOpenAll',icon('search',20),'embyHomeRound','搜索与浏览全部媒体')}</div>`;
+ return `<div class="embyHomeIntro">${act('back',icon('back',20),'embyHomeRound','返回')}<div class="embyServerBadge">${rack}<strong>${server}</strong></div>${act('embyOpenSearch',icon('search',20),'embyHomeRound','搜索与浏览全部媒体')}</div>`;
 }
 function embyHomeHero(items,layer){
  // 优先用近期上架的不同影片和剧集，有实图才生成焦点页，不用占位图冒充内容。
@@ -918,10 +898,10 @@ function embyGenreGrid(layer){
  return `<div class="embyGenreGrid">${layer.genres.map((row,i)=>`<button class="embyGenreTile" data-act="embyGenre:${encodeURIComponent(row.Id)}"><span class="embyGenreMosaic" data-mosaic="${i}">${embyMosaic(row)}</span><strong>${escapeText(row.Name||'未命名类型')}</strong></button>`).join('')}</div>`;
 }
 function embySortMenu(layer){
- const selected=embySortKey(layer.sortBy)||'server';
- const buttons=[['server','','服务器默认'],...EMBY_SORTS].map(([key,,label])=>{
+ const selected=embySortKey(layer.sortBy);
+ const buttons=EMBY_SORTS.map(([key,,label])=>{
   const active=selected===key;
-  const arrow=active&&key!=='server'?(layer.sortOrder==='Descending'?' ↓':' ↑'):'';
+  const arrow=active?(layer.sortOrder==='Descending'?' ↓':' ↑'):'';
   return act('embySort:'+key,`<span aria-hidden="true">${active?'✓':''}</span>${label}${arrow}`,'','','aria-pressed="'+active+'"');
  });
  return `<div data-browse-panel="sort" hidden><button type="button" class="browseDismiss" aria-label="收起排序"></button><div class="browseSort" role="group" aria-label="排序"><small>排序</small>${buttons.join('')}</div></div>`;
@@ -948,13 +928,14 @@ function embyBrowseHeader(layer){
   ${layer.keyword?`<div class="browseContext">${layer.keyword?act('embyClear','搜索：'+escapeText(layer.keyword)+' ×','','清空搜索'):''}</div>`:''}
  </div>`;
 }
-function embyBindBrowse(page){
+function embyBindBrowse(page,layer){
  const bar=page?.querySelector?.('.embyBrowseTools');if(!bar)return;
  const setPanel=key=>{
   bar.querySelectorAll('[data-browse-panel]').forEach(el=>el.hidden=el.dataset.browsePanel!==key);
   bar.querySelectorAll('[data-browse-toggle]').forEach(el=>el.setAttribute('aria-expanded',String(el.dataset.browseToggle===key)));
   if(key==='search')bar.querySelector('#embySearch')?.focus();
  };
+ if(layer.focusSearch){layer.focusSearch=false;setPanel('search')}
  bar.onclick=e=>{
   const button=e.target.closest('button');if(!button||button.type==='submit'&&!button.dataset.act)return;
   setPanel(button.getAttribute('aria-expanded')==='false'?button.dataset.browseToggle:null);
@@ -1018,9 +999,16 @@ function embyHomeLayer(layer){
   ${controls}<div id="embyBody" aria-live="${isHome?'off':'polite'}">${body}${!isHome&&layer.browseMode!=='genres'&&!layer.loading&&!layer.error?`<p class="hint embyCount">已显示 ${items.length} 项${layer.total!=null?'，共 '+layer.total+' 项':''}</p>`:''}${isHome?'':more}</div>
 </div>`;
  if(isHome&&popup.replaceChildren&&typeof document!=='undefined'&&document.createElement)embyPatchHome(layer,markup);
- else popup.innerHTML=markup;
+ else {
+  // 同一工具栏下只替换列表，避免首屏回包打断输入或中文组词。
+  const old=popup.querySelector?.('.embyCatalog'),bodyNode=old?.querySelector?.('#embyBody');
+  if(!isHome&&old?.__browseLayer===layer&&old.__browseHeader===controls&&bodyNode&&typeof document.createElement==='function'){
+   const stage=document.createElement('div');stage.innerHTML=markup;
+   bodyNode.replaceWith(stage.querySelector('#embyBody'));
+  }else popup.innerHTML=markup;
+ }
  const page=popup.querySelector?.('.embyPage');
- if(!isHome)embyBindBrowse(page);
+ if(!isHome&&page){page.__browseLayer=layer;page.__browseHeader=controls;embyBindBrowse(page,layer)}
  if(page)page.__detailOwner=embyHomeMemoryKey();
  const form=$('#embySearchForm');if(form)form.onsubmit=e=>{e.preventDefault();const field=$('#embySearch');field?.blur?.();embySearch(layer,field?.value||'')};
  if(isHome){popup.querySelectorAll?.('.embyShelfScroll').forEach(node=>{const key=node.dataset?.scrollKey;if(key&&shelfScroll.has(key)&&node.scrollLeft!==shelfScroll.get(key))node.scrollLeft=shelfScroll.get(key)});embyFocusBind(layer);embyPreviewAttach(layer)}

@@ -67,7 +67,7 @@ function profile(p,extra={}) {
 function home(p,extra={}) {
   const layer={kind:'embyHome',title:'Emby 媒体库',view:{kind:'items'},parent:'lib1',libraryId:'lib1',
     libraries:[{Id:'lib1',Name:'电影库',Type:'CollectionFolder'},{Id:'lib2',Name:'剧集库',Type:'CollectionFolder'}],
-    libraryStates:new Map(),items:[],stack:[],scroll:0,seq:0,browseMode:'catalog',type:'',keyword:'',viewsLoaded:true,...extra};
+    libraryStates:new Map(),items:[],stack:[],scroll:0,seq:0,browseMode:'catalog',type:'',keyword:'',viewsLoaded:true,sortBy:'DateCreated',sortOrder:'Descending',...extra};
   p.context.__layer=layer;p.run('layers.push(__layer)');return layer;
 }
 function detail(p,item,extra={}){
@@ -107,14 +107,14 @@ test('首页真实点击进入全部媒体，返回仍是原内容流；筛选�
   let html=p.el('#overlay').innerHTML;
   assert.match(html,/embyLibrary:lib1/);assert.doesNotMatch(html,/海报分类|embyBrowseTools|已显示 |加载更多|原生元数据/);
   assert.match(html,/embyHomeHero/);assert.match(html,/embyFocusArt[^>]+Images\/Backdrop\/0/);assert.doesNotMatch(html,/精选内容/);
-  assert.match(html,/embyHomeIntro/);assert.doesNotMatch(html,/embyType:Movie/);assert.doesNotMatch(html,/embySearchForm/);
+  assert.match(html,/class="embyHomeIntro"[^]*?data-act="embyOpenSearch"/);assert.doesNotMatch(html,/embyType:Movie/);assert.doesNotMatch(html,/embySearchForm/);
   assert.match(html,/embyItem:m1/);assert.match(html,/embyItem:s1/);assert.doesNotMatch(html,/embyPlay:m1/);
   assert.match(html,/继续/);assert.match(html,/★ 8.3/);assert.match(html,/embyOpenAll/);
   p.el('#overlay').scrollTop=270;p.click('embyOpenAll');
   assert.equal(p.run('layers.at(-1).home'),false);assert.equal(l.home,true);
   assert.equal(query(last(p).path).has('ParentId'),false);reply(p,{Items:[movie]});await settle();
   html=p.el('#overlay').innerHTML;
-  assert.match(html,/embyBrowseTools/);assert.match(html,/embyType:Movie/);assert.match(html,/embyType:Series/);assert.match(html,/embySearchForm/);
+  assert.match(html,/embyBrowseTools/);assert.match(html,/embyType:Movie/);assert.match(html,/embyType:Series/);assert.match(html,/data-browse-panel="search"[^>]*\bhidden\b/);assert.match(html,/embySearchForm/);
   p.click('back');assert.equal(p.run('layers.at(-1)===__layer'),true);assert.equal(p.el('#overlay').scrollTop,270);
   assert.match(p.el('#overlay').innerHTML,/embyHomeHero/);assert.doesNotMatch(p.el('#overlay').innerHTML,/embyBrowseTools/);
 });
@@ -736,7 +736,7 @@ test('分类：剧集题材异常重试、空结果与切库迟到响应隔离',
 test('分类：十项单选排序按参考顺序，文件名方向切换并保持分页',async()=>{
  const p=page(true,true);profile(p);const l=home(p,{home:false,sortBy:'SortName',sortOrder:'Ascending'});
  const keys=['SortName','DateCreated','PremiereDate','CommunityRating','CriticRating','OfficialRating','PlayCount','DatePlayed','Filename','Runtime'];
- assert.deepEqual([...p.context.embySortMenu(l).matchAll(/data-act="embySort:(\w+)"/g)].map(m=>m[1]),['server',...keys]);
+ assert.deepEqual([...p.context.embySortMenu(l).matchAll(/data-act="embySort:(\w+)"/g)].map(m=>m[1]),keys);
  for(const key of [...keys,'Filename','Filename']){
   p.click('embySort:'+key);assert.equal(query(last(p).path).get('SortBy'),key);assert.equal(query(last(p).path).get('StartIndex'),'0');
   reply(p,{Items:[movie],TotalRecordCount:3});await settle();const menu=p.context.embySortMenu(l);
@@ -762,6 +762,7 @@ function sortCheck187(message,by,order='Descending'){
 test('分库排序：发行日期首屏回填、重启恢复、方向与账号隔离',async()=>{
  const store=new Map(),{p,h,loaded}=sortPage187(store);await loaded;
  const sibling=h.homeShelves[1];p.click('embyLibrary:lib1');reply(p,{Items:[movie]});await settle();
+ p.click('embySort:Runtime');reply(p,{Items:[movie]});await settle();
  p.click('embySort:PremiereDate');sortCheck187(last(p),'PremiereDate');
  const rows=Array.from({length:15},(_,i)=>({...movie,Id:'sorted'+i,Name:'影片'+i}));
  reply(p,{Items:rows,TotalRecordCount:83});await settle();
@@ -771,7 +772,7 @@ test('分库排序：发行日期首屏回填、重启恢复、方向与账号�
  assert.equal(h.recentItems[0].Id,series.Id);assert.equal(p.context.embyFindItem(h,'sorted0').Id,'sorted0');
  assert.match(p.el('#overlay').innerHTML,/影片0/);
  const next=sortPage187(store);await next.loaded;
- sortCheck187(next.req.library('lib1'),'PremiereDate');assert.equal(query(next.req.library('lib2').path).has('SortBy'),false);sortCheck187(next.req.recent,'DateCreated');
+ sortCheck187(next.req.library('lib1'),'PremiereDate');sortCheck187(next.req.library('lib2'),'DateCreated');sortCheck187(next.req.recent,'DateCreated');
  const r=next.p;r.click('embyLibrary:lib1');sortCheck187(last(r),'PremiereDate');reply(r,{Items:rows});await settle();
  assert.match(r.context.embySortMenu(r.run('layers.at(-1)')),/发行日期 ↓/);
  r.click('embySort:PremiereDate');sortCheck187(last(r),'PremiereDate','Ascending');reply(r,{Items:[]});await settle();
@@ -812,7 +813,6 @@ async function prefFinish188({p,job}){
  await settle();const r=homeRequests(p);assert.equal(r.requests.length,2);
  reply(p,{Items:[movie]},r.library('lib1'));reply(p,{Items:[series]},r.library('lib2'));await job;return r;
 }
-function noSort188(req){const q=query(req.path);assert.equal(q.has('SortBy'),false);assert.equal(q.has('SortOrder'),false)}
 test('Emby 初始排序：新接口独立解析电影、剧集复合键，列表与首页、分页一致',async()=>{
  const env=await prefStart188(),{p,prefs,h}=env;
  const release='ProductionYear,PremiereDate,SortName';
@@ -820,7 +820,7 @@ test('Emby 初始排序：新接口独立解析电影、剧集复合键，列表
  const r=await prefFinish188(env);sortCheck187(r.library('lib1'),release);sortCheck187(r.library('lib2'),'CommunityRating,SortName','Ascending');
  assert.equal(p.context.embyReadInitialSorts(h.libraries),null);assert.equal(p.context.embySavedSort('lib1'),null);
  p.click('embyLibrary:lib1');sortCheck187(last(p),release);reply(p,{Items:[movie],TotalRecordCount:3});await settle();
- assert.match(p.context.embySortMenu(p.run('layers.at(-1)')),/发行日期 ↓/);
+ assert.match(p.context.embySortMenu(p.run('layers.at(-1)')),/发行日期 ↓/);selected189(p,'PremiereDate');
  p.click('embyMore');sortCheck187(last(p),release);reply(p,{Items:[]});await settle();
  p.click('embySort:PremiereDate');sortCheck187(last(p),'PremiereDate','Ascending');reply(p,{Items:[]});await settle();
  assert.equal(p.context.embyBrowseSort('lib1').sortOrder,'Ascending');
@@ -833,15 +833,21 @@ test('Emby 初始排序：旧服务端 CustomPrefs 回退，用户中途手选�
  reply(p,{CustomPrefs:{'lib1-1-videos-sortby':'SortName','lib1-1-videos-sortorder':'Ascending','lib2-1-series-sortby':'DateCreated','lib2-1-series-sortorder':'Ascending'}},old);
  const r=await prefFinish188(env);sortCheck187(r.library('lib1'),'Runtime');sortCheck187(r.library('lib2'),'DateCreated','Ascending');
 });
-test('Emby 初始排序：偏好缺失、非法及读取失败均不强制排序，也不假勾选',async()=>{
+test('Emby 初始排序：偏好缺失、非法及读取失败使用明确的分库默认排序',async()=>{
  for(const mode of ['empty','bad','failed','timeout']){
   const env=await prefStart188(),{p,prefs}=env;
   if(mode==='failed'){fail(p,'http_404',prefs);await settle();fail(p,'http_500',last(p))}
   else if(mode==='timeout')fail(p,'timeout',prefs);
   else reply(p,mode==='empty'?{}:{'lib1-1-videos-sortby':'Random','lib1-1-videos-sortorder':'Ascending','lib2-1-series-sortby':'PremiereDate','lib2-1-series-sortorder':'wrong'},prefs);
-  const r=await prefFinish188(env);noSort188(r.library('lib1'));noSort188(r.library('lib2'));
-  p.click('embyLibrary:lib1');noSort188(last(p));reply(p,{Items:[movie]});await settle();
-  selected189(p,'server');
+  const r=await prefFinish188(env);
+  for(const [id,by] of [['lib1','PremiereDate'],['lib2','DateCreated']]){
+   sortCheck187(r.library(id),by);
+   p.click('embyLibrary:'+id);sortCheck187(last(p),by);
+   reply(p,{Items:[movie],TotalRecordCount:3});await settle();selected189(p,by);
+   p.click('embyMore');sortCheck187(last(p),by);reply(p,{Items:[]});await settle();
+   p.click('back');
+  }
+  p.click('embyLibrary:lib1');reply(p,{Items:[movie]});await settle();
   p.click('embySort:SortName');sortCheck187(last(p),'SortName','Ascending');reply(p,{Items:[]});await settle();
  }
 });
@@ -851,7 +857,7 @@ test('Emby 初始排序：全部手选时跳过请求，账号切换丢弃迟到
  assert.equal(p.context.embyReadInitialSorts(views),null);
  profile(p,{userId:'u2'});const req=p.context.embyReadInitialSorts(views);assert.equal(last(p).path,'UserSettings/u2');
  profile(p,{userId:'u3'});reply(p,{'lib1-1-videos-sortby':'Runtime','lib1-1-videos-sortorder':'Descending'});await req;
- assert.equal(p.context.embyBrowseSort('lib1').sortBy,'');profile(p,{userId:'u2'});assert.equal(p.context.embyBrowseSort('lib1').sortBy,'');
+ assert.equal(p.context.embyBrowseSort('lib1',views).sortBy,'DateCreated');profile(p,{userId:'u2'});assert.equal(p.context.embyBrowseSort('lib1',views).sortBy,'DateCreated');
 });
 
 function selected189(p,key){
@@ -861,30 +867,19 @@ function selected189(p,key){
  assert.ok(html.includes('data-act="embySort:'+key+'"'));
  const btn=html.split('data-act="embySort:'+key+'"')[1].split('</button>')[0];
  assert.match(btn,/aria-pressed="true"[^>]*><span[^>]*>✓/);
- if(key==='server')assert.match(btn,/服务器默认$/);
+ assert.doesNotMatch(html,/data-act="embySort:server"|服务器默认/);
 }
-test('服务器默认：只清本库、恢复无参数分页、首页同步、退栈不复活旧排序',async()=>{
- const env=await prefStart188(),{p}=env,store=new Map();
- p.context.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
- reply(p,{},p.messages.find(m=>m.path==='UserSettings/u1'));await settle();await prefFinish188(env);
- p.click('embyLibrary:lib1');reply(p,{Items:[movie]});await settle();selected189(p,'server');
- p.click('embySort:PremiereDate');reply(p,{Items:[series]});await settle();selected189(p,'PremiereDate');
- assert.equal(store.size,1);p.run('layers.at(-1).stack.push(embySnapshot(layers.at(-1)))');
- p.click('embySort:server');noSort188(last(p));assert.equal(store.size,0);
- reply(p,{Items:[movie],TotalRecordCount:3});await settle();selected189(p,'server');
- p.click('embyMore');noSort188(last(p));reply(p,{Items:[]});await settle();
- p.run('embyBack(layers.at(-1))');noSort188(last(p));reply(p,{Items:[movie]});await settle();selected189(p,'server');
- assert.equal(p.run('layers[0].homeShelves.find(s=>s.view.Id==="lib1").items[0].Id'),movie.Id);
-});
-test('服务器默认：曾手选的库首次恢复时读取真实偏好，返回首页等待同一请求',async()=>{
- const p=page(true,true);profile(p);const l=home(p,{home:true,homeShelves:[]});
- l.homeShelves=l.libraries.map(view=>({view,items:[]}));
- p.context.localStorage.removeItem=()=>{};
- p.context.embySaveSort({libraryId:'lib1',sortBy:'Runtime',sortOrder:'Descending'});
- p.click('embyLibrary:lib1');reply(p,{Items:[movie]});await settle();
- p.click('embySort:server');const pref=last(p);assert.equal(pref.path,'UserSettings/u1');
- p.run('embyBack(layers.at(-1))');await settle();assert.equal(last(p),pref);
- reply(p,{'lib1-1-sortby':'CommunityRating,SortName','lib1-1-sortorder':'Ascending'},pref);await settle();
- sortCheck187(last(p),'CommunityRating,SortName','Ascending');reply(p,{Items:[movie]});await settle();
- p.click('embyLibrary:lib1');sortCheck187(last(p),'CommunityRating,SortName','Ascending');reply(p,{Items:[]});await settle();selected189(p,'CommunityRating');
+
+test('首页放大镜一次展开并聚焦，分类与全部媒体不自动聚焦',async()=>{
+ const {p,loaded}=sortPage187(new Map());await loaded;
+ assert.match(p.context.embyHomeIntro(),/data-act="embyOpenSearch"/);
+ let focused=0;const panel={dataset:{browsePanel:'search'},hidden:true};
+ p.el('#embySearch').focus=()=>focused++;
+ p.el('.embyBrowseTools').querySelectorAll=sel=>sel==='[data-browse-panel]'?[panel]:[];
+ p.click('embyOpenSearch');assert.equal(panel.hidden,false);assert.equal(focused,1);
+ reply(p,{Items:[]});await settle();assert.equal(focused,1);
+ for(const act of ['embyLibrary:lib1','embyOpenAll']){
+  p.run('embyBack(layers.at(-1))');panel.hidden=true;p.click(act);
+  assert.equal(focused,1);assert.equal(panel.hidden,true);reply(p,{Items:[]});await settle();
+ }
 });
