@@ -845,16 +845,22 @@ function embyFocusBind(layer){
  if(!popup.__embyIntroScrollBound){popup.addEventListener?.('scroll',embyUpdateIntro,{passive:true});popup.__embyIntroScrollBound=true}
  embyUpdateIntro();
  const rail=popup.querySelector?.('.embyFocusRail');
- if(!rail?.clientWidth||rail.children.length<2||rail.__focusBound)return;
+ if(!rail?.clientWidth||!rail.children.length||rail.__focusBound)return;
  rail.__focusBound=true;
+ if(rail.children.length===1){layer.focusIndex=0;return}
  const dots=popup.querySelectorAll('.embyFocusDots i');
- layer.focusIndex=Math.min(layer.focusIndex||0,rail.children.length-1);
+ // 返回时 heroMarkup 仍可能标着首张。恢复位置与切页都按同一个索引重置整组指示点。
+ function select(index){
+  layer.focusIndex=index;
+  dots.forEach((dot,i)=>dot.classList.toggle('on',i===index));
+ }
+ select(Math.max(0,Math.min(layer.focusIndex||0,rail.children.length-1)));
  rail.scrollLeft=rail.clientWidth*layer.focusIndex;
  rail.addEventListener('scroll',()=>{
-  if(!rail.clientWidth)return;
-  const index=Math.min(dots.length-1,Math.max(0,Math.round(rail.scrollLeft/rail.clientWidth)));
+  if(!rail.clientWidth||!rail.isConnected)return;
+  const index=Math.min(rail.children.length-1,Math.max(0,Math.round(rail.scrollLeft/rail.clientWidth)));
   if(index===layer.focusIndex)return;
-  dots[layer.focusIndex]?.classList.remove('on');dots[index]?.classList.add('on');layer.focusIndex=index;
+  select(index);
   rail.__warmArt?.(index);
  },{passive:true});
 }

@@ -948,3 +948,33 @@ test('首页放大镜一次展开并聚焦，分类与全部媒体不自动聚�
   assert.equal(focused,1);assert.equal(panel.hidden,true);reply(p,{Items:[]});await settle();
  }
 });
+
+function focusFixture193(count,index){
+ const p=page(),layer={focusIndex:index},rail=p.el('.embyFocusRail'),warm=[];
+ const dots=Array.from({length:count},(_,i)=>({on:i===0,classList:{toggle(name,on){assert.equal(name,'on');dots[i].on=on}}}));
+ p.el('#overlay').querySelectorAll=sel=>sel==='.embyFocusDots i'?dots:[];
+ Object.assign(rail,{children:Array(count),clientWidth:390,isConnected:true,__warmArt:i=>warm.push(i)});
+ const bind=()=>p.context.embyFocusBind(layer);
+ bind();
+ return {rail,layer,bind,warm,dots,lit:()=>dots.flatMap((dot,i)=>dot.on?[i]:[])};
+}
+test('首页末张返回：旧模板首点立即熄灭，往返滑动只亮当前点',()=>{
+ const {rail,layer,bind,warm,dots,lit}=focusFixture193(5,4);
+ assert.equal(rail.scrollLeft,1560);assert.deepEqual(lit(),[4]);
+ rail.events.scroll();assert.deepEqual(warm,[]);
+ dots[0].on=true;
+ for(const i of [3,2,4,0,1]){
+  rail.scrollLeft=390*i;rail.events.scroll();assert.equal(layer.focusIndex,i);assert.deepEqual(lit(),[i]);
+ }
+ assert.deepEqual(warm,[3,2,4,0,1]);
+ rail.scrollLeft=418;bind();assert.equal(rail.scrollLeft,418);
+ rail.isConnected=false;rail.scrollLeft=0;rail.events.scroll();assert.equal(layer.focusIndex,1);
+});
+test('首页轮播缩短、弹性越界及单图时索引不越界',()=>{
+ const {rail,layer,lit}=focusFixture193(3,4);
+ assert.equal(rail.scrollLeft,780);assert.deepEqual(lit(),[2]);
+ rail.scrollLeft=-240;rail.events.scroll();assert.deepEqual(lit(),[0]);
+ rail.scrollLeft=1300;rail.events.scroll();assert.equal(layer.focusIndex,2);assert.deepEqual(lit(),[2]);
+ const one=focusFixture193(1,4);assert.equal(one.layer.focusIndex,0);assert.equal(one.rail.events.scroll,undefined);
+ assert.equal(focusFixture193(0,0).rail.events.scroll,undefined);
+});
