@@ -736,7 +736,7 @@ test('分类：剧集题材异常重试、空结果与切库迟到响应隔离',
 test('分类：十项单选排序按参考顺序，文件名方向切换并保持分页',async()=>{
  const p=page(true,true);profile(p);const l=home(p,{home:false,sortBy:'SortName',sortOrder:'Ascending'});
  const keys=['SortName','DateCreated','PremiereDate','CommunityRating','CriticRating','OfficialRating','PlayCount','DatePlayed','Filename','Runtime'];
- assert.deepEqual([...p.context.embySortMenu(l).matchAll(/data-act="embySort:(\w+)"/g)].map(m=>m[1]),keys);
+ assert.deepEqual([...p.context.embySortMenu(l).matchAll(/data-act="embySort:(\w+)"/g)].map(m=>m[1]),['server',...keys]);
  for(const key of [...keys,'Filename','Filename']){
   p.click('embySort:'+key);assert.equal(query(last(p).path).get('SortBy'),key);assert.equal(query(last(p).path).get('StartIndex'),'0');
   reply(p,{Items:[movie],TotalRecordCount:3});await settle();const menu=p.context.embySortMenu(l);
@@ -841,7 +841,7 @@ test('Emby 初始排序：偏好缺失、非法及读取失败均不强制排序
   else reply(p,mode==='empty'?{}:{'lib1-1-videos-sortby':'Random','lib1-1-videos-sortorder':'Ascending','lib2-1-series-sortby':'PremiereDate','lib2-1-series-sortorder':'wrong'},prefs);
   const r=await prefFinish188(env);noSort188(r.library('lib1'));noSort188(r.library('lib2'));
   p.click('embyLibrary:lib1');noSort188(last(p));reply(p,{Items:[movie]});await settle();
-  assert.doesNotMatch(p.context.embySortMenu(p.run('layers.at(-1)')),/aria-pressed="true"/);
+  selected189(p,'server');
   p.click('embySort:SortName');sortCheck187(last(p),'SortName','Ascending');reply(p,{Items:[]});await settle();
  }
 });
@@ -852,4 +852,39 @@ test('Emby 初始排序：全部手选时跳过请求，账号切换丢弃迟到
  profile(p,{userId:'u2'});const req=p.context.embyReadInitialSorts(views);assert.equal(last(p).path,'UserSettings/u2');
  profile(p,{userId:'u3'});reply(p,{'lib1-1-videos-sortby':'Runtime','lib1-1-videos-sortorder':'Descending'});await req;
  assert.equal(p.context.embyBrowseSort('lib1').sortBy,'');profile(p,{userId:'u2'});assert.equal(p.context.embyBrowseSort('lib1').sortBy,'');
+});
+
+function selected189(p,key){
+ const html=p.context.embySortMenu(p.run('layers.at(-1)'));
+ assert.equal((html.match(/✓/g)||[]).length,1);
+ assert.equal((html.match(/aria-pressed="true"/g)||[]).length,1);
+ assert.ok(html.includes('data-act="embySort:'+key+'"'));
+ const btn=html.split('data-act="embySort:'+key+'"')[1].split('</button>')[0];
+ assert.match(btn,/aria-pressed="true"[^>]*><span[^>]*>✓/);
+ if(key==='server')assert.match(btn,/服务器默认$/);
+}
+test('服务器默认：只清本库、恢复无参数分页、首页同步、退栈不复活旧排序',async()=>{
+ const env=await prefStart188(),{p}=env,store=new Map();
+ p.context.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ reply(p,{},p.messages.find(m=>m.path==='UserSettings/u1'));await settle();await prefFinish188(env);
+ p.click('embyLibrary:lib1');reply(p,{Items:[movie]});await settle();selected189(p,'server');
+ p.click('embySort:PremiereDate');reply(p,{Items:[series]});await settle();selected189(p,'PremiereDate');
+ assert.equal(store.size,1);p.run('layers.at(-1).stack.push(embySnapshot(layers.at(-1)))');
+ p.click('embySort:server');noSort188(last(p));assert.equal(store.size,0);
+ reply(p,{Items:[movie],TotalRecordCount:3});await settle();selected189(p,'server');
+ p.click('embyMore');noSort188(last(p));reply(p,{Items:[]});await settle();
+ p.run('embyBack(layers.at(-1))');noSort188(last(p));reply(p,{Items:[movie]});await settle();selected189(p,'server');
+ assert.equal(p.run('layers[0].homeShelves.find(s=>s.view.Id==="lib1").items[0].Id'),movie.Id);
+});
+test('服务器默认：曾手选的库首次恢复时读取真实偏好，返回首页等待同一请求',async()=>{
+ const p=page(true,true);profile(p);const l=home(p,{home:true,homeShelves:[]});
+ l.homeShelves=l.libraries.map(view=>({view,items:[]}));
+ p.context.localStorage.removeItem=()=>{};
+ p.context.embySaveSort({libraryId:'lib1',sortBy:'Runtime',sortOrder:'Descending'});
+ p.click('embyLibrary:lib1');reply(p,{Items:[movie]});await settle();
+ p.click('embySort:server');const pref=last(p);assert.equal(pref.path,'UserSettings/u1');
+ p.run('embyBack(layers.at(-1))');await settle();assert.equal(last(p),pref);
+ reply(p,{'lib1-1-sortby':'CommunityRating,SortName','lib1-1-sortorder':'Ascending'},pref);await settle();
+ sortCheck187(last(p),'CommunityRating,SortName','Ascending');reply(p,{Items:[movie]});await settle();
+ p.click('embyLibrary:lib1');sortCheck187(last(p),'CommunityRating,SortName','Ascending');reply(p,{Items:[]});await settle();selected189(p,'CommunityRating');
 });

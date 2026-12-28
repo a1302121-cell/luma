@@ -60,7 +60,7 @@ function embySavedSort(id){
  return null;
 }
 // Emby Web 使用用户设置字典；有些版本只在浏览器内保存排序。
-// 没有可用的分库偏好时不发送排序参数，也不推断某个菜单项被选中。
+// 没有可用的分库偏好时不发送排序参数，只勾选服务器默认。
 const embyInitialSorts=new Map();
 function embyBrowseSort(id){
  return embySavedSort(id)||embyInitialSorts.get(embySortSlot(id))||{sortBy:'',sortOrder:''};
@@ -106,6 +106,9 @@ function embySaveSort(layer){
  const {libraryId:id,sortBy,sortOrder}=layer,slot=embySortSlot(id);if(!slot)return;
  const sort={sortBy,sortOrder};embySortSession.set(slot,sort);
  try{localStorage.setItem(slot,JSON.stringify(sort))}catch(_){toast('排序仅本次有效，设备存储不可用')}
+ embyRefreshSortedShelf(id);
+}
+function embyRefreshSortedShelf(id){
  embyHomeMemory=null;
  for(const home of layers){
   if(home.kind!=='embyHome'||home.home!==true)continue;
@@ -219,7 +222,7 @@ function embySetProfile(profile){
  embyProfile={configured:profile?.configured===true,base:embyBase(profile?.base),
   userId:String(profile?.userId||profile?.user?.id||profile?.id||''),
   userName:String(profile?.userName||''),serverName:String(profile?.serverName||'')};
- if(previousKey&&previousKey!==embyHomeMemoryKey()){embyInitialSorts.clear();embyHomeMemory=null;embyArtCache.clear();embyPreviewClear()}
+ if(previousKey&&previousKey!==embyHomeMemoryKey()){embyInitialSorts.clear();embySortResets.clear();embyHomeMemory=null;embyArtCache.clear();embyPreviewClear()}
  embyProfileLoaded=true;
  const entry=$('#embyEntry');if(entry)entry.outerHTML=embyEntryLink();
  return embyProfile;
@@ -496,8 +499,8 @@ async function embyChooseLibrary(layer,id){
 }
 function embyRestoreBrowse(layer,state){
  Object.assign(layer,state,{loading:false,loadingMore:false,genreLoading:false});
- const sort=embySavedSort(layer.libraryId);
- if(sort&&(layer.sortBy!==sort.sortBy||layer.sortOrder!==sort.sortOrder)){
+ const sort=layer.libraryId?embyBrowseSort(layer.libraryId):null;
+ if(sort&&((layer.sortBy||'')!==sort.sortBy||(layer.sortOrder||'')!==sort.sortOrder)){
   Object.assign(layer,sort);
   if(layer.browseMode!=='genres'){layer.scroll=0;return embyLoadItems(layer)}
  }
@@ -614,10 +617,34 @@ function embyShareFirstPage(layer,body){
  }
 }
 // 快速返回或筛选中改排序：只补取缺失分区，同一槽位仅发一次。
+// 恢复默认时，曾在本机手选的库可能尚未读过账号设置。首页和列表等待同一请求。
+const embySortResets=new Map();
+function embyResetSort(layer){
+ const id=layer.libraryId,slot=embySortSlot(id);
+ if(!layer.sortBy&&(!slot||!embySavedSort(id)))return;
+ if(slot){
+  embySortSession.set(slot,null);
+  try{localStorage.removeItem(slot)}catch(_){toast('排序仅本次有效，设备存储不可用')}
+  const view=layer.libraries?.find(row=>row.Id===id);
+  const flight=view&&!embySortResets.has(slot)&&embyReadInitialSorts([view]);
+  if(flight){
+   embySortResets.set(slot,flight);
+   flight.finally(()=>{if(embySortResets.get(slot)===flight)embySortResets.delete(slot)});
+  }
+  embyRefreshSortedShelf(id);
+ }
+ Object.assign(layer,embyBrowseSort(id),{scroll:0});
+ return embyLoadItems(layer);
+}
 async function embyResolveShelf(layer,index,slot){
  slot.fetching=true;
  const auth=embyAuthSeq,seq=layer.seq,owner=embyHomeMemoryKey(),view=slot.view;
  let result;
+ const reset=embySortResets.get(embySortSlot(view.Id));
+ if(reset){
+  await reset;
+  if(!layers.includes(layer)||layer.seq!==seq||auth!==embyAuthSeq||owner!==embyHomeMemoryKey()||layer.homeShelves[index]!==slot)return;
+ }
  try{result=embyShelfResult(view,await embyFetchShelf(view))}
  catch(_){result={view,items:[],total:null,loading:false,failed:true}}
  if(!layers.includes(layer)||layer.seq!==seq||auth!==embyAuthSeq||owner!==embyHomeMemoryKey()||layer.homeShelves[index]!==slot)return;
@@ -720,7 +747,7 @@ async function embyLoadPage(layer,more=false){
  embyRender(layer);
  try{
   if(!more&&layer.libraryId&&!layer.sortBy){
-   const flight=layers.find(h=>h.home===true&&h.libraries===layer.libraries)?.initialSortFlight;
+   const flight=embySortResets.get(embySortSlot(layer.libraryId))||layers.find(h=>h.home===true&&h.libraries===layer.libraries)?.initialSortFlight;
    if(flight){
     await flight;
     if(!embyValid(layer,seq,auth))return;
@@ -764,7 +791,9 @@ function embyRecent(layer){
 }
 function embySort(layer,key){
  const row=EMBY_SORTS.find(item=>item[0]===key);
- if(!embyCurrent(layer)||layer.home!==false||layer.browseMode==='genres'||!row)return;
+ if(!embyCurrent(layer)||layer.home!==false||layer.browseMode==='genres')return;
+ if(key==='server')return embyResetSort(layer);
+ if(!row)return;
  layer.sortOrder=embySortKey(layer.sortBy)===key?(layer.sortOrder==='Ascending'?'Descending':'Ascending'):row[1];
  layer.sortBy=key;layer.scroll=0;embySaveSort(layer);
  return embyLoadItems(layer);
@@ -889,9 +918,10 @@ function embyGenreGrid(layer){
  return `<div class="embyGenreGrid">${layer.genres.map((row,i)=>`<button class="embyGenreTile" data-act="embyGenre:${encodeURIComponent(row.Id)}"><span class="embyGenreMosaic" data-mosaic="${i}">${embyMosaic(row)}</span><strong>${escapeText(row.Name||'未命名类型')}</strong></button>`).join('')}</div>`;
 }
 function embySortMenu(layer){
- const buttons=EMBY_SORTS.map(([key,,label])=>{
-  const active=embySortKey(layer.sortBy)===key;
-  const arrow=active?(layer.sortOrder==='Descending'?' ↓':' ↑'):'';
+ const selected=embySortKey(layer.sortBy)||'server';
+ const buttons=[['server','','服务器默认'],...EMBY_SORTS].map(([key,,label])=>{
+  const active=selected===key;
+  const arrow=active&&key!=='server'?(layer.sortOrder==='Descending'?' ↓':' ↑'):'';
   return act('embySort:'+key,`<span aria-hidden="true">${active?'✓':''}</span>${label}${arrow}`,'','','aria-pressed="'+active+'"');
  });
  return `<div data-browse-panel="sort" hidden><button type="button" class="browseDismiss" aria-label="收起排序"></button><div class="browseSort" role="group" aria-label="排序"><small>排序</small>${buttons.join('')}</div></div>`;
