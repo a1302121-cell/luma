@@ -744,3 +744,54 @@ test('分类：十项单选排序按参考顺序，文件名方向切换并保�
  assert.match(p.context.embySortMenu(l),/文件名 ↓/);p.click('embyMore');const q=query(last(p).path);
  assert.equal(q.get('SortBy'),'Filename');assert.equal(q.get('SortOrder'),'Descending');assert.equal(q.get('StartIndex'),'1');reply(p,{Items:[]});await settle();
 });
+
+// 排序偏好与首页联动：使用独立页面模拟进程重建，检查真实桥接请求及返回后的分区数据。
+function sortPage187(store){
+ const p=page(true,true);profile(p);
+ p.context.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+ const h=home(p,{home:true,parent:'',libraryId:''});
+ const loaded=p.context.embyLoadHomeShelves(h),req=homeRequests(p);
+ reply(p,{Items:[]},req.resume);reply(p,{Items:[series]},req.recent);
+ reply(p,{Items:[movie]},req.library('lib1'));reply(p,{Items:[series]},req.library('lib2'));
+ return {p,h,loaded,req};
+}
+function sortCheck187(message,by,order='Descending'){
+ const q=query(message.path);assert.equal(q.get('SortBy'),by);assert.equal(q.get('SortOrder'),order);
+}
+test('分库排序：发行日期首屏回填、重启恢复、方向与账号隔离',async()=>{
+ const store=new Map(),{p,h,loaded}=sortPage187(store);await loaded;
+ const sibling=h.homeShelves[1];p.click('embyLibrary:lib1');reply(p,{Items:[movie]});await settle();
+ p.click('embySort:PremiereDate');sortCheck187(last(p),'PremiereDate');
+ const rows=Array.from({length:15},(_,i)=>({...movie,Id:'sorted'+i,Name:'影片'+i}));
+ reply(p,{Items:rows,TotalRecordCount:83});await settle();
+ const before=last(p);p.run('embyBack(layers.at(-1))');await settle();
+ assert.equal(last(p),before);assert.equal(h.homeShelves[1],sibling);
+ assert.deepEqual(plain(h.homeShelves[0].items),rows.slice(0,12));assert.equal(h.homeShelves[0].total,83);
+ assert.equal(h.recentItems[0].Id,series.Id);assert.equal(p.context.embyFindItem(h,'sorted0').Id,'sorted0');
+ assert.match(p.el('#overlay').innerHTML,/影片0/);
+ const next=sortPage187(store);await next.loaded;
+ sortCheck187(next.req.library('lib1'),'PremiereDate');sortCheck187(next.req.library('lib2'),'DateCreated');sortCheck187(next.req.recent,'DateCreated');
+ const r=next.p;r.click('embyLibrary:lib1');sortCheck187(last(r),'PremiereDate');reply(r,{Items:rows});await settle();
+ assert.match(r.context.embySortMenu(r.run('layers.at(-1)')),/发行日期 ↓/);
+ r.click('embySort:PremiereDate');sortCheck187(last(r),'PremiereDate','Ascending');reply(r,{Items:[]});await settle();
+ const reboot=sortPage187(store);await reboot.loaded;sortCheck187(reboot.req.library('lib1'),'PremiereDate','Ascending');
+ profile(reboot.p,{userId:'other'});assert.equal(reboot.p.context.embySavedSort('lib1'),null);
+ profile(reboot.p,{base:'https://other.test'});assert.equal(reboot.p.context.embySavedSort('lib1'),null);
+});
+test('分库排序：快速切换后立即返回，仅补取一次，旧请求不覆盖',async()=>{
+ const {p,h,loaded}=sortPage187(new Map());await loaded;
+ p.click('embyLibrary:lib1');reply(p,{Items:[movie]});await settle();
+ p.click('embySort:PremiereDate');const stale=last(p);p.click('embySort:CommunityRating');const pending=last(p);
+ const start=p.messages.length;p.run('embyBack(layers.at(-1))');await settle();p.context.embyHomeLayer(h);
+ const gets=p.messages.slice(start).filter(m=>m.kind==='embyGet');assert.equal(gets.length,1);
+ sortCheck187(gets[0],'CommunityRating');assert.equal(query(gets[0].path).get('ParentId'),'lib1');
+ reply(p,{Items:[{...movie,Id:'fresh'}]},gets[0]);await settle();reply(p,{Items:[movie]},pending);reply(p,{Items:[series]},stale);await settle();
+ assert.equal(h.homeShelves[0].items[0].Id,'fresh');assert.equal(p.context.embyHomeMemoryRead().homeShelves[0].items[0].Id,'fresh');
+});
+test('分库排序：筛选结果不污染首页，补取无筛选的全库首屏',async()=>{
+ const {p,h,loaded}=sortPage187(new Map());await loaded;
+ p.click('embyLibrary:lib1');reply(p,{Items:[movie]});await settle();
+ p.run("layers.at(-1).keyword='示例'");p.click('embySort:Runtime');const filtered=last(p);reply(p,{Items:[series]});await settle();
+ p.run('embyBack(layers.at(-1))');await settle();const req=last(p);assert.notEqual(req,filtered);sortCheck187(req,'Runtime');
+ assert.equal(query(req.path).has('SearchTerm'),false);reply(p,{Items:[movie]});await settle();assert.equal(h.homeShelves[0].items[0].Id,movie.Id);
+});
