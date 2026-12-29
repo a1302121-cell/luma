@@ -214,7 +214,10 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b
  case 'embyItem':{const l=layers.at(-1);if(l?.kind==='embyHome')embyOpenItem(l,embyActionValue(x));break}
  case 'embyPlay':{const l=layers.at(-1);if(['embyHome','embyDetail'].includes(l?.kind))embyPlay(l,embyActionValue(x));break}
  case 'embyLibrary':{const l=layers.at(-1);if(l?.kind==='embyHome')embyChooseLibrary(l,embyActionValue(x));break}
- case 'embyOpenSearch':{const l=layers.at(-1);if(l?.kind==='embyHome')embyOpenAll(l,'',null,{focusSearch:true});break}
+ case 'embyOpenSearch':{const l=layers.at(-1);if(l?.kind==='embyHome')embyOpenGlobalSearch(l);break}
+ case 'embyGlobalCancel':case 'embyGlobalClear':case 'embySearchFilter':case 'embySearchMore':case 'embySearchRetry':
+ case 'embySearchToggle':case 'embySearchEdit':case 'embySearchDelete':case 'embySearchHistoryClear':case 'embySearchRecent':
+  embyGlobalSearchAction(layers.at(-1),a,x);break;
  case 'embyOpenAll':{const l=layers.at(-1);if(l?.kind==='embyHome')embyOpenAll(l);break}
  case 'embyRecent':{const l=layers.at(-1);if(l?.kind==='embyHome')embyRecent(l);break}
  case 'embySort':{const l=layers.at(-1);if(l?.kind==='embyHome')embySort(l,embyActionValue(x));break}
@@ -263,7 +266,7 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b
  case 'rate':if(playing){v.playbackRate=+x;document.querySelectorAll('#tools button').forEach(btn=>btn.classList.toggle('on',btn===b))}break;
  case 'restart':if(playing){v.currentTime=0;attemptPlay(playing)}break;
  }});
-document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key==='Escape'){if(playing)leave();else if(layers.length)popLayer();}else if(e.key==='Enter'&&e.target.id==='query')e.target.blur()});
+document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key==='Escape'){if(layers.at(-1)?.searchMode&&(e.isComposing||e.keyCode===229||layers.at(-1).searchComposing))return;if(playing)leave();else if(layers.length)popLayer();}else if(e.key==='Enter'&&e.target.id==='query')e.target.blur()});
 // discovery.js renders once all page helpers are ready.
 
 // 左滑返回：iOS 习惯是从屏幕左缘往右滑。只在弹层上生效，
@@ -275,7 +278,7 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
  const TRIGGER=76;    // 横向位移超过这个值才返回
  const MAX_DRAG=60;   // 跟手位移上限，超出部分打折，避免整页飞出
  let sx=0,sy=0,dx=0,dy=0,tracking=false,armed=false,dragging=false,sliding=false,slideTimer=0,lastTouchAt=0;
- const blocked=t=>!!(t.closest&&t.closest('.scroll,.tmdbEpGrid,.embyFocusRail,.embyShelfScroll,.embyEpGrid,.embyEpCards,.embySeasons,.extRanges,select,input,textarea,.dots'));
+ const blocked=t=>!!(t.closest&&t.closest('.scroll,.tmdbEpGrid,.embyFocusRail,.embyShelfScroll,.embySearchRail,.embyEpGrid,.embyEpCards,.embySeasons,.extRanges,select,input,textarea,.dots'));
  const ease='transform .24s cubic-bezier(.32,.72,0,1),opacity .24s ease';
  let contentDrag=null,gestureLayer=null;
  function reset(withEase){

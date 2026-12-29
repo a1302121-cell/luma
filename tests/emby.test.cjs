@@ -34,6 +34,27 @@ function page(native = true, app = false) {
     // 模块 bridge 不启动永不结束的测试定时器；原生回复仍通过真实 modulePending 匹配。
     setTimeout(fn,ms){return ms>=6000?0:setTimeout(fn,ms)}
   });
+  // Model search form lifetime without pretending an innerHTML redraw preserves focus.
+  const host=el('#overlay'),document=context.document;
+  let overlayHTML='',searchNodes=null;
+  document.querySelector=sel=>searchNodes?.get(sel)||el(sel);
+  Object.defineProperty(host,'innerHTML',{get:()=>overlayHTML,set(value){
+    overlayHTML=value;searchNodes=null;host.firstElementChild=null;
+    if(document.activeElement?.searchInput)document.activeElement=null;
+    if(!value.includes('id="embyGlobalSearch"'))return;
+    searchNodes=new Map();
+    for(const sel of ['#embyGlobalSearch','#embyGlobalSearchForm','.embyGlobalClear','.embyGlobalFilters','#embyGlobalBody','.embySearchFooter']){
+      searchNodes.set(sel,{innerHTML:'',value:'',querySelectorAll:()=>[]});
+    }
+    const input=searchNodes.get('#embyGlobalSearch'),events=new Map();input.searchInput=true;
+    input.value=value.match(/id="embyGlobalSearch"[^>]+value="([^"]*)"/)[1];
+    input.addEventListener=(name,fn)=>events.set(name,fn);
+    input.emit=name=>events.get(name)?.();
+    input.focus=()=>{document.activeElement=input;input.focusCount=(input.focusCount||0)+1};
+    input.blur=()=>{if(document.activeElement===input)document.activeElement=null};
+    const buttons=['all','Movie','Series'].map(type=>({dataset:{act:'embySearchFilter:'+type},setAttribute(name,value){this[name]=value}}));
+    host.firstElementChild={querySelector:sel=>searchNodes.get(sel),querySelectorAll:sel=>sel==='.embyGlobalFilters button'?buttons:[]};
+  }});
   context.window=context;
   vm.runInContext(`
     function escapeText(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])}
@@ -935,18 +956,99 @@ function selected189(p,key){
  assert.doesNotMatch(html,/data-act="embySort:server"|服务器默认/);
 }
 
-test('首页放大镜一次展开并聚焦，分类与全部媒体不自动聚焦',async()=>{
- const {p,loaded}=sortPage187(new Map());await loaded;
- assert.match(p.context.embyHomeIntro(),/data-act="embyOpenSearch"/);
- let focused=0;const panel={dataset:{browsePanel:'search'},hidden:true};
- p.el('#embySearch').focus=()=>focused++;
- p.el('.embyBrowseTools').querySelectorAll=sel=>sel==='[data-browse-panel]'?[panel]:[];
- p.click('embyOpenSearch');assert.equal(panel.hidden,false);assert.equal(focused,1);
- reply(p,{Items:[]});await settle();assert.equal(focused,1);
- for(const act of ['embyLibrary:lib1','embyOpenAll']){
-  p.run('embyBack(layers.at(-1))');panel.hidden=true;p.click(act);
-  assert.equal(focused,1);assert.equal(panel.hidden,true);reply(p,{Items:[]});await settle();
+const searchGets=p=>p.messages.filter(msg=>msg.kind==='embyGet'&&query(msg.path).has('SearchTerm'));
+function searchFixture(){
+ const p=page(true,true);profile(p);const parent=home(p,{home:true,libraryId:'',parent:'',recentItems:[movie,series]});
+ const storage=new Map(),timers=new Map();let sequence=0;
+ p.context.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+ const {setTimeout,clearTimeout,document}=p.context;
+ p.context.setTimeout=(fn,ms)=>{if(ms!==420)return setTimeout(fn,ms);const id=++sequence;timers.set(id,fn);return id};
+ p.context.clearTimeout=id=>{if(typeof id==='number')timers.delete(id);else clearTimeout(id)};
+ const flush=()=>{for(const [id,fn] of timers){timers.delete(id);fn()}};
+ const input=()=>document.querySelector('#embyGlobalSearch');
+ const type=value=>{input().value=value;input().oninput({isComposing:false})};
+ const submit=()=>document.querySelector('#embyGlobalSearchForm').onsubmit({preventDefault(){}});
+ const body=()=>document.querySelector('#embyGlobalBody').innerHTML;
+ const footer=()=>document.querySelector('.embySearchFooter').innerHTML;
+ const host=p.el('#overlay');p.run('showLayer()');host.scrollTop=267;
+ p.click('embyOpenSearch');return {p,document,parent,storage,timers,flush,input,type,submit,body,footer,host};
+}
+
+test('首页独立搜索首次聚焦，不读全库；取消恢复首页，分类和全部媒体仍不自动聚焦',async()=>{
+ const {p,document,parent,input,host}=searchFixture();
+ assert.match(host.innerHTML,/embyGlobalSearchForm/);assert.doesNotMatch(host.innerHTML,/embyBrowseTools/);
+ assert.equal(input().focusCount,1);assert.equal(p.messages.length,0);
+ p.click('embyGlobalCancel');assert.equal(p.run('layers.at(-1)'),parent);assert.equal(host.scrollTop,267);
+ assert.equal(document.activeElement,null);assert.match(host.innerHTML,/embyStreamPage/);
+ for(const action of ['embyLibrary:lib1','embyOpenAll']){
+  p.click(action);assert.match(host.innerHTML,/data-browse-panel="search"[^>]*hidden/);
+  assert.doesNotMatch(host.innerHTML,/embyGlobalSearchForm/);assert.equal(document.activeElement,null);
+  reply(p,{Items:[]});await settle();p.click('back');
  }
+});
+
+test('全局搜索保护 IME 与 caret，420ms 防抖，提交立即，过期或清空不回填',async()=>{
+ const {p,document,flush,timers,input,type,submit,body}=searchFixture();const field=input();
+ field.emit('compositionstart');type('zhong');submit();flush();assert.equal(searchGets(p).length,0);
+ field.value='中文';field.emit('compositionend');assert.equal(searchGets(p).length,0);assert.equal(timers.size,1);
+ field.selectionStart=field.selectionEnd=1;flush();
+ assert.equal(query(searchGets(p).at(-1).path).get('SearchTerm'),'中文');assert.match(body(),/正在搜索/);
+ assert.equal(document.activeElement,field);assert.equal(input(),field);
+ reply(p,{Items:[movie]});await settle();assert.match(body(),/embyItem:m1/);
+ assert.equal(input(),field);assert.equal(document.activeElement,field);assert.equal(field.selectionEnd,1);
+ type('old');flush();const stale=searchGets(p).at(-1);
+ type('新 & 词');reply(p,{Items:[movie]},stale);await settle();assert.doesNotMatch(body(),/embyItem:m1/);
+ submit();assert.equal(timers.size,0);
+ const fresh=searchGets(p).at(-1);assert.equal(query(fresh.path).get('SearchTerm'),'新 & 词');assert.equal(document.activeElement,null);
+ p.click('embyGlobalClear');assert.equal(field.value,'');assert.equal(document.activeElement,field);
+ reply(p,{Items:[series]},fresh);await settle();assert.match(body(),/最近搜索/);assert.doesNotMatch(body(),/embyItem:s1/);
+ type('cancel me');const count=searchGets(p).length;p.click('embyGlobalCancel');flush();assert.equal(searchGets(p).length,count);
+});
+
+test('全局搜索分区与筛选、分页错误重试、详情返回及首屏错误和无结果',async()=>{
+ const {p,document,type,submit,input,body,footer,host}=searchFixture();type('电影');submit();
+ const q=query(searchGets(p).at(-1).path);
+ assert.equal(q.get('IncludeItemTypes'),'Movie,Series');assert.equal(q.get('Recursive'),'true');assert.equal(q.get('Limit'),'60');assert.equal(q.get('ParentId'),null);
+ reply(p,{Items:[movie,series],TotalRecordCount:4});await settle();
+ assert.match(body(),/data-search-type="Movie"/);assert.match(body(),/data-search-type="Series"/);
+ p.click('embySearchToggle:Movie');assert.match(body(),/class="embySearchGrid" data-search-rail="Movie"/);
+ p.click('embySearchMore');const next=searchGets(p).at(-1);assert.equal(query(next.path).get('StartIndex'),'2');
+ reply(p,'分页暂不可用',next,false);await settle();assert.match(footer(),/重试加载更多/);assert.match(body(),/embyItem:m1/);
+ p.click('embySearchRetry');assert.equal(query(searchGets(p).at(-1).path).get('StartIndex'),'2');
+ reply(p,{Items:[movie,{...series,Id:'s2'}],TotalRecordCount:4});await settle();
+ assert.match(body(),/embyItem:s2/);assert.doesNotMatch(footer(),/embySearchMore/);
+ p.click('embySearchFilter:Series');const filter=searchGets(p).at(-1);
+ assert.equal(query(filter.path).get('IncludeItemTypes'),'Series');assert.equal(query(filter.path).get('StartIndex'),'0');
+ reply(p,{Items:[series],TotalRecordCount:2},filter);await settle();assert.doesNotMatch(body(),/data-search-type="Movie"/);
+ p.click('embySearchMore');const pending=searchGets(p).at(-1);
+ const layer=p.run('layers.at(-1)');host.scrollTop=219;
+ const rail={dataset:{searchRail:'Series'},scrollLeft:98};host.querySelectorAll=sel=>sel==='.embySearchRail'?[rail]:[];
+ p.click('embyItem:s1');assert.equal(p.run('layers.at(-1).kind'),'embyDetail');
+ reply(p,{Items:[{...series,Id:'s3'}],TotalRecordCount:2},pending);await settle();
+ const count=searchGets(p).length;p.click('back');assert.equal(p.run('layers.at(-1)'),layer);
+ assert.equal(layer.keyword,'电影');assert.equal(layer.searchFilter,'Series');assert.equal(host.scrollTop,219);
+ assert.equal(layer.searchRails.Series,98);assert.equal(input().value,'电影');assert.equal(document.activeElement,null);
+ assert.equal(searchGets(p).length,count);assert.match(footer(),/embySearchMore/);assert.doesNotMatch(body(),/embyItem:s3/);
+ p.click('embySearchFilter:Movie');const failed=searchGets(p).at(-1);reply(p,'服务不可用',failed,false);await settle();
+ assert.match(body(),/embySearchRetry/);p.click('embySearchRetry');assert.equal(query(searchGets(p).at(-1).path).get('StartIndex'),'0');
+ reply(p,{Items:[],TotalRecordCount:0});await settle();assert.match(body(),/没有找到/);
+});
+
+test('全局搜索历史编辑、单删、清空，按服务器及账号独立',async()=>{
+ const {p,storage,type,submit,body}=searchFixture();
+ for(const term of ['含 & 符','第二条']){type(term);submit();reply(p,{Items:[]});await settle()}
+ p.click('embyGlobalClear');assert.match(body(),/含 &amp; 符/);assert.doesNotMatch(body(),/embySearchHistoryClear/);
+ p.click('embySearchEdit');assert.match(body(),/embySearchHistoryClear/);
+ p.click('embySearchDelete:'+encodeURIComponent('含 & 符'));assert.doesNotMatch(body(),/含 &amp; 符/);
+ p.click('embySearchEdit');p.click('embySearchRecent:'+encodeURIComponent('第二条'));
+ assert.equal(query(searchGets(p).at(-1).path).get('SearchTerm'),'第二条');
+ const old=searchGets(p).at(-1);p.click('embyGlobalCancel');profile(p,{userId:'u2'});p.click('embyOpenSearch');
+ assert.doesNotMatch(body(),/第二条/);reply(p,{Items:[movie]},old);await settle();assert.doesNotMatch(body(),/embyItem:m1/);
+ type('账号二');submit();reply(p,{Items:[]});await settle();p.click('embyGlobalCancel');
+ profile(p,{base:'https://other.test/emby'});p.click('embyOpenSearch');assert.doesNotMatch(body(),/第二条|账号二/);p.click('embyGlobalCancel');
+ profile(p);p.click('embyOpenSearch');assert.match(body(),/第二条/);assert.doesNotMatch(body(),/账号二/);
+ p.click('embySearchEdit');p.click('embySearchHistoryClear');assert.doesNotMatch(body(),/最近搜索/);
+ assert.deepEqual([...storage.values()],['["账号二"]']);
 });
 
 function focusFixture193(count,index){
