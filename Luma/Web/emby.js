@@ -169,7 +169,12 @@ async function embyPreviewSave(img,owner,auth){
   if(src.length<800000&&src.startsWith('data:image/jpeg;base64,'))localStorage.setItem(embyPreviewSlot,JSON.stringify({owner,at:Date.now(),src,card}));
  }catch(_){} // Storage quota / decode errors must never affect the live hero.
 }
-function embyPreviewAttach(layer){
+// Carry the decoded JPEG, not the old button or its click handler, across home renders.
+function embyReadyPreview(layer){
+ const img=popup.querySelector?.('.embyStreamPage .embyPreview.ready .embyPreviewArt');
+ return img?.__previewLayer===layer&&img.__previewAuth===embyAuthSeq&&img.complete&&img.naturalWidth?img:null;
+}
+function embyPreviewAttach(layer,previous){
  if(layer.focusIndex||layer.previewDone||!popup.querySelector)return;
  const host=popup.querySelector('.embyHomeHeroSkeleton,.embyFocusSlide');
  if(!host?.matches||host.querySelector('.embyPreview')||host.matches('.hasFocusArt,.embyImageFailed'))return;
@@ -177,7 +182,9 @@ function embyPreviewAttach(layer){
  const {Id,Name,Type,meta,rating}=row.card;
  const skeleton=host.matches('.embyHomeHeroSkeleton'),action='embyItem:'+encodeURIComponent(Id);
  const original=host.dataset.act,label=host.getAttribute('aria-label'),same=original===action;
- const preview=document.createElement(skeleton?'button':'span'),art=new Image();
+ const reuse=previous&&previous.src===row.src&&layer.previewOwner===row.owner&&layer.previewItem?.Id===Id;
+ const preview=document.createElement(skeleton?'button':'span'),art=reuse?previous:new Image();
+ art.__previewLayer=layer;art.__previewAuth=embyAuthSeq;
  preview.className='embyPreview'+(same?' sameHero':'');
  if(skeleton)preview.type='button';
  art.className='embyPreviewArt';art.alt='';art.__homeBound=true;
@@ -197,19 +204,25 @@ function embyPreviewAttach(layer){
  preview.__finish=()=>{
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   if(reduced||!preview.classList.contains('ready')){preview.__drop();return}
+  host.classList.add('embyArtRetained');
   // ease-out crosses half opacity around 89 ms. Switch the tap target with it.
   setTimeout(restore,89);setTimeout(preview.__drop,280);
  };
- art.onload=()=>{
+ const reveal=()=>{
   if(!preview.isConnected||host.matches('.hasFocusArt,.embyImageFailed'))return;
-  if(row.owner!==embyHomeMemoryKey()){preview.__drop();return}
+  if(art.__previewAuth!==embyAuthSeq||row.owner!==embyHomeMemoryKey()){preview.__drop();return}
   if(skeleton)host.removeAttribute('aria-hidden');
   layer.previewItem={Id,Name,Type};layer.previewOwner=row.owner;
   target.dataset.act=action;target.setAttribute('aria-label',Name);
+  // A transient :has(.embyPreview) alone would restart the section animation on removal.
+  host.closest('.embyHomeContentArrive')?.classList.remove('embyHomeContentArrive');
   preview.classList.add('ready');
  };
  art.onerror=()=>{if(!preview.isConnected)return;preview.__drop();layer.previewDone=true;if(embyPreviewRead()?.src===row.src)embyPreviewClear()};
- host.prepend(preview);art.src=row.src;
+ host.prepend(preview);
+ // Do not set src again: WebKit would hide the preview until another load event.
+ art.onload=reuse?null:reveal;
+ if(reuse)reveal();else art.src=row.src;
 }
 function embyHomeMemoryRead(){
  const key=embyHomeMemoryKey();
@@ -803,9 +816,47 @@ async function embyGlobalSearchLoad(layer,more=false){
  }
  layer.scroll=popup.scrollTop;embyRender(layer);
 }
+// A single-use handoff, scoped to this home layer. Keep only the visible, loaded
+// images. Other slides and pending requests use the regular image queue on return.
+const embySearchHeroFrames=new WeakMap();
+function embyKeepSearchHero(layer){
+ const owner=embyHomeMemoryKey(),page=popup.querySelector?.('.embyStreamPage');
+ if(!owner||page?.__detailOwner!==owner)return;
+ const index=layer.focusIndex||0,slide=page.querySelector('.embyFocusRail')?.children[index];
+ const ready=selector=>{
+  const img=slide?.querySelector(selector);
+  return img?.complete&&img.naturalWidth&&!img.hidden?img:null;
+ };
+ const art=slide?.classList.contains('hasFocusArt')&&ready('.embyFocusArt');
+ const preview=!art&&embyReadyPreview(layer);
+ if(!art&&!preview)return;
+ const logo=art&&ready('.embyFocusCopy.hasLogo>.embyFocusLogo');
+ // Drop all old handlers so the saved images don't retain a page or a queue.
+ for(const img of [preview,art,logo])if(img){
+  img.onload=img.onerror=img.__artStart=img.__artFinish=null;img.remove();
+ }
+ embySearchHeroFrames.set(layer,{owner,auth:embyAuthSeq,index,markup:layer.heroMarkup,art,logo,preview});
+}
+function embyRestoreSearchHero(layer){
+ const frame=embySearchHeroFrames.get(layer);if(!frame)return;
+ embySearchHeroFrames.delete(layer);
+ if(frame.owner!==embyHomeMemoryKey()||frame.auth!==embyAuthSeq||frame.index!==(layer.focusIndex||0))return;
+ if(frame.preview)return frame.preview;
+ if(!frame.markup||frame.markup!==layer.heroMarkup)return;
+ const slide=popup.querySelector('.embyFocusRail')?.children[frame.index];
+ const move=(img,selector)=>{
+  const target=slide?.querySelector(selector);
+  if(!img||!target||!img.naturalWidth||target.dataset.choices!==img.dataset.choices)return false;
+  target.replaceWith(img);return true;
+ };
+ if(!move(frame.art,'.embyFocusArt'))return;
+ slide.classList.add('hasFocusArt','embyArtRetained');
+ if(move(frame.logo,'.embyFocusLogo'))frame.logo.parentElement.classList.add('hasLogo');
+}
 function embyOpenGlobalSearch(layer){
  if(!embyCurrent(layer)||layer.home===false||!embyProfile?.configured)return;
  layer.scroll=popup.scrollTop;
+ embyKeepSearchHero(layer);
  const search={kind:'embyHome',home:false,searchMode:true,searchOwner:embySearchHistoryKey(),searchAuth:embyAuthSeq,searchFilter:'all',searchDraft:'',seq:0,focusSearch:true};
  embyResetSearch(search,'');layers.push(search);embyRender(search);
 }
@@ -1283,6 +1334,7 @@ function embyHomeLayer(layer){
  const markup=`<div class="page extLibrary embyPage ${isHome?'embyStreamPage':'embyCatalog'}">${isHome?embyHomeIntro():''}
   ${controls}<div id="embyBody" aria-live="${isHome?'off':'polite'}">${body}${!isHome&&layer.browseMode!=='genres'&&!layer.loading&&!layer.error?`<p class="hint embyCount">已显示 ${items.length} 项${layer.total!=null?'，共 '+layer.total+' 项':''}</p>`:''}${isHome?'':more}</div>
 </div>`;
+ const previousPreview=isHome&&embyReadyPreview(layer);
  if(isHome&&popup.replaceChildren&&typeof document!=='undefined'&&document.createElement)embyPatchHome(layer,markup);
  else {
   // 同一工具栏下只替换列表，避免首屏回包打断输入或中文组词。
@@ -1296,7 +1348,11 @@ function embyHomeLayer(layer){
  if(!isHome&&page){page.__browseLayer=layer;page.__browseHeader=controls;embyBindBrowse(page,layer)}
  if(page)page.__detailOwner=embyHomeMemoryKey();
  const form=$('#embySearchForm');if(form)form.onsubmit=e=>{e.preventDefault();const field=$('#embySearch');field?.blur?.();embySearch(layer,field?.value||'')};
- if(isHome){popup.querySelectorAll?.('.embyShelfScroll').forEach(node=>{const key=node.dataset?.scrollKey;if(key&&shelfScroll.has(key)&&node.scrollLeft!==shelfScroll.get(key))node.scrollLeft=shelfScroll.get(key)});embyFocusBind(layer);embyPreviewAttach(layer)}
+ if(isHome){
+  popup.querySelectorAll?.('.embyShelfScroll').forEach(node=>{const key=node.dataset?.scrollKey;if(key&&shelfScroll.has(key)&&node.scrollLeft!==shelfScroll.get(key))node.scrollLeft=shelfScroll.get(key)});
+  const preview=embyRestoreSearchHero(layer)||previousPreview;
+  embyFocusBind(layer);embyPreviewAttach(layer,preview);
+ }
  embyBindImages();
 }
 // Keep native replies only in memory. Direct URLs reuse WebKit's HTTP cache.
@@ -1314,7 +1370,8 @@ function embyRememberArt(key,src){
 function embyWarmRail(rail){
  if(rail.__warmArt)return;
  const arts=Array.from(rail.children,slide=>slide.querySelector('.embyFocusArt'));
- let current=Math.max(0,arts.findIndex(img=>img?.loading==='eager'));
+ const retained=arts.findIndex(img=>img?.__artDone);
+ let current=retained>=0?retained:Math.max(0,arts.findIndex(img=>img?.loading==='eager'));
  const start=(i,priority)=>{
   const img=arts[i];if(!img||img.__artDone)return;
   img.setAttribute('fetchpriority',priority);

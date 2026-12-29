@@ -1116,3 +1116,36 @@ test('第五版：跨关键词拒收旧分类计数，统计失败仍可翻页',
  p.click('embySearchMore');reply(p,{Items:[series],TotalRecordCount:2});await settle();assert.match(body(),/embyItem:s1/);
  assert.deepEqual(host.firstElementChild.querySelectorAll('.embyGlobalFilters button').map(b=>b.textContent),['全部 2','电影 1','剧集 1']);
 });
+test('首入仅交接同一首页、同一登录且已解码的预览',()=>{
+ const p=page();profile(p);const layer=home(p);
+ const img={__previewLayer:layer,__previewAuth:p.run('embyAuthSeq'),naturalWidth:720,complete:true};
+ p.el('#overlay').querySelector=()=>img;
+ const read=()=>p.run('embyReadyPreview(__layer)');
+ assert.equal(read(),img);assert.equal(p.run('embyReadyPreview({})'),null);
+ img.complete=false;assert.equal(read(),null);img.complete=true;
+ img.naturalWidth=0;assert.equal(read(),null);img.naturalWidth=720;
+ p.run('++embyAuthSeq');assert.equal(read(),null);
+});
+test('搜索返回复用当前页海报和标志一次，拒绝旧会话、不同位置和图片变更',()=>{
+ const p=page();profile(p);const layer=home(p,{heroMarkup:'original',focusIndex:1});
+ const saved=[],restored=[],classes=new Set(['hasFocusArt']);
+ const image=name=>({complete:true,naturalWidth:300,dataset:{choices:name},remove(){saved.push(name)},parentElement:{classList:{add:key=>classes.add(key)}}});
+ const art=image('poster'),logo=image('logo');
+ let incoming=false,poster='poster';
+ const slide={classList:{contains:k=>classes.has(k),add:(...keys)=>keys.forEach(k=>classes.add(k))},querySelector(sel){
+  const isArt=sel==='.embyFocusArt';
+  return incoming?{dataset:{choices:isArt?poster:'logo'},replaceWith:img=>restored.push(img)}:isArt?art:logo;
+ }};
+ const rail={children:[null,slide]},root={__detailOwner:p.run('embyHomeMemoryKey()'),querySelector:()=>rail};
+ p.el('#overlay').querySelector=sel=>sel==='.embyStreamPage'?root:sel==='.embyFocusRail'?rail:null;
+ function keep(){incoming=false;p.run('embyKeepSearchHero(__layer)');incoming=true}
+ function back(){p.run('embyRestoreSearchHero(__layer)')}
+ keep();assert.deepEqual(saved,['poster','logo']);back();back();assert.deepEqual(restored,[art,logo]);
+ assert.ok(classes.has('embyArtRetained')&&classes.has('hasLogo'));
+ keep();layer.focusIndex=0;back();layer.focusIndex=1;back();
+ keep();layer.heroMarkup='other';back();
+ keep();poster='new';back();poster='poster';
+ keep();p.run('++embyAuthSeq');back();
+ keep();profile(p,{userId:'other'});back();
+ assert.deepEqual(restored,[art,logo]);
+});
