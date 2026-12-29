@@ -753,7 +753,7 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyPage .bar{min-height:var(--ds-control-h);height:auto;padding:0 var(--ds-space-4);border-radius:var(--ds-radius-card);background:var(--ds-surface-glass);border:1px solid var(--ds-border-glass)}
 .page.embyPage .bar input{font-size:var(--ds-font-body)}
 .page.embyPage .bar button{width:var(--ds-control-sm);height:var(--ds-control-sm);border-radius:var(--ds-radius-pill)}
-.page.embyPage .hint,.page.embyPage .embyCount{font-size:var(--ds-font-meta);line-height:1.6;color:var(--ds-text-3)}
+.page.embyPage .hint{font-size:var(--ds-font-meta);line-height:1.6;color:var(--ds-text-3)}
 .page.embyPage .embyTile .poster{border-radius:var(--ds-radius-hero)}
 .page.embyPage .embyTile{text-align:center}
 .page.embyPage .embyTile strong{margin:var(--ds-space-2) 0 var(--ds-space-1);font-size:var(--ds-font-body);font-weight:var(--ds-weight-control);letter-spacing:0;text-align:center}
@@ -1416,7 +1416,11 @@ body:has(#overlay:not([hidden]) > .embyCatalog) nav#nav{display:none}
 .embyCatalog .poster .embyRating{color:#ffda85;background:#090a0cc9;left:5px;top:5px}
 .embyCatalog #embyBody .embyTile :is(strong,small){display:block;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;margin:6px 0 0;color:#fffffff0;font-size:13px;line-height:18px;font-weight:600}
 .embyCatalog #embyBody .embyTile small{margin:2px 0 0;min-height:16px;line-height:16px;font-size:12px;color:#ffffff91;font-weight:450}
-.embyCatalog #embyBody .embyCount{margin:18px 0 8px}
+.embyCatalog .embyPaging{display:flex;align-items:center;justify-content:center;gap:12px;min-height:52px}
+.embyCatalog .embyPaging .pill{min-height:44px}
+.embyCatalog .embyPagingBusy{box-sizing:border-box;width:18px;height:18px;border:2px solid #ffffff24;border-top-color:#f3aa99;border-radius:50%;opacity:0;animation:catalogSpin .9s linear infinite,embyPagingReveal .12s ease .25s forwards}
+@keyframes embyPagingReveal{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.embyCatalog .embyPagingBusy{animation:embyPagingReveal 1ms linear .25s forwards}}
 .embyCatalog #embyBody .loading{min-height:54vh;justify-content:center}
 .embyCatalog #embyBody .loading:before{content:'';width:24px;height:24px;border-radius:50%;border:2px solid #ffffff24;border-top-color:#f3aa99;animation:catalogSpin .9s linear infinite}
 .embyCatalog [data-browse-panel=sort]{position:absolute;inset:0 0 auto;margin:0;z-index:2}

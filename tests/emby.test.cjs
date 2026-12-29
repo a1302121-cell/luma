@@ -350,6 +350,45 @@ test('首页图片先绑定再请求，原生背景失败回落主图，已离�
   p.context.lumaExternalReply(last(p,'embyImage').token,ok);await old;assert.equal(fresh.src,choices[0].src);
 });
 
+function pagingFixture(){
+  const p=page();profile(p);
+  const layer=home(p,{home:false,items:[movie],nextStart:1,hasMore:true});
+  const root=p.el('#overlay'),marker=p.el('.embyPaging');marker.isConnected=true;
+  Object.assign(root,{clientHeight:700,scrollHeight:1400,removeEventListener(type,fn){if(this.events[type]===fn)delete this.events[type]}});
+  const bind=()=>p.context.embyAutoMore(p.el('.embyCatalog'),layer);
+  const requests=()=>p.messages.filter(m=>m.kind==='embyGet').length;
+  return {p,layer,root,bind,requests};
+}
+test('分类接近底部只续页一次，重复项去重，末页不再请求',async()=>{
+  const {p,layer,root,bind,requests}=pagingFixture();bind();
+  const scroll=root.events.scroll;root.scrollTop=279;scroll();assert.equal(requests(),0);
+  root.scrollTop=280;for(let i=0;i<10;i++)scroll();
+  assert.equal(requests(),1);assert.equal(query(last(p).path).get('StartIndex'),'1');
+  assert.match(p.context.embyPagingContent(layer),/embyPagingBusy/);
+  reply(p,{Items:[movie,{...movie,Id:'m2'}],TotalRecordCount:3});await settle();
+  assert.equal(layer.items.length,2);assert.equal(layer.hasMore,false);bind();scroll();
+  assert.equal(root.events.scroll,undefined);assert.equal(requests(),1);
+  assert.equal(p.context.embyPagingContent(layer),'');
+});
+test('短分类自动补页，失败保持已有卡片，手动重试沿用游标',async()=>{
+  const {p,layer,root,bind,requests}=pagingFixture();root.scrollHeight=670;bind();
+  await new Promise(resolve=>setTimeout(resolve,5));assert.equal(requests(),1);
+  reply(p,'offline',last(p),false);await settle();bind();
+  assert.equal(root.events.scroll,undefined);assert.equal(layer.items[0],movie);
+  assert.match(p.context.embyPagingContent(layer),/重试/);
+  const job=p.context.embyMore(layer);assert.equal(query(last(p).path).get('StartIndex'),'1');
+  reply(p,{Items:[],TotalRecordCount:100});await job;
+  assert.equal(requests(),2);assert.equal(layer.hasMore,false);assert.equal(layer.moreError,'');
+});
+test('分类切换丢弃旧回包，空列表和题材入口不绑定续页',async()=>{
+  const {p,layer,root,bind,requests}=pagingFixture();bind();root.scrollTop=500;root.events.scroll();
+  p.context.embyInvalidate(layer);layer.parent='lib2';layer.items=[];
+  reply(p,{Items:[{...movie,Id:'stale'}],TotalRecordCount:100});await settle();
+  assert.equal(layer.items.length,0);bind();assert.equal(root.events.scroll,undefined);
+  layer.items=[movie];layer.browseMode='genres';bind();assert.equal(root.events.scroll,undefined);
+  assert.equal(requests(),1);
+});
+
 test('递归分类使用 ParentId 类型搜索与 StartIndex Limit，超过 200 不封顶',async()=>{
   const p=page();profile(p);const l=home(p,{type:'Movie',keyword:'中文 & test'});
   const job=p.context.embyLoadItems(l);const first=last(p),q=query(first.path);
