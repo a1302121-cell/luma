@@ -106,28 +106,117 @@ function about(){return screenPage(pageHead('About','关于映屿','版本、片
 function lock(){document.body.classList.toggle('lock',!watch.hidden||!popup.hidden)}
 // 首帧就隔离「我的」，无需等待接口或图片。Emby 的转场与侧滑只移动内容。
 function isEmbySurface(layer){return layer?.kind==='embyHome'||layer?.kind==='embyDetail'}
-function showLayer(focus=false){
- const l=layers.at(-1),emby=isEmbySurface(l);
+// A two-page transition only for direct Emby home → catalog navigation.
+let embyCatalogFrame=null;
+function embyCatalogRoute(layer,home){
+ return layer?.kind==='embyHome'&&layer.home===false&&!layer.searchMode&&layer.browseMode==='catalog'&&home?.kind==='embyHome'&&home.home===true;
+}
+function embyCatalogOwned(frame){return frame&&frame.auth===embyAuthSeq&&frame.owner===embyHomeMemoryKey()}
+function embyCatalogHere(frame=embyCatalogFrame){return embyCatalogOwned(frame)&&layers.at(-1)===frame.layer&&layers.at(-2)===frame.home}
+function embyCatalogReduced(){return !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches}
+function embyCatalogStop(frame){
+ clearTimeout(frame.timer);frame.timer=0;frame.phase='';
+ popup.classList.remove('embyCatalogMoving');
+ frame.shell.classList.remove('embyCatalogVisible');
+ for(const node of [popup,frame.surface]){
+  node.style.removeProperty('--emby-catalog-duration');node.style.removeProperty('--emby-catalog-shift');
+ }
+}
+function embyCatalogDrop(frame){
+ embyCatalogStop(frame);popup.classList.remove('embyCatalogPilot');frame.shell.remove();
+ if(embyCatalogFrame===frame)embyCatalogFrame=null;
+}
+function embyCatalogCapture(layer,home){
+ const page=popup.querySelector?.(':scope > .embyStreamPage');
+ if(!page||!popup.before||!embyHomeMemoryKey()||embyCatalogReduced())return null;
+ const shell=document.createElement('div'),surface=document.createElement('div');
+ shell.className='embyCatalogUnderlay';shell.setAttribute('aria-hidden','true');
+ surface.className='embyCatalogHomeSurface';surface.inert=true;
+ const scroll=popup.scrollTop;
+ const rails=Array.from(page.querySelectorAll('.embyFocusRail,.embyShelfScroll'),node=>[node,node.scrollLeft]);
+ const body=page.querySelector('#embyBody');if(body)body.removeAttribute('id');
+ shell.append(surface);popup.before(shell);surface.append(page);surface.scrollTop=scroll;
+ for(const [node,x] of rails)node.scrollLeft=x;
+ return embyCatalogFrame={layer,home,page,body,scroll,rails,shell,surface,auth:embyAuthSeq,owner:embyHomeMemoryKey(),phase:'',timer:0};
+}
+function embyCatalogPlace(frame,x,duration=0){
+ popup.style.transition='';
+ popup.classList.remove('embyIn','embyBack','embySearchHomeBack');
+ const width=popup.clientWidth||window.innerWidth;
+ x=Math.min(width,Math.max(0,x));
+ popup.classList.add('embyCatalogMoving');frame.shell.classList.add('embyCatalogVisible');
+ popup.style.setProperty('--emby-catalog-shift',x+'px');
+ frame.surface.style.setProperty('--emby-catalog-shift',((x-width)*.33)+'px');
+ for(const node of [popup,frame.surface])node.style.setProperty('--emby-catalog-duration',duration+'ms');
+}
+function embyCatalogSettle(frame,phase,x,duration){
+ clearTimeout(frame.timer);frame.phase=phase;
+ embyCatalogPlace(frame,x,duration);
+ frame.timer=setTimeout(()=>{
+  if(embyCatalogFrame!==frame)return;
+  if(frame?.phase==='leaving'&&embyCatalogHere(frame))popLayer(true);
+  else {
+   const rerender=frame.pending&&embyCatalogHere(frame);
+   embyCatalogStop(frame);
+   if(rerender){frame.pending=false;frame.layer.scroll=popup.scrollTop;showLayer()}
+  }
+ },duration+25);
+}
+function embyCatalogReturn(frame){
+ if(!embyCatalogHere(frame)||frame.phase==='leaving')return;
+ if(embyCatalogReduced()){popLayer(true);return}
+ const width=popup.clientWidth||window.innerWidth;
+ const x=Math.max(0,popup.getBoundingClientRect().left);
+ embyCatalogPlace(frame,x);void popup.offsetWidth;
+ embyCatalogSettle(frame,'leaving',width,Math.max(145,Math.round(300*(1-x/width))));
+}
+function showLayer(focus=false,previous=null){
+ const l=layers.at(-1),emby=isEmbySurface(l),depth=layers.length;
+ let frame=embyCatalogFrame,restored=null,entering=false;
+ if(embyCatalogHere(frame)&&frame.phase==='dragging'){
+  frame.pending=true;return; // Keep the original touch target attached through the gesture.
+ }
+ if(frame){
+  if(!embyCatalogOwned(frame)||!layers.includes(frame.home)||!layers.includes(frame.layer)){
+   if(embyCatalogOwned(frame)&&l===frame.home&&previous===frame.layer){
+    restored=frame;
+    if(frame.body)frame.body.id='embyBody';
+    popup.replaceChildren(frame.page);popup.scrollTop=frame.scroll;
+    for(const [node,x] of frame.rails)node.scrollLeft=x;
+   }
+   embyCatalogDrop(frame);frame=null;
+  }else if(l!==frame.layer){embyCatalogStop(frame)}
+ }
+ if(!frame&&depth===layerDepth+1&&embyCatalogRoute(l,layers.at(-2))){
+  frame=embyCatalogCapture(l,layers.at(-2));entering=!!frame;
+ }
+ const preserveScroll=frame&&frame.layer===l&&frame.phase&&depth===layerDepth?popup.scrollTop:null;
+ popup.classList.toggle('embyCatalogPilot',embyCatalogHere(frame)&&!embyCatalogReduced());
  popup.classList.toggle('embySurface',emby);
- document.body.classList.toggle('embyDetailOpen',['embyDetail','jellyfinDetail'].includes(l?.kind));stopDiscovery();popup.hidden=!l;lock();if(!l){clearTimeout(layerAnimTimer);popup.classList.remove('embyIn','embyBack','layerIn','layerBack');popup.innerHTML='';layerDepth=0;cancelExternal();popup.style.transition='none';popup.style.transform='';popup.style.opacity='';requestAnimationFrame(()=>{popup.style.transition=''});return}
+ document.body.classList.toggle('embyDetailOpen',['embyDetail','jellyfinDetail'].includes(l?.kind));stopDiscovery();popup.hidden=!l;lock();if(!l){clearTimeout(layerAnimTimer);popup.classList.remove('embyIn','embyBack','embySearchHomeBack','layerIn','layerBack');popup.innerHTML='';layerDepth=0;cancelExternal();popup.style.transition='none';popup.style.transform='';popup.style.opacity='';requestAnimationFrame(()=>{popup.style.transition=''});return}
  // 打开新层前清掉上一次手势可能留下的位移，避免弹层停在半屏。
  if(!popup.dataset.sliding&&(popup.style.transform||popup.style.opacity)){popup.style.transition='none';popup.style.transform='';popup.style.opacity='';requestAnimationFrame(()=>{if(!popup.dataset.sliding)popup.style.transition=''})}
  // 层级变化时给一层轻量过渡：进入从右侧浮入，返回从左侧浮回，
  // 不再靠手势也显得连贯（手势滑出时由 app.js 末尾的动画负责，跳过这里）。
- const depth=layers.length;
- if(depth!==layerDepth&&!suppressLayerAnim){
+ if(entering||restored){
+  clearTimeout(layerAnimTimer);
+  popup.classList.remove('layerIn','layerBack','embyIn','embyBack','embySearchHomeBack');
+ }
+ if(depth!==layerDepth&&!suppressLayerAnim&&!entering&&!restored){
   const forward=depth>layerDepth;
-  popup.classList.remove('layerIn','layerBack','embyIn','embyBack');
+  popup.classList.remove('layerIn','layerBack','embyIn','embyBack','embySearchHomeBack');
   void popup.offsetWidth;
-  popup.classList.add(emby?(forward?'embyIn':'embyBack'):(forward?'layerIn':'layerBack'));
+  const searchReturn=!forward&&previous?.kind==='embyHome'&&previous.searchMode&&l.kind==='embyHome'&&l.home===true;
+  const back=searchReturn?'embySearchHomeBack':'embyBack';
+  popup.classList.add(emby?(forward?'embyIn':back):(forward?'layerIn':'layerBack'));
   // 动画结束后摘掉类（fill:both 的 transform 会常驻，盖住后续手势位移）；
   // 后台或被系统降级时 animationend 不触发，所以再加一个定时兜底。
   clearTimeout(layerAnimTimer);
-  layerAnimTimer=setTimeout(()=>popup.classList.remove('layerIn','layerBack','embyIn','embyBack'),300);
+  layerAnimTimer=setTimeout(()=>popup.classList.remove('layerIn','layerBack','embyIn','embyBack','embySearchHomeBack'),300);
  }
  suppressLayerAnim=false;
  layerDepth=depth; let {kind,id}=l;
- if(kind==='embyHome')embyHomeLayer(l);
+ if(kind==='embyHome')embyHomeLayer(l,restored?.page);
  if(kind==='embyDetail')embyDetailLayer(l);
  if(kind==='jellyfinHome')jellyfinHomeLayer(l);
  if(kind==='jellyfinDetail')jellyfinDetailLayer(l);
@@ -143,7 +232,12 @@ function showLayer(focus=false){
  if(kind==='group'){let c=collections[id];popup.innerHTML=`<div class="page group td">${header('主题片单')}${montage(c)}${list(c.ids,id)}</div>`}
  if(kind==='about')popup.innerHTML=about();
  if(kind==='resume')popup.innerHTML=resumePage(layers.at(-1));
- popup.scrollTop=l.scroll||0;
+ popup.scrollTop=preserveScroll??(l.scroll||0);
+ if(entering){
+  popup.style.transition='';
+  embyCatalogPlace(frame,popup.clientWidth||window.innerWidth);void popup.offsetWidth;
+  embyCatalogSettle(frame,'entering',0,325);
+ }
 }
 function refresh(){
  let l=layers.at(-1);if(l)l.scroll=popup.scrollTop;
@@ -164,12 +258,13 @@ document.addEventListener('submit',e=>{
 document.addEventListener('input',e=>{if(e.target.id==='query'){query=e.target.value;results();const cb=document.querySelector('.clearBtn');if(cb)cb.hidden=!query.trim()}});
 // 手势滑出时，popLayer 内部的进入动画要跳过，否则会叠加两次。
 function popLayer(quiet=false){
+ if(!quiet&&embyCatalogHere()){embyCatalogReturn(embyCatalogFrame);return}
  const previous=layers.pop();
  if(previous?.kind==='external'||previous?.kind==='externalDetail')cancelExternal();
  if(['jellyfinHome','jellyfinDetail'].includes(previous?.kind)&&typeof jellyfinInvalidate==='function')jellyfinInvalidate(previous);
  if(['embyHome','embyDetail'].includes(previous?.kind)&&typeof embyInvalidate==='function')embyInvalidate(previous);
  if(quiet)suppressLayerAnim=true;
- showLayer();
+ showLayer(false,previous);
 }
 // 动画结束就摘掉类，避免 fill:both 的 transform 常驻、盖住之后的内联手势位移。
 popup.addEventListener('animationend',e=>{
@@ -281,7 +376,7 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
  let sx=0,sy=0,dx=0,dy=0,tracking=false,armed=false,dragging=false,sliding=false,slideTimer=0,lastTouchAt=0;
  const blocked=t=>!!(t.closest&&t.closest('.scroll,.tmdbEpGrid,.embyFocusRail,.embyShelfScroll,.embySearchRail,.embyEpGrid,.embyEpCards,.embySeasons,.extRanges,select,input,textarea,.dots'));
  const ease='transform .24s cubic-bezier(.32,.72,0,1),opacity .24s ease';
- let contentDrag=null,gestureLayer=null;
+ let contentDrag=null,gestureLayer=null,gestureCatalog=null,moveX=0,moveAt=0,speed=0;
  function reset(withEase){
   if(sliding)return;
   host.classList.remove('layerIn','layerBack');
@@ -293,7 +388,12 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
   if(withEase)setTimeout(()=>{if(!dragging&&!sliding)target.style.transition=''},260);
  }
  // 手势被打断（多指、来电、下拉通知、触摸丢失等）时兜底复位，绝不让弹层停在半屏。
- function abortGesture(){tracking=false;armed=false;dragging=false;reset(true)}
+ function abortGesture(){
+  const frame=gestureCatalog||(embyCatalogHere()&&embyCatalogFrame.phase==='dragging'?embyCatalogFrame:null);gestureCatalog=null;
+  tracking=false;armed=false;dragging=false;
+  if(frame){if(embyCatalogHere(frame)&&frame.phase==='dragging')embyCatalogSettle(frame,'canceling',0,220);gestureLayer=null;return}
+  reset(true);
+ }
  host.addEventListener('touchstart',e=>{
   lastTouchAt=Date.now();
   if(e.touches.length!==1){
@@ -301,7 +401,12 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
    if(dragging||host.style.transform)abortGesture();
    tracking=false;return;
   }
+  if(embyCatalogHere()&&embyCatalogFrame.phase==='dragging'){abortGesture();return}
   const t=e.touches[0];
+  gestureCatalog=null;
+  const frame=embyCatalogHere()&&!embyCatalogReduced()?embyCatalogFrame:null;
+  if(frame?.phase){tracking=false;return}
+  gestureCatalog=frame;moveX=t.clientX;moveAt=lastTouchAt;speed=0;
   tracking=layers.length>0&&!sliding&&!blocked(e.target);
   if(!tracking)return;
   // 进场动画带 fill:both，会盖住内联 transform，先摘掉再跟手。
@@ -323,14 +428,23 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
    if(dx<=0)return;
    if(Math.abs(dx)>6){
     if(gestureLayer!==layers.at(-1)){tracking=false;return}
-    if(isEmbySurface(gestureLayer)){
-     host.classList.remove('embyIn','embyBack');
+    if(gestureCatalog){
+     if(!embyCatalogHere(gestureCatalog)||gestureCatalog.phase){tracking=false;return}
+     host.classList.remove('embyIn','embyBack','embySearchHomeBack');
+     gestureCatalog.phase='dragging';dragging=true;
+    }else if(isEmbySurface(gestureLayer)){
+     host.classList.remove('embyIn','embyBack','embySearchHomeBack');
      contentDrag=host.querySelector(':scope > .page');
      if(!contentDrag){tracking=false;return}
     }
-    dragging=true;(contentDrag||host).style.transition='none';
+    if(!gestureCatalog){dragging=true;(contentDrag||host).style.transition='none'}
    }
    else return;
+  }
+  if(gestureCatalog){
+   if(!embyCatalogHere(gestureCatalog)||gestureCatalog.phase!=='dragging'){tracking=false;dragging=false;gestureCatalog=null;return}
+   if(lastTouchAt>moveAt){speed=(t.clientX-moveX)/(lastTouchAt-moveAt);moveX=t.clientX;moveAt=lastTouchAt}
+   embyCatalogPlace(gestureCatalog,dx);return;
   }
   // 跟手：前半段 1:1，超过 MAX_DRAG 后减速，手感更接近系统返回。
   const shift=dx<=MAX_DRAG?dx:MAX_DRAG+(dx-MAX_DRAG)*.28;
@@ -345,9 +459,19 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
    tracking=false;return;
   }
   const t=e.changedTouches[0];
+  if(!t){abortGesture();return}
   const fx=t.clientX-sx,fy=t.clientY-sy;
   const wasDragging=dragging;
   tracking=false;armed=false;dragging=false;
+  if(gestureCatalog){
+   const frame=gestureCatalog;gestureCatalog=null;gestureLayer=null;
+   if(!wasDragging||!embyCatalogHere(frame)||frame.phase!=='dragging')return;
+   const width=host.clientWidth||window.innerWidth;
+   const far=fx>=Math.max(TRIGGER,width*.25),flick=fx>=24&&speed>.55&&Date.now()-moveAt<90;
+   if(Math.abs(fx)>Math.abs(fy)*1.2&&(far||flick))embyCatalogReturn(frame);
+   else embyCatalogSettle(frame,'canceling',0,220);
+   return;
+  }
   if(!wasDragging){reset(false);return}
   if(fx>TRIGGER&&Math.abs(fx)>Math.abs(fy)*1.2){
    // 详情、分类或首页直接退一层，不把外壳滑出；过期触摸不能误退新页面。
@@ -385,12 +509,17 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
  // 看门狗：不是手势进行中却残留位移/透明度（半屏、点不动），一律清掉。
  // 超过 1.2 秒没有新的触摸事件，说明手势已经中断（touchend 丢失），直接复位。
  const heal=()=>{
+  if(embyCatalogHere()&&embyCatalogFrame.phase==='dragging'&&Date.now()-lastTouchAt>2400){abortGesture();return}
   if(sliding&&host.hidden){sliding=false;delete host.dataset.sliding;clearTimeout(slideTimer);host.style.transform='';host.style.opacity='';return}
   if(!sliding&&(!dragging||Date.now()-lastTouchAt>1200)&&(contentDrag||host.style.transform||host.style.opacity)){abortGesture()}
  };
  const healTimer=setInterval(heal,600);
  // 单元测试在 Node 里跑，定时器不能阻止进程退出。
  if(healTimer&&healTimer.unref)healTimer.unref();
+ const interruptCatalog=()=>{if(gestureCatalog?.phase==='dragging')abortGesture()};
+ window.addEventListener('pageshow',interruptCatalog);
+ window.addEventListener('resize',interruptCatalog);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')interruptCatalog()});
  window.addEventListener('pageshow',heal);
  window.addEventListener('resize',heal);
  window.addEventListener('orientationchange',()=>setTimeout(heal,120));

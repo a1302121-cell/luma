@@ -1154,14 +1154,23 @@ function embyHomeHero(items,layer){
 }
 // Keep the original nodes (including decoded images and active scroll gestures)
 // for sections whose server data did not change during progressive loading.
-function embyPatchHome(layer,html){
+function embyPatchHome(layer,html,retainedPage){
  const template=document.createElement('template');template.innerHTML=html;
- const next=template.content.querySelector('.embyHomeContent');
+ let next=template.content.querySelector('.embyHomeContent');
  const current=popup.querySelector('.embyHomeContent');
  const key=node=>node.dataset.shelf?node.dataset.shelf+':'+node.dataset.scrollKey:node.className;
- const previous=current?.__homeOwner===layer?current:null;
+ let previous=current?.__homeOwner===layer?current:null;
+ const nextBody=template.content.querySelector('#embyBody');
+ const oldBody=retainedPage?.parentNode===popup&&retainedPage.querySelector('#embyBody');
+ if(!previous&&oldBody&&nextBody){
+  // The first home response may contain only loading markup and no content wrapper.
+  // Keep the captured page root, replacing only its body when the data arrives.
+  oldBody.replaceChildren(...nextBody.childNodes);
+  return;
+ }
  if(!next||!previous){
-  if(next){next.__homeOwner=layer;for(const node of next.children)node.__source=node.outerHTML}
+  const sections=next||nextBody;
+  if(sections){sections.__homeOwner=layer;for(const node of sections.children)node.__source=node.outerHTML}
   popup.replaceChildren(template.content);return;
  }
  const old=new Map(Array.from(previous.children,node=>[key(node),node]));
@@ -1223,8 +1232,11 @@ function embyHomeShelf(title,items,kind,action='',total=null,scrollKey=kind){
  return `<section class="embyShelf" data-shelf="${escapeText(kind)}" data-scroll-key="${escapeText(scrollKey)}">${embyShelfHeading(title,action,total)}<div class="embyShelfScroll" data-scroll-key="${escapeText(scrollKey)}">${cards}</div></section>`;
 }
 function embyHomeLoadingShelf(title,kind='library',count=4,scrollKey=kind){
- const shape=kind==='resume'?'embySkeletonResume':kind==='views'?'embySkeletonView':'embySkeletonPoster';
- const cards=Array.from({length:count},()=>`<span class="embySkeleton ${shape}"></span>`).join('');
+ const shape=kind==='views'?'embySkeletonView':'embySkeletonPoster';
+ const card=kind==='resume'
+  ?'<div class="embyHomeTile"><span class="embySkeleton embySkeletonResume"></span><strong></strong><small></small></div>'
+  :`<span class="embySkeleton ${shape}"></span>`;
+ const cards=card.repeat(count);
  return `<section class="embyShelf embyLoadingShelf" data-shelf="${escapeText(kind)}" data-scroll-key="${escapeText(scrollKey)}" aria-hidden="true"><h2 class="embyShelfTitle"><strong>${escapeText(title)}</strong></h2><div class="embyShelfScroll" data-scroll-key="${escapeText(scrollKey)}">${cards}</div></section>`;
 }
 function embyHomeViews(libraries,shelves){
@@ -1295,7 +1307,7 @@ function embyBindBrowse(page,layer){
   setPanel(button.getAttribute('aria-expanded')==='false'?button.dataset.browseToggle:null);
  };
 }
-function embyHomeLayer(layer){
+function embyHomeLayer(layer,retainedPage){
  if(!embyCurrent(layer))return;
  if(!native||!embyProfile?.configured){
   popup.innerHTML=`<div class="page embyLoginPage">${header('Emby')}<div class="about"><p>${!native?'网页预览不能连接 Emby，请在 iPhone 应用里登录自己的 Emby 服务器。':'连接自己的 Emby 服务器，浏览电影、剧集与分季。无需 TMDB 密钥，元数据直接来自 Emby。'}</p></div>
@@ -1354,7 +1366,7 @@ function embyHomeLayer(layer){
   ${controls}<div id="embyBody" aria-live="${isHome?'off':'polite'}">${body}${!isHome&&layer.browseMode!=='genres'&&!layer.loading&&!layer.error?`<p class="hint embyCount">已显示 ${items.length} 项${layer.total!=null?'，共 '+layer.total+' 项':''}</p>`:''}${isHome?'':more}</div>
 </div>`;
  const previousPreview=isHome&&embyReadyPreview(layer);
- if(isHome&&popup.replaceChildren&&typeof document!=='undefined'&&document.createElement)embyPatchHome(layer,markup);
+ if(isHome&&popup.replaceChildren&&typeof document!=='undefined'&&document.createElement)embyPatchHome(layer,markup,retainedPage);
  else {
   // 同一工具栏下只替换列表，避免首屏回包打断输入或中文组词。
   const old=popup.querySelector?.('.embyCatalog'),bodyNode=old?.querySelector?.('#embyBody');

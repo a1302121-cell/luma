@@ -148,8 +148,11 @@ test('Emby 首入、分类、详情和返回只标记内容动画，退出后恢
   host.classList.add=(...names)=>names.forEach(n=>classes.add(n));
   host.classList.remove=(...names)=>names.forEach(n=>classes.delete(n));
   host.classList.toggle=(name,yes)=>yes?classes.add(name):classes.delete(name);
-  const motion=()=>[...classes].filter(n=>/^(layer|emby)(In|Back)$/.test(n));
+  const motion=()=>[...classes].filter(n=>/^(layer|emby|embySearchHome)(In|Back)$/.test(n));
   p.run('showLayer()');assert.deepEqual(motion(),['embyIn']);assert.ok(classes.has('embySurface'));
+  p.click('embyOpenSearch');assert.deepEqual(motion(),['embyIn']);
+  p.click('embyGlobalCancel');assert.deepEqual(motion(),['embySearchHomeBack']);
+  p.run('showLayer()');assert.deepEqual(motion(),['embySearchHomeBack']);
   for(const action of ['embyLibrary:lib1','embyLibrary:lib2','embyOpenAll']){
     host.scrollTop=230;p.click(action);
     assert.deepEqual(motion(),['embyIn']);assert.match(host.innerHTML,/embyCatalog/);
@@ -959,6 +962,16 @@ function selected189(p,key){
 }
 
 const searchGets=p=>p.messages.filter(msg=>msg.kind==='embyGet'&&query(msg.path).has('SearchTerm'));
+test('继续观看骨架预留片名和进度行，其他分区不增加占位或点击目标',()=>{
+ const p=page(true,true);
+ const html=p.context.embyHomeLoadingShelf('继续观看','resume',3);
+ assert.equal((html.match(/class="embyHomeTile"/g)||[]).length,3);
+ assert.equal((html.match(/<strong><\/strong><small><\/small>/g)||[]).length,3);
+ assert.match(html,/aria-hidden="true"/);
+ assert.doesNotMatch(html,/data-act|<button/);
+ for(const kind of ['views','recent','library'])assert.doesNotMatch(p.context.embyHomeLoadingShelf('',kind),/embyHomeTile|<small/);
+});
+
 function searchFixture(){
  const p=page(true,true);profile(p);const parent=home(p,{home:true,libraryId:'',parent:'',recentItems:[movie,series]});
  const storage=new Map(),timers=new Map();let sequence=0;
