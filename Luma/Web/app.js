@@ -216,7 +216,7 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b
  case 'embyLibrary':{const l=layers.at(-1);if(l?.kind==='embyHome')embyChooseLibrary(l,embyActionValue(x));break}
  case 'embyOpenSearch':{const l=layers.at(-1);if(l?.kind==='embyHome')embyOpenGlobalSearch(l);break}
  case 'embyGlobalCancel':case 'embyGlobalClear':case 'embySearchFilter':case 'embySearchMore':case 'embySearchRetry':
- case 'embySearchToggle':case 'embySearchEdit':case 'embySearchDelete':case 'embySearchHistoryClear':case 'embySearchRecent':
+ case 'embySearchEdit':case 'embySearchDelete':case 'embySearchHistoryClear':case 'embySearchRecent':
   embyGlobalSearchAction(layers.at(-1),a,x);break;
  case 'embyOpenAll':{const l=layers.at(-1);if(l?.kind==='embyHome')embyOpenAll(l);break}
  case 'embyRecent':{const l=layers.at(-1);if(l?.kind==='embyHome')embyRecent(l);break}

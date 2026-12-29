@@ -46,6 +46,8 @@ function page(native = true, app = false) {
     for(const sel of ['#embyGlobalSearch','#embyGlobalSearchForm','.embyGlobalClear','.embyGlobalFilters','#embyGlobalBody','.embySearchFooter']){
       searchNodes.set(sel,{innerHTML:'',value:'',querySelectorAll:()=>[]});
     }
+    const choices=[{},{}];
+    searchNodes.set('.embySearchConfirm',{open:false,querySelectorAll:()=>choices,showModal(){this.open=true},close(){this.open=false}});
     const input=searchNodes.get('#embyGlobalSearch'),events=new Map();input.searchInput=true;
     input.value=value.match(/id="embyGlobalSearch"[^>]+value="([^"]*)"/)[1];
     input.addEventListener=(name,fn)=>events.set(name,fn);
@@ -976,7 +978,7 @@ function searchFixture(){
 
 test('首页独立搜索首次聚焦，不读全库；取消恢复首页，分类和全部媒体仍不自动聚焦',async()=>{
  const {p,document,parent,input,host}=searchFixture();
- assert.match(host.innerHTML,/embyGlobalSearchForm/);assert.doesNotMatch(host.innerHTML,/embyBrowseTools/);
+ assert.match(host.innerHTML,/embySearchBack[^]*<form id="embyGlobalSearchForm"/);assert.doesNotMatch(host.innerHTML,/embySearchCancel/);assert.match(host.innerHTML,/搜索全部媒体库/);assert.match(document.querySelector('#embyGlobalBody').innerHTML,/暂无搜索记录/);assert.doesNotMatch(host.innerHTML,/embyBrowseTools/);
  assert.equal(input().focusCount,1);assert.equal(p.messages.length,0);
  p.click('embyGlobalCancel');assert.equal(p.run('layers.at(-1)'),parent);assert.equal(host.scrollTop,267);
  assert.equal(document.activeElement,null);assert.match(host.innerHTML,/embyStreamPage/);
@@ -1010,16 +1012,22 @@ test('全局搜索分区与筛选、分页错误重试、详情返回及首屏�
  const q=query(searchGets(p).at(-1).path);
  assert.equal(q.get('IncludeItemTypes'),'Movie,Series');assert.equal(q.get('Recursive'),'true');assert.equal(q.get('Limit'),'60');assert.equal(q.get('ParentId'),null);
  reply(p,{Items:[movie,series],TotalRecordCount:4});await settle();
- assert.match(body(),/data-search-type="Movie"/);assert.match(body(),/data-search-type="Series"/);
- p.click('embySearchToggle:Movie');assert.match(body(),/class="embySearchGrid" data-search-rail="Movie"/);
+ assert.match(body(),/data-search-type="Movie"/);assert.match(body(),/data-search-type="Series"/);assert.match(body(),/class="embySearchRail" data-search-rail="Movie"/);
+ const filters=()=>host.firstElementChild.querySelectorAll('.embyGlobalFilters button');
+ const subtotal=searchGets(p).at(-1);
+ assert.equal(query(subtotal.path).get('IncludeItemTypes'),'Movie');assert.equal(query(subtotal.path).get('Limit'),'1');
+ reply(p,{Items:[movie],TotalRecordCount:1},subtotal);await settle();
+ const totals=()=>filters().map(button=>button.textContent);
+ assert.deepEqual(totals(),['全部 4','电影 1','剧集 3']);
  p.click('embySearchMore');const next=searchGets(p).at(-1);assert.equal(query(next.path).get('StartIndex'),'2');
  reply(p,'分页暂不可用',next,false);await settle();assert.match(footer(),/重试加载更多/);assert.match(body(),/embyItem:m1/);
  p.click('embySearchRetry');assert.equal(query(searchGets(p).at(-1).path).get('StartIndex'),'2');
- reply(p,{Items:[movie,{...series,Id:'s2'}],TotalRecordCount:4});await settle();
- assert.match(body(),/embyItem:s2/);assert.doesNotMatch(footer(),/embySearchMore/);
- p.click('embySearchFilter:Series');const filter=searchGets(p).at(-1);
- assert.equal(query(filter.path).get('IncludeItemTypes'),'Series');assert.equal(query(filter.path).get('StartIndex'),'0');
- reply(p,{Items:[series],TotalRecordCount:2},filter);await settle();assert.doesNotMatch(body(),/data-search-type="Movie"/);
+ reply(p,{Items:[{...series,Id:'s2'}],TotalRecordCount:4});await settle();
+ assert.match(body(),/embyItem:s2/);assert.match(footer(),/embySearchMore/);
+ const before=searchGets(p).length;
+ p.click('embySearchFilter:Series');assert.equal(searchGets(p).length,before);
+ assert.deepEqual(totals(),['全部 4','电影 1','剧集 3']);
+ assert.doesNotMatch(body(),/data-search-type="Movie"/);assert.match(body(),/class="embySearchGrid" data-search-rail="Series"/);
  p.click('embySearchMore');const pending=searchGets(p).at(-1);
  const layer=p.run('layers.at(-1)');host.scrollTop=219;
  const rail={dataset:{searchRail:'Series'},scrollLeft:98};host.querySelectorAll=sel=>sel==='.embySearchRail'?[rail]:[];
@@ -1029,7 +1037,7 @@ test('全局搜索分区与筛选、分页错误重试、详情返回及首屏�
  assert.equal(layer.keyword,'电影');assert.equal(layer.searchFilter,'Series');assert.equal(host.scrollTop,219);
  assert.equal(layer.searchRails.Series,98);assert.equal(input().value,'电影');assert.equal(document.activeElement,null);
  assert.equal(searchGets(p).length,count);assert.match(footer(),/embySearchMore/);assert.doesNotMatch(body(),/embyItem:s3/);
- p.click('embySearchFilter:Movie');const failed=searchGets(p).at(-1);reply(p,'服务不可用',failed,false);await settle();
+ p.click('embySearchFilter:Movie');assert.deepEqual(totals(),['全部 4','电影 1','剧集 3']);assert.equal(footer(),'');type('其他');submit();const failed=searchGets(p).at(-1);reply(p,'服务不可用',failed,false);await settle();
  assert.match(body(),/embySearchRetry/);p.click('embySearchRetry');assert.equal(query(searchGets(p).at(-1).path).get('StartIndex'),'0');
  reply(p,{Items:[],TotalRecordCount:0});await settle();assert.match(body(),/没有找到/);
 });
@@ -1037,8 +1045,8 @@ test('全局搜索分区与筛选、分页错误重试、详情返回及首屏�
 test('全局搜索历史编辑、单删、清空，按服务器及账号独立',async()=>{
  const {p,storage,type,submit,body}=searchFixture();
  for(const term of ['含 & 符','第二条']){type(term);submit();reply(p,{Items:[]});await settle()}
- p.click('embyGlobalClear');assert.match(body(),/含 &amp; 符/);assert.doesNotMatch(body(),/embySearchHistoryClear/);
- p.click('embySearchEdit');assert.match(body(),/embySearchHistoryClear/);
+ p.click('embyGlobalClear');assert.match(body(),/含 &amp; 符/);assert.doesNotMatch(body(),/清空全部/);assert.match(body(),/embySearchHistoryCount">2</);
+ p.click('embySearchEdit');assert.match(body(),/embySearchDelete:/);
  p.click('embySearchDelete:'+encodeURIComponent('含 & 符'));assert.doesNotMatch(body(),/含 &amp; 符/);
  p.click('embySearchEdit');p.click('embySearchRecent:'+encodeURIComponent('第二条'));
  assert.equal(query(searchGets(p).at(-1).path).get('SearchTerm'),'第二条');
@@ -1047,7 +1055,12 @@ test('全局搜索历史编辑、单删、清空，按服务器及账号独立',
  type('账号二');submit();reply(p,{Items:[]});await settle();p.click('embyGlobalCancel');
  profile(p,{base:'https://other.test/emby'});p.click('embyOpenSearch');assert.doesNotMatch(body(),/第二条|账号二/);p.click('embyGlobalCancel');
  profile(p);p.click('embyOpenSearch');assert.match(body(),/第二条/);assert.doesNotMatch(body(),/账号二/);
- p.click('embySearchEdit');p.click('embySearchHistoryClear');assert.doesNotMatch(body(),/最近搜索/);
+ p.click('embySearchEdit');assert.match(body(),/清空全部/);
+ const dialog=p.context.document.querySelector('.embySearchConfirm');
+ p.click('embySearchHistoryClear');assert.equal(dialog.open,true);dialog.querySelectorAll('button')[0].onclick();
+ assert.equal(dialog.open,false);assert.match(body(),/第二条/);
+ p.click('embySearchHistoryClear');dialog.querySelectorAll('button')[1].onclick();assert.equal(dialog.open,false);assert.match(body(),/暂无搜索记录/);
+ assert.doesNotMatch(body(),/第二条|embySearchEdit|embySearchHistoryClear/);
  assert.deepEqual([...storage.values()],['["账号二"]']);
 });
 
@@ -1079,4 +1092,27 @@ test('首页轮播缩短、弹性越界及单图时索引不越界',()=>{
  rail.scrollLeft=1300;rail.events.scroll();assert.equal(layer.focusIndex,2);assert.deepEqual(lit(),[2]);
  const one=focusFixture193(1,4);assert.equal(one.layer.focusIndex,0);assert.equal(one.rail.events.scroll,undefined);
  assert.equal(focusFixture193(0,0).rail.events.scroll,undefined);
+});
+
+test('第五版：输入不写历史、打开结果写入、重复提交去重，空分类保留计数',async()=>{
+ const {p,flush,type,body,footer,submit,storage,host}=searchFixture();
+ type('搜');flush();reply(p,{Items:[movie]});await settle();assert.equal(storage.size,0);
+ type('搜A');flush();reply(p,{Items:[{...movie,RecursiveItemCount:8}]});await settle();
+ assert.doesNotMatch(body(),/8集/);assert.equal(storage.size,0);
+ const totals=()=>host.firstElementChild.querySelectorAll('.embyGlobalFilters button').map(b=>b.textContent);
+ const n=searchGets(p).length;p.click('embySearchFilter:Series');assert.deepEqual(totals(),['全部 1','电影 1','剧集 0']);
+ assert.match(body(),/该分类没有搜索结果/);assert.doesNotMatch(body()+footer(),/重试/);p.click('embySearchFilter:all');
+ assert.equal(searchGets(p).length,n);p.click('embyItem:m1');assert.deepEqual([...storage.values()],['["搜A"]']);p.click('back');
+ type('搜a');submit();reply(p,{Items:[{...series,RecursiveItemCount:13}]});await settle();assert.match(body(),/13集/);
+ assert.deepEqual([...storage.values()],['["搜a"]']);assert.deepEqual(totals(),['全部 1','电影 0','剧集 1']);
+ p.click('embyGlobalClear');p.click('embySearchEdit');p.click('embySearchDelete:'+encodeURIComponent('搜a'));assert.match(body(),/暂无搜索记录/);assert.equal(storage.size,0);
+});
+test('第五版：跨关键词拒收旧分类计数，统计失败仍可翻页',async()=>{
+ const {p,type,submit,body,footer,host}=searchFixture();
+ type('旧');submit();reply(p,{Items:[movie],TotalRecordCount:10});await settle();const stale=last(p);
+ type('新');submit();reply(p,{Items:[movie],TotalRecordCount:2});await settle();const count=last(p);
+ reply(p,{Items:[movie],TotalRecordCount:2},stale);reply(p,'未提供',count,false);await settle();
+ p.click('embySearchFilter:Series');assert.match(body(),/继续加载/);assert.match(footer(),/加载更多/);
+ p.click('embySearchMore');reply(p,{Items:[series],TotalRecordCount:2});await settle();assert.match(body(),/embyItem:s1/);
+ assert.deepEqual(host.firstElementChild.querySelectorAll('.embyGlobalFilters button').map(b=>b.textContent),['全部 2','电影 1','剧集 1']);
 });

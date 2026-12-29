@@ -597,47 +597,65 @@ function embySearchWriteHistory(layer,rows){
   else localStorage.removeItem(layer.searchOwner);
  }catch(_){/* local storage is optional */}
 }
-function embyGlobalSearchPath(layer,start){
- const types=layer.searchFilter==='all'?'Movie,Series':layer.searchFilter;
- return `Users/${encodeURIComponent(embyUserId())}/Items?`+embyQuery({
-  Recursive:true,IncludeItemTypes:types,SearchTerm:layer.keyword,StartIndex:start,Limit:EMBY_PAGE_SIZE,EnableTotalRecordCount:true,
-  Fields:EMBY_FIELDS+',RecursiveItemCount',EnableUserData:true,ImageTypeLimit:1,EnableImageTypes:'Primary,Backdrop,Logo',
-  SortBy:'SortName',SortOrder:'Ascending'});
+function embyRememberSearch(layer){
+ if(!layer.keyword||!embySearchOwned(layer))return;
+ const other=embySearchHistory(layer).filter(text=>text.toLowerCase()!==layer.keyword.toLowerCase());
+ embySearchWriteHistory(layer,[layer.keyword,...other]);
+}
+// All three tabs share one ordered, deduplicated result set and paging cursor.
+function embyGlobalSearchPath(layer,start,countOnly=false){
+ const params={Recursive:true,IncludeItemTypes:countOnly?'Movie':'Movie,Series',SearchTerm:layer.keyword,
+  StartIndex:start,Limit:countOnly?1:EMBY_PAGE_SIZE,EnableTotalRecordCount:true};
+ if(!countOnly)Object.assign(params,{Fields:EMBY_FIELDS+',RecursiveItemCount',EnableUserData:true,ImageTypeLimit:1,EnableImageTypes:'Primary,Backdrop,Logo',SortBy:'SortName',SortOrder:'Ascending'});
+ return `Users/${encodeURIComponent(embyUserId())}/Items?`+embyQuery(params);
+}
+function embySearchCounts(layer){
+ const counts={all:layer.items.length,Movie:0,Series:0};
+ for(const row of layer.items)counts[row.Type]++;
+ if(!layer.hasMore)return counts;
+ // Do not claim an unseen category is empty on the first page.
+ const total=layer.total,movies=layer.movieTotal;
+ if(total!=null&&movies!=null&&movies>=counts.Movie&&total-movies>=counts.Series)return {all:total,Movie:movies,Series:total-movies};
+ for(const key of Object.keys(counts))counts[key]=counts[key]?counts[key]+'+':'…';
+ if(total!=null)counts.all=total;
+ return counts;
 }
 function embyGlobalSearchHistoryMarkup(layer){
- const rows=embySearchHistory(layer),editing=layer.historyEditing;
- if(!rows.length)return '<p class="embySearchPrompt">输入关键词，搜索当前 Emby 账号的电影与剧集</p>';
- const tools=act('embySearchEdit',editing?'完成':'编辑','','',`aria-pressed="${editing}"`)+
-  (editing?act('embySearchHistoryClear','清空','','清空搜索历史'):'');
+ const rows=embySearchHistory(layer),editing=!!layer.historyEditing;
+ if(!rows.length)return `<div class="embySearchPrompt">${icon('clock',34)}<p>暂无搜索记录</p></div>`;
+ const tools=act('embySearchEdit',editing?'完成':'编辑','','',`aria-pressed="${editing}"`);
  const tags=rows.map(text=>{
-  const action='embySearchRecent:'+encodeURIComponent(text),label=`<span>${escapeText(text)}</span>`;
-  if(!editing)return act(action,icon('clock',15)+label,'embySearchHistoryItem');
-  return `<span class="embySearchHistoryItem">${act(action,label)}${act('embySearchDelete:'+encodeURIComponent(text),icon('x',15),'embySearchDelete','删除：'+escapeText(text))}</span>`;
+  const action=(editing?'embySearchDelete:':'embySearchRecent:')+encodeURIComponent(text);
+  return act(action,(editing?icon('x',14):'')+`<span>${escapeText(text)}</span>`,'embySearchHistoryItem',escapeText((editing?'删除：':'')+text));
  }).join('');
- return `<section class="embySearchHistory" aria-label="最近搜索"><div class="embySearchHistoryHead"><h2>最近搜索</h2>${tools}</div><div class="embySearchHistoryList">${tags}</div></section>`;
+ const trash='<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6h17M9 6V3h6v3M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14M10 10v7M14 10v7"/></svg>';
+ const clear=editing?act('embySearchHistoryClear',trash+'清空全部','embySearchClearAll'):'';
+ return `<section class="embySearchHistory" aria-label="最近搜索"><div class="embySearchHistoryHead"><h2>最近搜索</h2><span class="embySearchHistoryCount">${rows.length}</span>${tools}</div><div class="embySearchHistoryList${editing?' editing':''}">${tags}</div>${clear}</section>`;
 }
 function embyGlobalSearchBody(layer){
  if(!embySearchOwned(layer))return '<div class="empty" role="status">Emby 登录已变更，请返回后重新打开搜索</div>';
  if(!layer.keyword)return embyGlobalSearchHistoryMarkup(layer);
  if(layer.searchTimer||layer.loading)return '<div class="empty loading" role="status">正在搜索…</div>';
  if(layer.error)return `<div class="empty"><p role="status">${escapeText(layer.error)}</p>${act('embySearchRetry','重试','pill')}</div>`;
+ const counts=embySearchCounts(layer),all=layer.searchFilter==='all';
  const sections=EMBY_SEARCH_TYPES.slice(1).map(([type,label])=>{
-  if(layer.searchFilter!=='all'&&layer.searchFilter!==type)return '';
+  if(!all&&layer.searchFilter!==type)return '';
   const rows=layer.items.filter(row=>row.Type===type);
   if(!rows.length)return '';
-  const grid=!!layer.searchGrid[type];
-  const toggle=act('embySearchToggle:'+type,'三列','embySearchViewToggle',label+'三列显示',`aria-pressed="${grid}"`);
-  return `<section class="embySearchSection" data-search-type="${type}" aria-label="${label}"><div class="embySearchSectionHead"><h2>${label} <small>${rows.length}</small></h2>${toggle}</div><div class="${grid?'embySearchGrid':'embySearchRail'}" data-search-rail="${type}">${rows.map(row=>embyCard(row,{home:true,kind:'catalog'})).join('')}</div></section>`;
+  const head=all?`<div class="embySearchSectionHead"><h2>${label}</h2><b>${counts[type]} 项</b></div>`:'';
+  return `<section class="embySearchSection" data-search-type="${type}" aria-label="${label}">${head}<div class="${all?'embySearchRail':'embySearchGrid'}" data-search-rail="${type}">${rows.map(row=>embyCard(row,{home:true,kind:'search'})).join('')}</div></section>`;
  }).join('');
- return sections||(layer.hasMore?'<div class="empty" role="status">当前页没有匹配项，可继续加载</div>':'<div class="empty" role="status"><b>没有找到相关电影或剧集</b><span>换个关键词试试</span></div>');
+ if(sections)return sections;
+ if(layer.hasMore&&counts[layer.searchFilter]!==0)return '<div class="empty" role="status">当前页没有匹配项，可继续加载</div>';
+ if(layer.items.length)return '<div class="empty" role="status"><b>该分类没有搜索结果</b><span>可以切换其他分类查看结果。</span></div>';
+ return '<div class="empty" role="status"><b>没有找到相关媒体</b><span>试试更短的片名，或检查输入是否有误。</span></div>';
 }
 function embyGlobalSearchFooter(layer){
  if(!embySearchOwned(layer)||!layer.keyword||layer.searchTimer||layer.loading||layer.error)return '';
- const shown=layer.items.length;
- const count=shown?`<p class="hint embySearchCount">已显示 ${shown} 项${layer.total!=null?'，共 '+layer.total+' 项':''}</p>`:'';
- if(layer.loadingMore)return count+'<p class="hint" role="status">正在加载更多…</p>';
- if(layer.moreError)return count+`<p class="hint" role="status">${escapeText(layer.moreError)}</p>${act('embySearchRetry','重试加载更多','pill')}`;
- return count+(layer.hasMore?act('embySearchMore','加载更多','pill'):'');
+ if(layer.hasMore&&layer.searchFilter!=='all'&&embySearchCounts(layer)[layer.searchFilter]===layer.items.filter(row=>row.Type===layer.searchFilter).length)return '';
+ if(layer.loadingMore)return '<p class="hint" role="status">正在加载更多…</p>';
+ if(layer.moreError)return `<p class="hint" role="status">${escapeText(layer.moreError)}</p>${act('embySearchRetry','重试加载更多','pill')}`;
+ return layer.hasMore?act('embySearchMore','加载更多','pill'):'';
 }
 function embyGlobalSearchLayer(layer){
  // The form stays mounted during debounce, request, paging and layout changes.
@@ -645,9 +663,10 @@ function embyGlobalSearchLayer(layer){
  let page=popup.firstElementChild;
  if(page?.__embySearchLayer!==layer){
   popup.innerHTML=`<div class="page embyPage embyCatalog embyGlobalSearch" aria-label="Emby 全局搜索"><div class="embyGlobalSearchTop">
-   <div class="embyGlobalSearchLine"><form id="embyGlobalSearchForm" role="search"><div class="bar">${icon('search',19)}<input id="embyGlobalSearch" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" maxlength="80" placeholder="搜索电影或剧集" aria-label="搜索 Emby 电影或剧集" value="${escapeText(layer.searchDraft)}">${act('embyGlobalClear',icon('x',16),'embyGlobalClear','清空输入','type="button" hidden')}</div><button type="submit" class="embySearchSubmit" tabindex="-1">搜索</button></form>${act('embyGlobalCancel','取消','embySearchCancel')}</div>
-   <div class="embyGlobalFilters" role="group" aria-label="搜索类型">${EMBY_SEARCH_TYPES.map(([type,label])=>act('embySearchFilter:'+type,label,'','','aria-pressed="'+(layer.searchFilter===type)+'"')).join('')}</div></div>
-   <div id="embyGlobalBody"></div><div class="embySearchFooter"></div></div>`;
+   <div class="embyGlobalSearchLine">${act('embyGlobalCancel',icon('back',20),'embySearchBack','返回')}<form id="embyGlobalSearchForm" role="search"><div class="bar">${icon('search',19)}<input id="embyGlobalSearch" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" maxlength="80" placeholder="搜索全部媒体库" aria-label="搜索 Emby 电影或剧集" value="${escapeText(layer.searchDraft)}">${act('embyGlobalClear',icon('x',16),'embyGlobalClear','清空输入','type="button" hidden')}</div><button type="submit" class="embySearchSubmit" tabindex="-1">搜索</button></form></div>
+   <div class="embyGlobalFilters" role="group" aria-label="搜索类型" hidden>${EMBY_SEARCH_TYPES.map(([type,label])=>act('embySearchFilter:'+type,label)).join('')}</div></div>
+   <div id="embyGlobalBody"></div><div class="embySearchFooter"></div>
+   <dialog class="embySearchConfirm" aria-labelledby="embyConfirmTitle" aria-describedby="embyConfirmText"><h3 id="embyConfirmTitle">清空搜索记录？</h3><p id="embyConfirmText">清空后将无法恢复。</p><div><button type="button" autofocus>取消</button><button type="button">清空</button></div></dialog></div>`;
   page=popup.firstElementChild;
   page.__embySearchLayer=layer;
   embyBindGlobalSearch(page,layer);
@@ -655,8 +674,18 @@ function embyGlobalSearchLayer(layer){
  const input=page.querySelector('#embyGlobalSearch'),owned=embySearchOwned(layer);
  input.disabled=!owned;
  page.querySelector('.embyGlobalClear').hidden=!owned||!input.value;
- page.querySelector('.embyGlobalFilters').hidden=!owned;
- for(const button of page.querySelectorAll('.embyGlobalFilters button'))button.setAttribute('aria-pressed',String(button.dataset.act==='embySearchFilter:'+layer.searchFilter));
+ page.querySelector('.embyGlobalFilters').hidden=!owned||!layer.keyword;
+ const counts=embySearchCounts(layer);
+ const showCounts=owned&&layer.keyword&&!layer.searchTimer&&!layer.loading&&!layer.error;
+ const filterButtons=page.querySelectorAll('.embyGlobalFilters button');
+ EMBY_SEARCH_TYPES.forEach(([type,label],i)=>{
+  const button=filterButtons[i];
+  if(!button)return;
+  const selected=layer.searchFilter===type;
+  const text=showCounts?`${label} ${counts[type]}`:label;
+  if(button.textContent!==text)button.textContent=text;
+  button.setAttribute('aria-pressed',String(selected));
+ });
  if(layer.searchComposing&&owned)return;
  const body=page.querySelector('#embyGlobalBody'),html=embyGlobalSearchBody(layer);
  if(body.__embySearchMarkup!==html){
@@ -679,6 +708,15 @@ function embyGlobalSearchLayer(layer){
 function embyBindGlobalSearch(page,layer){
  const input=page.querySelector('#embyGlobalSearch'),form=page.querySelector('#embyGlobalSearchForm');
  const active=()=>embyCurrent(layer)&&embySearchOwned(layer)&&popup.firstElementChild===page;
+ const dialog=page.querySelector('.embySearchConfirm');
+ const [cancel,confirm]=dialog.querySelectorAll('button');
+ cancel.onclick=()=>dialog.close();
+ confirm.onclick=()=>{
+  if(!dialog.open)return;
+  dialog.close();
+  if(!active()||layer.keyword||!layer.historyEditing)return;
+  embySearchWriteHistory(layer,[]);layer.historyEditing=false;embyRender(layer);
+ };
  input.addEventListener('compositionstart',()=>{if(active()){layer.searchComposing=true;embyCancelSearchTimer(layer)}});
  input.addEventListener('compositionend',()=>{
   if(!active()||!layer.searchComposing)return;
@@ -708,7 +746,7 @@ function embyCaptureSearchRails(layer){
 function embyCancelSearchTimer(layer){clearTimeout(layer.searchTimer);layer.searchTimer=null}
 function embyResetSearch(layer,keyword){
  embyInvalidate(layer);
- Object.assign(layer,{keyword,scroll:0,items:[],nextStart:0,total:null,hasMore:false,error:'',moreError:'',searchStarted:false,searchRails:{},historyEditing:false});
+ Object.assign(layer,{keyword,searchFilter:'all',movieTotal:null,searchCountRequest:null,scroll:0,items:[],nextStart:0,total:null,hasMore:false,error:'',moreError:'',searchStarted:false,searchRails:{},historyEditing:false});
 }
 function embyGlobalSearchInput(layer,value){
  layer.searchDraft=value;
@@ -730,6 +768,7 @@ function embyGlobalSearchSubmit(layer,input,value){
  if(keyword!==layer.keyword)embyResetSearch(layer,keyword);
  embyCancelSearchTimer(layer);
  input.blur();
+ embyRememberSearch(layer);
  if(keyword&&(!layer.searchStarted||layer.error))return embyGlobalSearchLoad(layer);
  layer.scroll=popup.scrollTop;embyRender(layer);
 }
@@ -739,19 +778,24 @@ async function embyGlobalSearchLoad(layer,more=false){
  const seq=++layer.seq,auth=embyAuthSeq,start=more?layer.nextStart:0;
  const valid=()=>embyValid(layer,seq,auth)&&embySearchOwned(layer);
  layer.loading=!more;layer.loadingMore=more;layer.error='';layer.moreError='';
- if(!more&&!layer.searchStarted){
-  const rest=embySearchHistory(layer).filter(text=>text!==layer.keyword);
-  embySearchWriteHistory(layer,[layer.keyword,...rest]);
- }
  layer.searchStarted=true;
  embyRender(layer);
  try{
   const body=await embyListing(embyGlobalSearchPath(layer,start));if(!valid())return;
   if(more)embyCaptureSearchRails(layer);
   embyApplyPage(layer,body,start,more,EMBY_PAGE_SIZE);
-  layer.items=layer.items.filter(row=>row.Type==='Movie'||row.Type==='Series').filter(row=>layer.searchFilter==='all'||layer.searchFilter===row.Type);
-  // Advance by raw entries even when Emby returns duplicates between pages.
-  layer.hasMore=body.Items.length>0&&(layer.total!=null?layer.nextStart<layer.total:body.Items.length>=EMBY_PAGE_SIZE);
+  layer.items=layer.items.filter(row=>row.Type==='Movie'||row.Type==='Series');
+  // One lightweight subtotal only for truncated searches. Paging and switching
+  // tabs must never alter the query, cursor or completed category totals.
+  if(!more&&layer.hasMore&&layer.total!=null){
+   const request=layer.searchCountRequest={};
+   embyListing(embyGlobalSearchPath(layer,0,true)).then(result=>{
+    const count=Number(result.TotalRecordCount);
+    if(result.TotalRecordCount==null||!Number.isSafeInteger(count)||count<0||count>layer.total||
+       !embyCurrent(layer)||!embySearchOwned(layer)||!layer.hasMore||layer.searchCountRequest!==request)return;
+    layer.movieTotal=count;layer.scroll=popup.scrollTop;embyRender(layer);
+   }).catch(()=>{/* Fall back to marked partial counts, never block search. */});
+  }
  }catch(error){
   if(!valid())return;
   layer.loading=false;layer.loadingMore=false;
@@ -762,7 +806,7 @@ async function embyGlobalSearchLoad(layer,more=false){
 function embyOpenGlobalSearch(layer){
  if(!embyCurrent(layer)||layer.home===false||!embyProfile?.configured)return;
  layer.scroll=popup.scrollTop;
- const search={kind:'embyHome',home:false,searchMode:true,searchOwner:embySearchHistoryKey(),searchAuth:embyAuthSeq,searchFilter:'all',searchGrid:{},searchDraft:'',seq:0,focusSearch:true};
+ const search={kind:'embyHome',home:false,searchMode:true,searchOwner:embySearchHistoryKey(),searchAuth:embyAuthSeq,searchFilter:'all',searchDraft:'',seq:0,focusSearch:true};
  embyResetSearch(search,'');layers.push(search);embyRender(search);
 }
 function embyGlobalSearchAction(layer,action,value){
@@ -782,18 +826,14 @@ function embyGlobalSearchAction(layer,action,value){
  switch(action){
   case 'embySearchFilter':
    if(!EMBY_SEARCH_TYPES.some(([type])=>type===value)||value===layer.searchFilter)return;
-   layer.searchFilter=value;embyResetSearch(layer,layer.keyword);
-   if(layer.keyword)return embyGlobalSearchLoad(layer);
+   embyCaptureSearchRails(layer);layer.searchFilter=value;layer.scroll=0;
    break;
   case 'embySearchMore':return embyGlobalSearchLoad(layer,true);
   case 'embySearchRetry':
    if(layer.moreError)return embyGlobalSearchLoad(layer,true);
    if(layer.error)return embyGlobalSearchLoad(layer);
    return;
-  case 'embySearchToggle':
-   if(value!=='Movie'&&value!=='Series')return;
-   embyCaptureSearchRails(layer);layer.searchGrid[value]=!layer.searchGrid[value];break;
-  case 'embySearchEdit':if(!layer.keyword)layer.historyEditing=!layer.historyEditing;break;
+  case 'embySearchEdit':if(!layer.keyword){input.blur();layer.historyEditing=!layer.historyEditing;}break;
   case 'embySearchDelete':
    if(!layer.keyword&&layer.historyEditing){
     const rows=embySearchHistory(layer).filter(term=>term!==embyActionValue(value));
@@ -801,8 +841,8 @@ function embyGlobalSearchAction(layer,action,value){
    }
    break;
   case 'embySearchHistoryClear':
-   if(!layer.keyword&&layer.historyEditing){embySearchWriteHistory(layer,[]);layer.historyEditing=false}
-   break;
+   if(!layer.keyword&&layer.historyEditing)popup.firstElementChild.querySelector('.embySearchConfirm').showModal();
+   return;
   case 'embySearchRecent':{
    const text=embyActionValue(value);if(!embySearchHistory(layer).includes(text))return;
    input.value=text;return embyGlobalSearchSubmit(layer,input,text);
@@ -1374,7 +1414,9 @@ function embyCard(item,opts={}){
  const left=Number(item.RunTimeTicks)/1e7-resume;
  const meta=opts.home?(wide?[episode||(left>0&&resume>0?`剩余 ${time(Math.ceil(left))}`:resume>0?`已看 ${time(resume)}`:'')]:[embyYear(item,true)]):
    [embyYear(item),runtime?runtime+' 分钟':'',resume?'继续 '+time(resume):'',embyTypeName(item)];
- const badges=opts.home&&!wide?`<span class="embyPosterBadges">${rating>0&&rating<=10?`<i class="embyRating">${opts.kind==='catalog'?'':'★ '}${rating.toFixed(1)}</i>`:''}${item.Type==='Series'&&Number.isSafeInteger(episodes)&&episodes>0?`<i class="embyCountBadge">${episodes} 集</i>`:''}</span>`:'';
+ const searchCard=opts.kind==='search';
+ if(searchCard&&item.Type==='Series'&&Number.isSafeInteger(episodes)&&episodes>0)meta.push(episodes+'集');
+ const badges=opts.home&&!wide&&!searchCard?`<span class="embyPosterBadges">${rating>0&&rating<=10?`<i class="embyRating">${opts.kind==='catalog'?'':'★ '}${rating.toFixed(1)}</i>`:''}${item.Type==='Series'&&Number.isSafeInteger(episodes)&&episodes>0?`<i class="embyCountBadge">${episodes} 集</i>`:''}</span>`:'';
  const supported=embyIsPlayable(item)||embyIsFolder(item);
  const image=opts.home?embyHomeImage(item,wide?['Backdrop','Primary']:['Primary','Backdrop'],wide?540:300):
   (poster?`<img src="${escapeText(poster)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'');
@@ -1489,6 +1531,7 @@ async function openEmbyDetail(parent,item){
  if(!embyCurrent(parent)||!item?.Id)return;
  parent.scroll=popup.scrollTop;
  if(parent.searchMode){
+  embyRememberSearch(parent);
   embyCaptureSearchRails(parent);
   parent.searchComposing=false;
  }
