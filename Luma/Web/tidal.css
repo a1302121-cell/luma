@@ -1512,6 +1512,10 @@ body:has(#overlay:not([hidden]) > .embyCatalog) nav#nav{display:none}
 .embyGlobalSearch .embySearchSection:first-child .embySearchSectionHead{margin-top:0}
 .embyGlobalSearch .embySearchSectionHead h2{margin:0;font-size:17px;font-weight:700;letter-spacing:inherit;color:var(--ds-text)}
 .embyGlobalSearch .embySearchSectionHead b{font-size:14px;font-weight:500;color:var(--ds-text-2)}
+.embyGlobalSearch .embySearchLayout{display:grid;place-items:center;flex:none;width:44px;height:44px;margin-inline-start:auto;margin-inline-end:-8px;padding:0;border:0;background:none;color:var(--ds-text-2)}
+.embyGlobalSearch .embySearchLayout svg{width:22px;height:22px}
+.embyGlobalSearch .embySearchLayout[aria-pressed="true"]{color:var(--ds-selected)}
+.embyGlobalSearch .embySearchLayout[aria-pressed="true"] svg{fill:var(--ds-selected-soft)}
 .embyGlobalSearch .embySearchRail{display:flex;gap:var(--card-gap);overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;margin-inline:calc(-1 * var(--search-left)) calc(-1 * var(--search-right));padding-inline:var(--search-left) var(--search-right);scrollbar-width:none}
 .embyGlobalSearch .embySearchRail::-webkit-scrollbar,#overlay:has(> .page.embyGlobalSearch)::-webkit-scrollbar{display:none}
 .embyGlobalSearch .embySearchGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px var(--card-gap)}

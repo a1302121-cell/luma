@@ -976,6 +976,29 @@ function searchFixture(){
  p.click('embyOpenSearch');return {p,document,parent,storage,timers,flush,input,type,submit,body,footer,host};
 }
 
+test('全部搜索：四张起按分组切换三列，保留横滑位置且换词重置',async()=>{
+ const {p,host,type,flush,body}=searchFixture();type('凡人');flush();
+ const Items=[movie,movie,movie,series,series,series,series].map((row,i)=>({...row,Id:'row'+i}));
+ reply(p,{Items,TotalRecordCount:7});await settle();
+ assert.match(body(),/embySearchLayout:Series/);assert.doesNotMatch(body(),/embySearchLayout:Movie/);
+ const layer=p.run('layers.at(-1)'),before=p.messages.length;
+ const rail=host.querySelector('[data-search-rail="Series"]'),button=p.el('gridButton');
+ const classes=new Set(['embySearchRail']);let pressed;
+ button.setAttribute=(k,v)=>{if(k==='aria-pressed')pressed=v};
+ Object.assign(rail,{dataset:{searchRail:'Series'},children:Items.slice(3),scrollLeft:91,
+  parentElement:{querySelector:()=>button},classList:{toggle:(k,on)=>on?classes.add(k):classes.delete(k)}});
+ p.click('embySearchLayout:Series');
+ assert.equal(pressed,'true');assert.deepEqual([...classes],['embySearchGrid']);
+ assert.equal(layer.searchRails.Series,91);assert.equal(rail.scrollLeft,0);
+ p.click('embySearchLayout:Series');
+ assert.equal(pressed,'false');assert.deepEqual([...classes],['embySearchRail']);
+ assert.equal(rail.scrollLeft,91);assert.equal(p.messages.length,before);
+ p.click('embySearchLayout:Series');p.click('embySearchFilter:Series');
+ assert.doesNotMatch(body(),/embySearchLayout/);assert.match(body(),/embySearchGrid/);
+ p.click('embySearchFilter:all');assert.equal(layer.searchGrids.has('Series'),true);
+ type('新词');assert.equal(layer.searchGrids.size,0);assert.equal(layer.searchRails.Series,undefined);
+});
+
 test('首页独立搜索首次聚焦，不读全库；取消恢复首页，分类和全部媒体仍不自动聚焦',async()=>{
  const {p,document,parent,input,host}=searchFixture();
  assert.match(host.innerHTML,/embySearchBack[^]*<form id="embyGlobalSearchForm"/);assert.doesNotMatch(host.innerHTML,/embySearchCancel/);assert.match(host.innerHTML,/搜索全部媒体库/);assert.match(document.querySelector('#embyGlobalBody').innerHTML,/暂无搜索记录/);assert.doesNotMatch(host.innerHTML,/embyBrowseTools/);

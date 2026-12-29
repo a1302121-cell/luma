@@ -655,7 +655,8 @@ function embyGlobalSearchBody(layer){
   if(!all&&layer.searchFilter!==type)return '';
   const rows=layer.items.filter(row=>row.Type===type);
   if(!rows.length)return '';
-  const head=all?`<div class="embySearchSectionHead"><h2>${label}</h2><b>${counts[type]} 项</b></div>`:'';
+  const toggle=all&&rows.length>3?act('embySearchLayout:'+type,icon('grid3',22),'embySearchLayout',label+'三列排列','aria-pressed="false" title="三列排列"'):'';
+  const head=all?`<div class="embySearchSectionHead"><h2>${label}</h2><b>${counts[type]} 项</b>${toggle}</div>`:'';
   return `<section class="embySearchSection" data-search-type="${type}" aria-label="${label}">${head}<div class="${all?'embySearchRail':'embySearchGrid'}" data-search-rail="${type}">${rows.map(row=>embyCard(row,{home:true,kind:'search'})).join('')}</div></section>`;
  }).join('');
  if(sections)return sections;
@@ -703,11 +704,7 @@ function embyGlobalSearchLayer(layer){
  const body=page.querySelector('#embyGlobalBody'),html=embyGlobalSearchBody(layer);
  if(body.__embySearchMarkup!==html){
   body.__embySearchMarkup=html;body.innerHTML=html;
-  for(const rail of body.querySelectorAll('.embySearchRail')){
-   const type=rail.dataset.searchRail;
-   rail.scrollLeft=layer.searchRails[type]||0;
-   rail.onscroll=()=>{if(rail.isConnected&&embyCurrent(layer))layer.searchRails[type]=rail.scrollLeft};
-  }
+  for(const rail of body.querySelectorAll('.embySearchRail'))embyApplySearchLayout(layer,rail);
   embyBindImages(body);
  }
  const footer=page.querySelector('.embySearchFooter'),extra=embyGlobalSearchFooter(layer);
@@ -753,12 +750,25 @@ function embyBindGlobalSearch(page,layer){
   if(button?.dataset.act!=='embyGlobalCancel'&&button&&document.activeElement===input)e.preventDefault();
  };
 }
+// Switch the existing rail in place so its poster nodes and the search field survive.
+function embyApplySearchLayout(layer,rail){
+ const type=rail.dataset.searchRail,grid=layer.searchGrids.has(type);
+ const button=rail.parentElement.querySelector('.embySearchLayout');
+ rail.onscroll=null;
+ rail.classList.toggle('embySearchRail',!grid);
+ rail.classList.toggle('embySearchGrid',grid);
+ button?.setAttribute('aria-pressed',String(grid));
+ if(grid){rail.scrollLeft=0;return}
+ rail.scrollLeft=layer.searchRails[type]||0;
+ rail.onscroll=()=>{if(rail.isConnected&&embyCurrent(layer))layer.searchRails[type]=rail.scrollLeft};
+}
 function embyCaptureSearchRails(layer){
  for(const rail of popup.querySelectorAll('.embySearchRail'))layer.searchRails[rail.dataset.searchRail]=rail.scrollLeft;
 }
 function embyCancelSearchTimer(layer){clearTimeout(layer.searchTimer);layer.searchTimer=null}
 function embyResetSearch(layer,keyword){
  embyInvalidate(layer);
+ layer.searchGrids=new Set();
  Object.assign(layer,{keyword,searchFilter:'all',movieTotal:null,searchCountRequest:null,scroll:0,items:[],nextStart:0,total:null,hasMore:false,error:'',moreError:'',searchStarted:false,searchRails:{},historyEditing:false});
 }
 function embyGlobalSearchInput(layer,value){
@@ -875,6 +885,15 @@ function embyGlobalSearchAction(layer,action,value){
  }
  if(layer.searchComposing)return;
  switch(action){
+  case 'embySearchLayout':{
+   if(layer.searchFilter!=='all'||(value!=='Movie'&&value!=='Series'))return;
+   const rail=popup.querySelector(`[data-search-rail="${value}"]`);
+   if(!rail||rail.children.length<=3)return;
+   if(layer.searchGrids.has(value))layer.searchGrids.delete(value);
+   else{layer.searchRails[value]=rail.scrollLeft;layer.searchGrids.add(value)}
+   embyApplySearchLayout(layer,rail);
+   return;
+  }
   case 'embySearchFilter':
    if(!EMBY_SEARCH_TYPES.some(([type])=>type===value)||value===layer.searchFilter)return;
    embyCaptureSearchRails(layer);layer.searchFilter=value;layer.scroll=0;
