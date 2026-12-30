@@ -27,7 +27,7 @@ const playBtn=(id,wide=false,group='')=>act('play:'+id+':'+group,icon('play',17)
 function info(f){return `<div class="meta"><span>${f.year}</span><span>${f.types.join(' · ')}</span><span>${f.duration}</span></div>`}
 const discover=()=>`<div class="brand">${brand}映屿</div>`;
 function shelf(title,items,more='',label='全部'){return `<section class="shelf"><div class="section-title"><h2>${title}</h2>${more?act(more,label+icon('next',14)):''}</div><div class="scroll">${items}</div></section>`}
-const foot='<div class="foot">映屿 0.11.77 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
+const foot='<div class="foot">映屿 0.11.149 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
 function home(){
  const cont=recent().filter(id=>progress(id)>0);
  const hour=new Date().getHours(),greet=hour<6?'夜深了':hour<12?'早上好':hour<18?'下午好':'晚上好';
@@ -172,6 +172,7 @@ function embyCatalogReturn(frame){
 }
 function showLayer(focus=false,previous=null){
  const l=layers.at(-1),emby=isEmbySurface(l),depth=layers.length;
+ if(l?.kind!=='embyDetail')popup.nextElementSibling?.matches('.embyDetailUnderlay')&&popup.nextElementSibling.remove();
  let frame=embyCatalogFrame,restored=null,entering=false;
  if(embyCatalogHere(frame)&&frame.phase==='dragging'){
   frame.pending=true;return; // Keep the original touch target attached through the gesture.
@@ -212,7 +213,7 @@ function showLayer(focus=false,previous=null){
   // 动画结束后摘掉类（fill:both 的 transform 会常驻，盖住后续手势位移）；
   // 后台或被系统降级时 animationend 不触发，所以再加一个定时兜底。
   clearTimeout(layerAnimTimer);
-  layerAnimTimer=setTimeout(()=>popup.classList.remove('layerIn','layerBack','embyIn','embyBack','embySearchHomeBack'),300);
+  layerAnimTimer=setTimeout(()=>popup.classList.remove('layerIn','layerBack','embyIn','embyBack','embySearchHomeBack'),forward&&l.kind==='embyDetail'?820:300);
  }
  suppressLayerAnim=false;
  layerDepth=depth; let {kind,id}=l;

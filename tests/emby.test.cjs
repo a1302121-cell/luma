@@ -87,6 +87,71 @@ function profile(p,extra={}) {
   p.context.__profile={configured:true,base:'https://nas.test/emby',userId:'u1',userName:'小帅',serverName:'家里',...extra};
   p.run('embyProfile=__profile;embyProfileLoaded=true');
 }
+function posterHarness(){
+ const p=page(),loads=[],el=p.el('#overlay');profile(p);
+ p.context.Image=class {
+  constructor(){loads.push(this)}
+  removeAttribute(){this.src=''}
+  async decode(){this.decoded=true}
+  finish(){Object.assign(this,{naturalWidth:300,naturalHeight:450,complete:true});return this.onload()}
+ };
+ const bind=(id='m',width=300)=>{
+  const img={dataset:{embyImage:'1',choices:JSON.stringify([{src:'https://nas.test/'+id,item:id,kind:'Primary',tag:'v1'}]),width:String(width)},
+   isConnected:true,classList:el.classList,parentElement:el,closest:s=>s.includes('.embyCatalog')?el:null};
+  p.context.embyBindImages({querySelectorAll:()=>[img]});return img;
+ };
+ return {p,loads,bind,tick:()=>new Promise(resolve=>setImmediate(resolve))};
+}
+
+test('海报队列：跨批次复用直连和解码，尺寸隔离，过期身份不回填',async()=>{
+ const {p,loads,bind,tick}=posterHarness();
+ const a=bind(),b=bind(),c=bind('m',540);await tick();assert.equal(loads.length,2);
+ a.dataset.choices='[]';await loads[0].finish();await tick();assert.equal(a.src,undefined);
+ assert.equal(b.src,loads[0].src);assert.ok(loads[0].decoded);assert.equal(c.src,undefined);
+ const d=bind();assert.equal(d.src,b.src);await tick();assert.equal(loads.length,2);
+ p.context.embyClearImageCaches();
+});
+test('海报队列：直连失败合并原生兜底，切换账号或服务器丢弃旧回包',async()=>{
+ const {p,loads,bind,tick}=posterHarness();
+ const a=bind(),b=bind();await tick();loads[0].onerror();await tick();
+ const msg=last(p,'embyImage');assert.equal(p.messages.length,1);
+ p.context.lumaExternalReply(msg.token,{ok:true,mime:'image/jpeg',data:'TEST'});await tick();
+ await loads[1].finish();await tick();assert.equal(a.src,'data:image/jpeg;base64,TEST');assert.equal(a.src,b.src);
+ const old=bind('other');await tick();loads[2].onerror();await tick();const late=last(p,'embyImage');
+ p.context.embySetProfile({...p.context.__profile,userId:'u2'});
+ assert.equal(p.run('embyImageCache.size+embyImageFlights.size+embyImageBusy'),0);
+ const fresh=bind('other');p.context.lumaExternalReply(late.token,{ok:true,mime:'image/jpeg',data:'OLD'});await tick();
+ assert.equal(loads.length,4);assert.equal(old.src,undefined);assert.equal(fresh.src,undefined);
+ await loads[3].finish();await tick();assert.ok(fresh.src.endsWith('/other'));
+ p.context.embySetProfile({...p.context.__profile,userId:'u2',base:'https://second.test'});
+ assert.equal(p.run('embyImageCache.size'),0);
+});
+test('海报队列：长列表并发上限、离屏剔除、失败释放和空闲清理',async()=>{
+ const {p,loads,bind,tick}=posterHarness();const nodes=Array.from({length:80},(_,i)=>bind(String(i)));
+ nodes[7].isConnected=false;await tick();assert.equal(loads.length,6);
+ loads[0].onerror();await tick();p.context.lumaExternalReply(last(p,'embyImage').token,{ok:false});await tick();
+ assert.equal(nodes[0].hidden,true);assert.equal(loads.length,7);
+ for(let i=1;i<loads.length;i++){await loads[i].finish();await tick();assert.ok(p.run('embyImageBusy')<=6)}
+ assert.equal(loads.length,79);assert.equal(nodes[7].src,undefined);assert.equal(p.run('embyImageBusy+embyImageFlights.size'),0);
+ assert.equal(p.run('embyImageCache.size'),32);assert.ok(nodes[79].src.endsWith('/79'));
+});
+test('海报队列：命中续热、按数量和像素预算淘汰最旧项、过期不复用',()=>{
+ const p=page();const write=(i,w=20)=>p.context.embyImageCacheWrite(i,{src:'a',naturalWidth:w,naturalHeight:w});
+ for(let i=1;i<=32;i++)write(i);
+ assert.ok(p.context.embyImageCacheRead(1));write(33);
+ assert.equal(p.context.embyImageCacheRead(2),null);assert.ok(p.context.embyImageCacheRead(33));
+ write(34,2000);write(35,2000);assert.equal(p.run('embyImageCache.size'),1);
+ write(36,3000);assert.equal(p.context.embyImageCacheRead(36),null);
+ p.run('embyImageCache.get(35).until=0');assert.equal(p.context.embyImageCacheRead(35),null);
+});
+test('海报队列：当前和相邻开始后继续加载所有轮播，失败也释放队列',async()=>{
+ const p=page(),order=[];
+ const images=Array.from({length:5},(_,i)=>({loading:i?'lazy':'eager',setAttribute(){},__artStart(){order.push(i)}}));
+ const rail={isConnected:true,children:images.map(img=>({querySelector:()=>img}))};
+ p.context.embyWarmRail(rail);assert.deepEqual(order,[0,1,4]);
+ for(const i of [0,1,4,2,3]){images[i].__artFinish();await Promise.resolve()}
+ assert.deepEqual(order,[0,1,4,2,3]);assert.ok(images.every(x=>x.__artDone));
+});
 function home(p,extra={}) {
   const layer={kind:'embyHome',title:'Emby 媒体库',view:{kind:'items'},parent:'lib1',libraryId:'lib1',
     libraries:[{Id:'lib1',Name:'电影库',Type:'CollectionFolder'},{Id:'lib2',Name:'剧集库',Type:'CollectionFolder'}],
@@ -777,6 +842,14 @@ test('片源错误不误报掉线，网络切换前的响应不恢复绿标',()=
  const req=c.embyLinkRequest();c.embyNetworkChanged();c.embyLinkResult(l,req);assert.equal(c.embyLinkState(l),'unknown');
 });
 
+test('详情只保留当前请求的一张错误提示，重试季时清除旧详情错误',async()=>{
+ const p=page();profile(p);const c=p.context,l=detail(p,series,{seriesId:'s1',seasonId:'season1',error:'Emby 请求超时，请检查服务器地址与网络',seasons:{items:[{Id:'season1'}]}});
+ let job=c.embyLoadEpisodes(l);assert.equal(l.error,'');c.embyDetailLayer(l);assert.doesNotMatch(p.el('#overlay').innerHTML,/Emby 请求超时，请检查服务器地址与网络/);
+ reply(p,'timeout',last(p),false);await job;
+ let html=c.embyEpisodeSection(l,l.selectedEpisode);assert.equal((html.match(/分集加载失败/g)||[]).length,1);assert.doesNotMatch(html,/class="embyNotice">Emby 请求超时/);
+ l.error='Emby 请求超时，请检查服务器地址与网络';l.seasons.error='timeout';c.embyDetailLayer(l);html=p.el('#overlay').innerHTML;assert.doesNotMatch(html,/class="embyNotice">Emby 请求超时/);assert.match(html,/服务器响应超时/);
+});
+
 test('分集首次失败与翻页失败共用无集数提示，重试不混用并清除错误',async()=>{
  const p=page();profile(p);const c=p.context,l=detail(p,series,{seriesId:'s1',seasonId:'season1',seasons:{items:[{Id:'season1'}]}});
  const section=()=>c.embyEpisodeSection(l,l.selectedEpisode);
@@ -981,6 +1054,18 @@ test('Emby 初始排序：偏好缺失、非法及读取失败使用明确的分
   p.click('embySort:SortName');sortCheck187(last(p),'SortName','Ascending');reply(p,{Items:[]});await settle();
  }
 });
+test('Emby 电影与剧集详情统一右滑、模糊退场和已解码海报清晰过渡',()=>{
+  const source=read('emby.js'),app=read('app.js'),look=read('look.css'),tidal=read('tidal.css');
+  assert.match(source,/\.embyStreamPage,\.embyCatalog/);
+  assert.match(source,/page\.__embySearchLayer!==parent\|\|!embySearchOwned\(parent\)/);
+  assert.match(source,/under\.inert=true/);assert.match(source,/under\.setAttribute\('aria-hidden','true'\)/);
+  assert.match(source,/under\.addEventListener\('animationend',done\)/);
+  assert.match(app,/forward&&l\.kind==='embyDetail'\?820:300/);
+  assert.match(look,/embyDetailArrive \.68s/);assert.match(look,/clip-path:inset\(0 100% 0 0\);filter:blur\(9px\) brightness\(\.68\)/);
+  assert.match(look,/@media\(prefers-reduced-motion:no-preference\)/);
+  assert.match(tidal,/embyDetailHD\.ready\{animation:embyHDResolve \.74s/);
+  assert.match(tidal,/transition:opacity \.74s ease-out/);
+});
 test('Emby 初始排序：全部手选时跳过请求，账号切换丢弃迟到响应',async()=>{
  const p=page(true,true);profile(p);const views=[{Id:'lib1'}];
  p.context.embySaveSort({libraryId:'lib1',sortBy:'Runtime',sortOrder:'Ascending'});
@@ -1139,34 +1224,62 @@ test('全局搜索历史编辑、单删、清空，按服务器及账号独立',
  assert.deepEqual([...storage.values()],['["账号二"]']);
 });
 
-function focusFixture193(count,index){
+function focusFixture(count,index){
  const p=page(),layer={focusIndex:index},rail=p.el('.embyFocusRail'),warm=[];
  const dots=Array.from({length:count},(_,i)=>({on:i===0,classList:{toggle(name,on){assert.equal(name,'on');dots[i].on=on}}}));
  p.el('#overlay').querySelectorAll=sel=>sel==='.embyFocusDots i'?dots:[];
- Object.assign(rail,{children:Array(count),clientWidth:390,isConnected:true,__warmArt:i=>warm.push(i)});
- const bind=()=>p.context.embyFocusBind(layer);
- bind();
- return {rail,layer,bind,warm,dots,lit:()=>dots.flatMap((dot,i)=>dot.on?[i]:[])};
+ const slide=i=>({id:i,style:{},setAttribute(){},removeAttribute(){},cloneNode(){return slide(i)}});
+ Object.assign(rail,{children:Array.from({length:count},(_,i)=>slide(i)),append(node){this.children.push(node)},clientWidth:390,isConnected:true});
+ const bind=restored=>p.context.embyFocusBind(layer,restored);
+ bind();rail.__warmArt=i=>warm.push(i);
+ function move(delta,land=true){
+  rail.scrollLeft=rail.clientWidth*(Math.floor(rail.children.length/2)+delta);rail.events.scroll();
+  if(land)rail.events.scrollend();
+ }
+ const visible=()=>rail.children.find(s=>+s.style.order===Math.round(rail.scrollLeft/rail.clientWidth));
+ return {rail,layer,bind,warm,dots,lit:()=>dots.flatMap((dot,i)=>dot.on?[i]:[]),move,visible};
 }
 test('首页末张返回：旧模板首点立即熄灭，往返滑动只亮当前点',()=>{
- const {rail,layer,bind,warm,dots,lit}=focusFixture193(5,4);
- assert.equal(rail.scrollLeft,1560);assert.deepEqual(lit(),[4]);
+ const {rail,layer,bind,warm,dots,lit,visible,move}=focusFixture(5,4);
+ assert.equal(visible().id,4);assert.deepEqual(lit(),[4]);
  rail.events.scroll();assert.deepEqual(warm,[]);
  dots[0].on=true;
- for(const i of [3,2,4,0,1]){
-  rail.scrollLeft=390*i;rail.events.scroll();assert.equal(layer.focusIndex,i);assert.deepEqual(lit(),[i]);
+ for(const [delta,i] of [[-1,3],[-1,2],[2,4],[1,0],[1,1]]){
+  move(delta);assert.equal(layer.focusIndex,i);assert.deepEqual(lit(),[i]);assert.equal(visible().id,i);
  }
  assert.deepEqual(warm,[3,2,4,0,1]);
  rail.scrollLeft=418;bind();assert.equal(rail.scrollLeft,418);
  rail.isConnected=false;rail.scrollLeft=0;rail.events.scroll();assert.equal(layer.focusIndex,1);
 });
 test('首页轮播缩短、弹性越界及单图时索引不越界',()=>{
- const {rail,layer,lit}=focusFixture193(3,4);
- assert.equal(rail.scrollLeft,780);assert.deepEqual(lit(),[2]);
- rail.scrollLeft=-240;rail.events.scroll();assert.deepEqual(lit(),[0]);
- rail.scrollLeft=1300;rail.events.scroll();assert.equal(layer.focusIndex,2);assert.deepEqual(lit(),[2]);
- const one=focusFixture193(1,4);assert.equal(one.layer.focusIndex,0);assert.equal(one.rail.events.scroll,undefined);
- assert.equal(focusFixture193(0,0).rail.events.scroll,undefined);
+ const {rail,layer,lit,visible}=focusFixture(3,4);
+ assert.equal(visible().id,2);assert.deepEqual(lit(),[2]);
+ rail.scrollLeft=-240;rail.events.scroll();assert.deepEqual(lit(),[1]);
+ rail.scrollLeft=1300;rail.events.scroll();assert.equal(layer.focusIndex,0);assert.deepEqual(lit(),[0]);
+ const one=focusFixture(1,4);assert.equal(one.layer.focusIndex,0);assert.equal(one.rail.events.scroll,undefined);
+ assert.equal(focusFixture(0,0).rail.events.scroll,undefined);
+});
+test('首页双向循环：2～5 张跨界连续滑动、逻辑索引和真实点击目标一致',()=>{
+ for(const count of [2,3,4,5]){
+  const {rail,layer,lit,visible,move,bind}=focusFixture(count,0);
+  let i=0;
+  for(const d of [-1,1,1,1,1,1,1,-1,-1,-1,-1,-1]){
+   i=(i+d+count)%count;move(d,false);
+   assert.equal(visible().id,i);assert.deepEqual(lit(),[i]);
+   rail.events.scrollend();assert.equal(layer.focusIndex,i);assert.equal(visible(),rail.children[i]);
+   assert.equal(rail.scrollLeft,390*Math.floor(rail.children.length/2));
+  }
+  rail.scrollLeft=0;bind(true);assert.equal(visible().id,i);assert.equal(rail.children.length,count===2?4:count);
+ }
+});
+test('首页双向循环：慢拖不重置，退回、松手、防抖与尺寸变化保持同一张',async()=>{
+ const {rail,move,lit,visible}=focusFixture(5,0);
+ rail.events.touchstart();move(-1);assert.equal(rail.scrollLeft,390);
+ move(-.7);rail.events.touchcancel({touches:[]});rail.events.scrollend();assert.equal(rail.scrollLeft,507);
+ move(0);assert.deepEqual(lit(),[0]);
+ move(-1,false);await new Promise(resolve=>setTimeout(resolve,165));
+ assert.equal(rail.scrollLeft,780);assert.equal(visible().id,4);
+ rail.clientWidth=440;rail.events.scroll();assert.equal(rail.scrollLeft,880);assert.deepEqual(lit(),[4]);
 });
 
 test('第五版：输入不写历史、打开结果写入、重复提交去重，空分类保留计数',async()=>{

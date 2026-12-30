@@ -376,7 +376,7 @@ function jellyfinDetailLayer(layer){
  const item=layer.item||layer.base||{},series=layer.series||item;
  const playable=layer.selectedEpisode||(jellyfinIsPlayable(item)?item:null);
  const isSeries=['Series','Season'].includes(item?.Type);
- const body=layer.loading?'<p class="hint" role="status">正在读取 Jellyfin 详情…</p>':
+ const body=layer.loading?'<p class="hint" role="status">正在加载详情…</p>':
   layer.error?`<div class="embyNotice" role="alert">${escapeText(layer.error)}${act('jellyfinRetryDetail','重试','pill')}</div>`:
   `${jellyfinPlayRow(layer,playable)}${jellyfinPlayErrorMarkup(layer)}${jellyfinSynopsisMarkup(layer,item)}${jellyfinServerCard(layer)}${jellyfinCastMarkup(item)}${isSeries?jellyfinEpisodesSection(layer,playable):''}${!isSeries?`<details class="embyFold embyMovieMedia"><summary>媒体信息</summary>${jellyfinMediaInfoMarkup(layer,item)}</details>`:''}`;
  popup.innerHTML=`<article class="page externalPage embyDetail jellyfinDetail" aria-label="Jellyfin 详情">${jellyfinHeroMarkup(item.Name?item:{...item,Name:'Jellyfin 详情'})}<div class="embyBody">${body}</div></article>`;
@@ -708,7 +708,7 @@ function jellyfinServerCard(layer){
 }
 function jellyfinEpisodesSection(layer,selected){
  const seasons=layer.seasons||{items:[]},eps=layer.episodes||{items:[]};
- if(!seasons.items.length&&seasons.loading)return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集</h2></div><p class="hint" role="status">正在读取分季…</p></section>`;
+ if(!seasons.items.length&&seasons.loading)return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集</h2></div><p class="hint" role="status">正在加载选集…</p></section>`;
  if(!seasons.items.length&&seasons.error)return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集</h2></div><div class="embyNotice">${escapeText(seasons.error)}${act('jellyfinSeasonsRetry','重试读取季','pill')}</div></section>`;
  const total=Number(eps.total)>0?eps.total:eps.items.length,groups=Math.max(1,Math.ceil(total/JELLYFIN_EP_PAGE));
  const group=Math.min(Math.max(0,Math.floor(eps.group||0)),groups-1);eps.group=group;
@@ -733,7 +733,7 @@ function jellyfinEpisodesSection(layer,selected){
  const more=eps.moreError&&!eps.loadingMore?`<div class="embyRangeHint">${escapeText(typeof eps.moreError==='string'?eps.moreError:'加载失败')}${act('jellyfinEpisodesMore','重试','embyRangeRetry')}</div>`
   :eps.loadingMore?`<div class="embyRangeHint" role="status">正在加载…</div>`
   :eps.hasMore?`<div class="embyRangeHint">${act('jellyfinEpisodesMore','加载更多集…','embyRangeRetry')}</div>`:'';
- return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集${total>0?`<small class="embyEpsCount">共 ${total} 集</small>`:''}</h2><div class="embyEpsTools">${seasonPick}${shown.length?viewToggle:''}</div></div>${eps.loading?`<p class="hint" role="status">正在读取分集…</p>`:''}${eps.error?`<div class="embyNotice">${escapeText(eps.error)}${act('jellyfinEpisodesRetry','重试读取分集','pill')}</div>`:''}${ranges}<div class="${mode==='grid'?'embyEpGrid':'embyEpCards'}" data-jf-cards-key="${escapeText(mode+':'+layer.seasonId+':'+group+':'+(shown[0]?.Id||'')+':'+(shown[shown.length-1]?.Id||''))}">${rows}</div>${more}${!eps.loading&&!eps.error&&!eps.items.length?'<p class="detailEmpty">暂无可显示的单集，可稍后重试。</p>':''}</section>`;
+ return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集${total>0?`<small class="embyEpsCount">共 ${total} 集</small>`:''}</h2><div class="embyEpsTools">${seasonPick}${shown.length?viewToggle:''}</div></div>${eps.loading?`<p class="hint" role="status">正在加载分集…</p>`:''}${eps.error?`<div class="embyNotice">${escapeText(eps.error)}${act('jellyfinEpisodesRetry','重试读取分集','pill')}</div>`:''}${ranges}<div class="${mode==='grid'?'embyEpGrid':'embyEpCards'}" data-jf-cards-key="${escapeText(mode+':'+layer.seasonId+':'+group+':'+(shown[0]?.Id||'')+':'+(shown[shown.length-1]?.Id||''))}">${rows}</div>${more}${!eps.loading&&!eps.error&&!eps.items.length?'<p class="detailEmpty">暂无可显示的单集，可稍后重试。</p>':''}</section>`;
 }
 function jellyfinEpisodeThumb(row,seriesFallback=''){
  const image=jellyfinImage(row,'Primary',420);if(image)return `<img class="embyEpThumb" src="${escapeText(image)}" alt="" loading="lazy" decoding="async">`;

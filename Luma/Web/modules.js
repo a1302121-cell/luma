@@ -525,7 +525,7 @@ function renderTmdb(layer){
    ${pending.air_date?`<small>${escapeText(String(pending.air_date))}</small>`:''}</div>`:'';
  const episodeRows=season!=null?`<div class="section-title"><h2>${escapeText(seasonInfo?.name||('第 '+season+' 季'))}</h2>
    ${!layer.seasonLoading&&!layer.seasonError?`<small>${total} 集</small>`:''}</div>
-  ${layer.seasonLoading?'<p class="hint" role="status">正在读取分集…</p>':''}
+  ${layer.seasonLoading?'<p class="hint" role="status">正在加载分集…</p>':''}
   ${layer.seasonError?`<div class="moduleError">${escapeText(layer.seasonError)} ${act('tmdbSeason:'+season,'重试','pill')}</div>`:''}
   ${!layer.seasonLoading&&!layer.seasonError&&!total?'<p class="detailEmpty">暂无可显示的单集</p>':''}${picked}${pager}
   <div class="tmdbEpGrid">${shown.map((e,j)=>{
@@ -806,7 +806,7 @@ function renderExternalDetail(layer,item){
  const playable=!!(item.videoUrl||layer.hasResource||episodes.length);
  const selected=layer.selected>=0?episodes[layer.selected]:null;
  const playText=selected?'播放 '+(selected.title||selected.name||'所选剧集'):episodes.length?'播放首集':'播放';
- const status=layer.loading?'<p class="hint" role="status">正在读取详情…</p>':
+ const status=layer.loading?'<p class="hint" role="status">正在加载详情…</p>':
   layer.error?`<div class="moduleError">${escapeText(layer.error)} ${act('extDetailRetry','重新读取','pill')}</div>`:'';
  const start=50*Math.min(Math.max(0,layer.group||0),Math.max(0,Math.ceil(episodes.length/50)-1));
  const groups=episodes.length<=50?'':`<div class="extRanges"><span>分集范围</span><select id="extRange" aria-label="选择分集范围">${Array.from({length:Math.ceil(episodes.length/50)},(_,g)=>`<option value="${g}"${start===g*50?' selected':''}>${g*50+1} – ${Math.min((g+1)*50,episodes.length)}</option>`).join('')}</select></div>`;

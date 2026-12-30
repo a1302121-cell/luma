@@ -240,7 +240,7 @@ function embySetProfile(profile){
  embyProfile={configured:profile?.configured===true,base:embyBase(profile?.base),
   userId:String(profile?.userId||profile?.user?.id||profile?.id||''),
   userName:String(profile?.userName||''),serverName:String(profile?.serverName||'')};
- if(previousKey&&previousKey!==embyHomeMemoryKey()){embyInitialSorts.clear();embyHomeMemory=null;embyArtCache.clear();embyPreviewClear()}
+ if(previousKey&&previousKey!==embyHomeMemoryKey()){embyInitialSorts.clear();embyHomeMemory=null;embyClearImageCaches();embyPreviewClear()}
  embyProfileLoaded=true;
  const entry=$('#embyEntry');if(entry)entry.outerHTML=embyEntryLink();
  return embyProfile;
@@ -385,7 +385,7 @@ function embyBindSettings(box,layer){
   if(!embyBase(server)||!username){password='';toast('请填写有效的服务器地址和用户名');return}
   form.embyBusy=true;
   const submit=form.querySelector('button[type="submit"]');if(submit){submit.disabled=true;submit.textContent='正在登录…'}
-  const auth=++embyAuthSeq;++embyStatusSeq;embyStatusFlight=null;embyArtCache.clear();
+  const auth=++embyAuthSeq;++embyStatusSeq;embyStatusFlight=null;embyClearImageCaches();
   const request=embyBridge('embyLogin',{server,username,password});password='';const reply=await request;
   if(auth!==embyAuthSeq)return;
   form.embyBusy=false;if(submit){submit.disabled=false;submit.textContent='登录'}
@@ -405,7 +405,7 @@ async function embySignOut(layer){
  if(!native||!embyCurrent(layer)||layer.signingOut)return;
  layer.signingOut=true;
  for(const row of layers)if(['embyHome','embyDetail'].includes(row.kind))embyInvalidate(row);
- const auth=++embyAuthSeq;++embyStatusSeq;embyStatusFlight=null;embyArtCache.clear();
+ const auth=++embyAuthSeq;++embyStatusSeq;embyStatusFlight=null;embyClearImageCaches();
  const reply=await embyBridge('embyLogout');if(auth!==embyAuthSeq)return;
  layer.signingOut=false;
  if(!reply?.ok){if(embyCurrent(layer))toast('退出 Emby 失败，请重试');return}
@@ -684,6 +684,7 @@ function embyGlobalSearchLayer(layer){
    <dialog class="embySearchConfirm" aria-labelledby="embyConfirmTitle" aria-describedby="embyConfirmText"><h3 id="embyConfirmTitle">清空搜索记录？</h3><p id="embyConfirmText">清空后将无法恢复。</p><div><button type="button" autofocus>取消</button><button type="button">清空</button></div></dialog></div>`;
   page=popup.firstElementChild;
   page.__embySearchLayer=layer;
+  page.__detailOwner=embyHomeMemoryKey();
   embyBindGlobalSearch(page,layer);
  }
  const input=page.querySelector('#embyGlobalSearch'),owned=embySearchOwned(layer);
@@ -1200,28 +1201,61 @@ function embyUpdateIntro(){
  const t=Math.min(1,Math.max(0,(popup.scrollTop-12)/128));
  intro?.style?.setProperty?.('--glass',String(t*t*(3-2*t)));
 }
-function embyFocusBind(layer){
+function embyFocusBind(layer,restored=false){
  if(!popup.__embyIntroScrollBound){popup.addEventListener?.('scroll',embyUpdateIntro,{passive:true});popup.__embyIntroScrollBound=true}
  embyUpdateIntro();
  const rail=popup.querySelector?.('.embyFocusRail');
- if(!rail?.clientWidth||!rail.children.length||rail.__focusBound)return;
+ if(!rail?.clientWidth||!rail.children.length)return;
+ if(rail.__focusBound){if(restored)rail.__focusRestore?.();return}
  rail.__focusBound=true;
- if(rail.children.length===1){layer.focusIndex=0;return}
+ // The DOM keeps its media order (including the first preview and the search
+ // handoff). Only flex order changes, and only once the native snap has landed.
+ const count=rail.children.length;
+ if(count===1){layer.focusIndex=0;return}
  const dots=popup.querySelectorAll('.embyFocusDots i');
- // 返回时 heroMarkup 仍可能标着首张。恢复位置与切页都按同一个索引重置整组指示点。
+ // With just A/B, the same title must be visible on both sides. Append a
+ // second pair, leaving the canonical slides at [0,1] and sharing image jobs.
+ if(count===2){
+  for(const slide of Array.from(rail.children)){
+   const mirror=slide.cloneNode(true);
+   mirror.removeAttribute('data-hero-card');mirror.tabIndex=-1;
+   mirror.setAttribute('aria-hidden','true');rail.append(mirror);
+  }
+ }
+ const slides=Array.from(rail.children),size=slides.length,mid=Math.floor(size/2);
+ let anchor,held=false,timer,width;
  function select(index){
   layer.focusIndex=index;
   dots.forEach((dot,i)=>dot.classList.toggle('on',i===index));
+  rail.__focusCurrent=index;rail.__warmArt?.(index);
  }
- select(Math.max(0,Math.min(layer.focusIndex||0,rail.children.length-1)));
- rail.scrollLeft=rail.clientWidth*layer.focusIndex;
- rail.addEventListener('scroll',()=>{
-  if(!rail.clientWidth||!rail.isConnected)return;
-  const index=Math.min(rail.children.length-1,Math.max(0,Math.round(rail.scrollLeft/rail.clientWidth)));
-  if(index===layer.focusIndex)return;
-  select(index);
-  rail.__warmArt?.(index);
- },{passive:true});
+ function center(index){
+  anchor=index;width=rail.clientWidth;
+  rail.style.scrollSnapType='none';
+  slides.forEach((slide,i)=>{slide.style.order=String((i-index+mid+size)%size)});
+  rail.scrollLeft=mid*width;
+  rail.style.scrollSnapType='';
+ }
+ function sync(landed){
+  if(!rail.isConnected||!rail.clientWidth)return;
+  if(width!==rail.clientWidth){center(layer.focusIndex);return}
+  const x=rail.scrollLeft,slot=Math.max(0,Math.min(size-1,Math.round(x/width)));
+  const index=(anchor+slot-mid+size)%count;
+  if(index!==layer.focusIndex)select(index);
+  if(landed&&!held&&slot!==mid&&Math.abs(x-slot*width)<=1)center(index);
+ }
+ function schedule(){clearTimeout(timer);timer=setTimeout(()=>sync(true),110)}
+ rail.addEventListener('touchstart',()=>{held=true;clearTimeout(timer)},{passive:true});
+ const release=e=>{held=!!e.touches?.length;if(!held)schedule()};
+ for(const type of ['touchend','touchcancel'])rail.addEventListener(type,release,{passive:true});
+ rail.addEventListener('scroll',()=>{sync(false);if(!held)schedule()},{passive:true});
+ rail.addEventListener('scrollend',()=>{clearTimeout(timer);sync(true)},{passive:true});
+ const initial=Math.min(count-1,Math.max(0,layer.focusIndex||0));
+ center(initial);select(initial);
+ rail.__focusRestore=()=>{held=false;clearTimeout(timer);center(layer.focusIndex)};
+ if(typeof ResizeObserver==='function')new ResizeObserver(()=>{
+  if(rail.isConnected&&rail.clientWidth&&rail.clientWidth!==width)rail.__focusRestore();
+ }).observe(rail);
 }
 function embyShelfHeading(title,action,total){
  const count=Number.isSafeInteger(total)?`<span>${total.toLocaleString('en-US')}</span>`:'';
@@ -1427,27 +1461,127 @@ function embyHomeLayer(layer,retainedPage){
  if(isHome){
   popup.querySelectorAll?.('.embyShelfScroll').forEach(node=>{const key=node.dataset?.scrollKey;if(key&&shelfScroll.has(key)&&node.scrollLeft!==shelfScroll.get(key))node.scrollLeft=shelfScroll.get(key)});
   const preview=embyRestoreSearchHero(layer)||previousPreview;
-  embyFocusBind(layer);embyPreviewAttach(layer,preview);
+  embyFocusBind(layer,!!retainedPage);embyPreviewAttach(layer,preview);
  }
  embyBindImages();
 }
-// Keep native replies only in memory. Direct URLs reuse WebKit's HTTP cache.
-const embyArtCache=new Map();
-function embyRememberArt(key,src){
- if(src.length>2000000)return;
- embyArtCache.delete(key);
- embyArtCache.set(key,{src,until:Date.now()+120000});
- let size=0;
- for(const [k,v] of Array.from(embyArtCache).reverse()){
-  size+=v.src.length;
-  if(size>6000000||v.until<=Date.now()||embyArtCache.size>10&&k===embyArtCache.keys().next().value)embyArtCache.delete(k);
+// This budget covers retained images, not the WebView's own HTTP or display caches.
+const embyImageCache=new Map(),embyImageFlights=new Map();
+const EMBY_IMAGE_LIMIT=6,EMBY_IMAGE_BYTES=24*1024*1024,EMBY_IMAGE_COUNT=32;
+let embyImageEpoch=0,embyImageBusy=0;
+function embyClearImageCaches(){
+ ++embyImageEpoch;embyImageCache.clear();
+ for(const job of embyImageFlights.values()){job.cancel?.();job.resolve(null)}
+ embyImageFlights.clear();embyImageBusy=0;
+}
+function embyImageCacheRead(key){
+ const hit=embyImageCache.get(key);if(!hit)return null;
+ embyImageCache.delete(key);
+ if(hit.until<=Date.now())return null;
+ embyImageCache.set(key,hit);return hit.image;
+}
+function embyImageCacheWrite(key,image){
+ const size=image.naturalWidth*image.naturalHeight*4+image.src.length*2;
+ if(!key||!size||size>EMBY_IMAGE_BYTES)return;
+ embyImageCache.delete(key);embyImageCache.set(key,{image,size,until:Date.now()+120000});
+ let bytes=0;
+ for(const [k,v] of embyImageCache){if(v.until<=Date.now())embyImageCache.delete(k);else bytes+=v.size}
+ while(embyImageCache.size>EMBY_IMAGE_COUNT||bytes>EMBY_IMAGE_BYTES){
+  const [oldest,v]=embyImageCache.entries().next().value;
+  embyImageCache.delete(oldest);bytes-=v.size;
  }
+}
+// A detached image never holds a removed page. Share its direct request and native fallback.
+function embyDecodeImage(job,src){
+ return new Promise(resolve=>{
+  const image=new Image();image.decoding='async';image.referrerPolicy='no-referrer';
+  image.fetchPriority=job.priority===0?'high':job.priority===1?'auto':'low';
+  let done=false;
+  const finish=ok=>{
+   if(done)return;done=true;clearTimeout(timer);job.cancel=null;
+   image.onload=image.onerror=null;
+   if(!ok)image.removeAttribute('src');resolve(ok?image:null);
+  };
+  job.cancel=()=>finish(false);
+  const timer=setTimeout(job.cancel,15000);
+  image.onerror=job.cancel;
+  image.onload=async()=>{
+   try{await image.decode?.()}catch(_){/* Some WebKit versions reject an already drawable image. */}
+   finish(image.complete&&image.naturalWidth>0);
+  };
+  image.src=src;
+ });
+}
+async function embyRunImage(job){
+ const current=()=>embyImageFlights.get(job.key)===job&&job.valid.some(check=>check());
+ let image=null;
+ try{
+  if(!current())return;
+  image=await embyDecodeImage(job,job.src);
+  if(!image&&current()){
+   const reply=await embyBridge('embyImage',job.request);
+   if(current()&&reply?.ok&&reply.data&&/^image\/[a-z0-9.+-]+$/i.test(reply.mime)){
+    image=await embyDecodeImage(job,'data:'+reply.mime+';base64,'+reply.data);
+   }
+  }
+  if(image&&current())embyImageCacheWrite(job.key,image);
+ }finally{
+  if(embyImageFlights.get(job.key)===job){
+   embyImageFlights.delete(job.key);--embyImageBusy;job.resolve(image);embyPumpImages();
+  }
+ }
+}
+function embyPumpImages(){
+ while(embyImageBusy<EMBY_IMAGE_LIMIT){
+  let next=null;
+  for(const job of embyImageFlights.values())if(!job.started&&(!next||job.priority<next.priority))next=job;
+  if(!next)return;
+  if(!next.valid.some(check=>check())){embyImageFlights.delete(next.key);next.resolve(null);continue}
+  next.started=true;++embyImageBusy;void embyRunImage(next);
+ }
+}
+function embyImageFlight(key,src,request,priority,valid){
+ let job=embyImageFlights.get(key);
+ if(job){job.priority=Math.min(job.priority,priority);job.valid.push(valid);return job.promise}
+ job={key,src,request,priority,valid:[valid]};
+ job.promise=new Promise(resolve=>{job.resolve=resolve});
+ embyImageFlights.set(key,job);Promise.resolve().then(embyPumpImages);return job.promise;
+}
+// Watch the shelf vertically, then prefetch one card beyond its clipped horizontal viewport.
+function embyWatchPoster(img,start){
+ const shelf=img.closest('.embyShelfScroll');
+ if(typeof IntersectionObserver!=='function'){start(1);return}
+ const target=shelf||img;
+ if(shelf){
+  img.__posterStart=start;
+  if(shelf.__watchPosters)return;
+  shelf.__watchPosters=true;
+ }
+ const observer=new IntersectionObserver(entries=>{
+  if(!target.isConnected){observer.disconnect();return}
+  if(!entries.some(entry=>entry.isIntersecting))return;
+  observer.disconnect();
+  const check=()=>{
+   const bounds=shelf?.getBoundingClientRect();
+   let remaining=false;
+   for(const node of shelf?shelf.querySelectorAll('img[data-emby-image]'):[img]){
+    const run=shelf?node.__posterStart:start;if(!run)continue;
+    const r=node.getBoundingClientRect();
+    if(shelf&&(r.left>bounds.right+180||r.right<bounds.left-180)){remaining=true;continue}
+    node.__posterStart=null;
+    run(r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth?1:2);
+   }
+   if(!remaining)shelf?.removeEventListener('scroll',check);
+  };
+  shelf?.addEventListener('scroll',check,{passive:true});check();
+ },{rootMargin:'320px 0px 480px'});
+ observer.observe(target);
 }
 function embyWarmRail(rail){
  if(rail.__warmArt)return;
  const arts=Array.from(rail.children,slide=>slide.querySelector('.embyFocusArt'));
  const retained=arts.findIndex(img=>img?.__artDone);
- let current=retained>=0?retained:Math.max(0,arts.findIndex(img=>img?.loading==='eager'));
+ let current=rail.__focusCurrent??(retained>=0?retained:Math.max(0,arts.findIndex(img=>img?.loading==='eager')));
  const start=(i,priority)=>{
   const img=arts[i];if(!img||img.__artDone)return;
   img.setAttribute('fetchpriority',priority);
@@ -1455,7 +1589,10 @@ function embyWarmRail(rail){
  };
  const pump=()=>{
   if(!rail.isConnected)return;
-  start(current,'high');start(current+1,'auto');start(current-1,'auto');
+  const n=arts.length;
+  start(current,'high');
+  if(n>1)start((current+1)%n,'auto');
+  if(n>2)start((current+n-1)%n,'auto');
   if(arts.some(img=>img&&!img.__artDone&&!img.__artStart))return;
   const i=arts.findIndex(img=>img?.__artStart);if(i>=0)start(i,'low');
  };
@@ -1465,7 +1602,7 @@ function embyWarmRail(rail){
 }
 function embyBindImages(root=popup){
  if(typeof root.querySelectorAll!=='function')return;
- const requests=new Map(),auth=embyAuthSeq,rails=new Set();
+ const requests=new Map(),auth=embyAuthSeq,rails=new Set(),owner=embyHomeMemoryKey(),epoch=embyImageEpoch;
  root.querySelectorAll('.embyPage img,.embyDetail img').forEach(img=>{
   if(img.classList.contains('embyPreviewArt'))return;
   const home=img.dataset?.embyImage==='1';
@@ -1481,13 +1618,14 @@ function embyBindImages(root=popup){
    else img.parentElement?.classList.add('embyImageFailed');
   };
   if(!home){img.onerror=failed;return}
-  const valid=()=>auth===embyAuthSeq&&img.isConnected;
+  const identity=img.dataset.choices;
+  const valid=()=>auth===embyAuthSeq&&epoch===embyImageEpoch&&owner===embyHomeMemoryKey()&&img.isConnected&&identity===img.dataset.choices;
+  const managed=owner&&typeof Image==='function'&&img.closest?.('.embyStreamPage,.embyCatalog:not(.embyGlobalSearch)');
   let choices;
   try{choices=JSON.parse(img.dataset.choices)}catch(_){failed();return}
-  let index=0,key='',cached=false;
+  let index=0,generation=0,cached=false,priority=1;
   img.onload=()=>{
    if(!valid())return;
-   if(key&&!cached)embyRememberArt(key,img.src);
    if(user&&img.parentElement&&rail.firstElementChild===img.parentElement&&user===embyHomeMemoryKey()){
     const preview=img.parentElement.querySelector('.embyPreview');
     preview?.__finish();
@@ -1509,12 +1647,24 @@ function embyBindImages(root=popup){
    if(!choice){failed();return}
    const {src,item,kind,tag}=choice;
    Object.assign(img.dataset,{item,kind,tag});
-   key=user?JSON.stringify([user,src]):'';
-   const hit=key&&embyArtCache.get(key);
-   cached=!!hit&&hit.until>Date.now();
-   if(cached){
-    img.onerror=()=>{embyArtCache.delete(key);index--;next()};
-    img.src=hit.src;return;
+   if(managed){
+    const request={itemId:item,imageKind:kind,tag,width:Number(img.dataset.width)};
+    const key=JSON.stringify([owner,item,kind,tag,request.width,src]);
+    const turn=++generation,live=()=>valid()&&turn===generation;
+    const hit=embyImageCacheRead(key);cached=!!hit;
+    const show=image=>{
+     if(!live())return;
+     if(!image){next();return}
+     img.onerror=()=>{
+      if(!live())return;
+      if(embyImageCache.get(key)?.image===image)embyImageCache.delete(key);
+      if(hit)index--;next();
+     };
+     img.loading='eager';img.src=image.src;
+    };
+    if(hit)show(hit);
+    else embyImageFlight(key,src,request,rail&&img.getAttribute('fetchpriority')==='high'?0:priority,live).then(show);
+    return;
    }
    img.onerror=async()=>{
     img.onerror=null;
@@ -1534,7 +1684,9 @@ function embyBindImages(root=popup){
    };
    img.src=src;
   };
-  if(rail){img.__artStart=next;rails.add(rail)}else next();
+  if(rail){img.__artStart=next;rails.add(rail)}
+  else if(managed&&img.closest('.embyShelfScroll,.grid'))embyWatchPoster(img,p=>{priority=p;next()});
+  else next();
  });
  rails.forEach(embyWarmRail);
 }
@@ -1627,7 +1779,8 @@ function embyOpenItem(layer,id){
 // The visible action can temporarily point to a cached card instead of the live slide.
 function embyDetailEntry(parent,item){
  const page=popup.querySelector?.('.embyPage'),owner=embyHomeMemoryKey();
- if(!page?.matches?.('.embyStreamPage')||!owner||page.__detailOwner!==owner||parent.kind!=='embyHome')return null;
+ if(!page?.matches?.('.embyStreamPage,.embyCatalog')||!owner||page.__detailOwner!==owner||parent.kind!=='embyHome')return null;
+ if(parent.searchMode&&(page.__embySearchLayer!==parent||!embySearchOwned(parent)))return null;
  const action='embyItem:'+encodeURIComponent(item.Id);
  let source=null,rank=0;
  for(const card of page.querySelectorAll('.embyFocusSlide,.embyTile,.embyHomeHeroSkeleton .embyPreview')){
@@ -1642,17 +1795,21 @@ function embyDetailEntry(parent,item){
   const score=(preview||img.dataset.kind==='Backdrop'?100000:0)+img.naturalWidth;
   if(score>rank){rank=score;source=img}
  }
- // Crossfade the inert library over a continuously opaque Emby surface. Same
- // stacking level, later sibling; no second library render or interactive controls.
- const under=document.createElement('div');under.className='embyDetailUnderlay';
- under.inert=true;under.setAttribute('aria-hidden','true');
- under.style.zIndex=getComputedStyle(popup).zIndex;
- popup.after(under);under.append(page);under.scrollTop=parent.scroll;
- const done=e=>{
-  if(e&&(e.target!==under||e.animationName!=='embyLibraryExit'))return;
-  under.removeEventListener('animationend',done);under.removeEventListener('animationcancel',done);under.remove();
- };
- under.addEventListener('animationend',done);under.addEventListener('animationcancel',done);setTimeout(done,330);
+ // Keep only the visible route alive. Its clipping edge follows the detail page.
+ if(!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){
+  const under=document.createElement('div');under.className='embyDetailUnderlay';
+  under.inert=true;under.setAttribute('aria-hidden','true');
+  under.style.zIndex=getComputedStyle(popup).zIndex;
+  const rails=Array.from(page.querySelectorAll('.embyFocusRail,.embyShelfScroll,.embySearchRail'),node=>[node,node.scrollLeft]);
+  popup.after(under);under.append(page);under.scrollTop=parent.scroll;
+  for(const [node,x] of rails)node.scrollLeft=x;
+  const done=e=>{
+   if(e&&(e.target!==under||e.animationName!=='embyLibraryExit'))return;
+   clearTimeout(timer);under.removeEventListener('animationend',done);under.removeEventListener('animationcancel',done);under.remove();
+  };
+  const timer=setTimeout(done,880);
+  under.addEventListener('animationend',done);under.addEventListener('animationcancel',done);
+ }
  if(!source)return null;
  // Move the already decoded image. Only its temporary underlay copy is cloned.
  source.replaceWith(source.cloneNode());source.onload=source.onerror=null;
@@ -1669,6 +1826,7 @@ async function openEmbyDetail(parent,item){
   parent.searchComposing=false;
  }
  const entryArt=embyDetailEntry(parent,item);
+ if(parent.kind==='embyHome'&&parent.home!==false&&!parent.searchMode)embyKeepSearchHero(parent);
  embyInvalidate(parent);parent.loadingMore=false;
  const layer={kind:'embyDetail',entryArt,id:item.Id,item,base:item,title:item.Name||'Emby',scroll:0,seq:0,
   loading:false,error:'',seasons:{items:[]},episodes:{items:[]},selectedEpisode:item.Type==='Episode'?item:null};
@@ -1723,6 +1881,7 @@ function embySeriesPath(layer,kind,start,limit){
 async function embyLoadSeasons(layer,more=false){
  if(!embyCurrent(layer)||!layer.seriesId)return;
  const state=layer.seasons??={items:[]};
+ layer.error='';
  if(more&&(state.loading||state.loadingMore||!state.hasMore))return;
  const request=layer.seasonSeq=(layer.seasonSeq||0)+1,seq=layer.seq||0,auth=embyAuthSeq;
  const start=more?(state.nextStart||0):0;
@@ -1754,6 +1913,7 @@ async function embyLoadSeasons(layer,more=false){
 function embySelectSeason(layer,id,internal=false){
  if(!embyCurrent(layer)||!internal&&!(layer.seasons?.items||[]).some(row=>row.Id===id))return;
  layer.seasonMenu=false;
+ layer.error='';
  // 选季不让同层旧分集 / 旧单集详情 / 待起播响应覆盖新选择。
  layer.episodeSeq=(layer.episodeSeq||0)+1;layer.selectSeq=(layer.selectSeq||0)+1;
  layer.playSeq=(layer.playSeq||0)+1;layer.playingId='';layer.playError=null;
@@ -1766,6 +1926,7 @@ function embySelectSeason(layer,id,internal=false){
 async function embyLoadEpisodes(layer,more=false){
  if(!embyCurrent(layer)||!layer.seriesId)return;
  const state=layer.episodes??={items:[]};
+ layer.error='';
  if(more&&(state.loading||state.loadingMore||!state.hasMore))return;
  if(more&&state.pendingGroup==null&&state.failedGroup!=null)return embyJumpRange(layer,'episodes',state.failedGroup);
  const jumping=more&&state.pendingGroup!=null;
@@ -1868,6 +2029,7 @@ function embyMediaInfoMarkup(layer,item){
 }
 async function embyLoadMediaInfo(layer,item,force=false){
  if(!embyCurrent(layer)||!item?.Id||!embyProfile?.configured)return;
+ layer.error='';
  const current=layer.mediaInfo;
  if(!force&&current?.itemId===item.Id&&(current.loading||Array.isArray(current.sources)))return;
  const request=layer.mediaInfoSeq=(layer.mediaInfoSeq||0)+1,seq=layer.seq||0,auth=embyAuthSeq,id=item.Id;
@@ -2220,7 +2382,7 @@ function embyEpisodeSection(layer,selected){
   if(mode==='grid')return act('embyEpisode:'+encodeURIComponent(row.Id),escapeText(String(number)),'embyEp'+(on?' current':''),'',`aria-pressed="${on}" aria-label="${escapeText('第 '+number+' 集 '+(row.Name||''))}" title="${escapeText(row.Name||'')}"`);
   return embyEpCardMarkup(row,on,number,seriesBackdrop);
  }).join('');
- return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集${totalEpisodes>0?`<small class="embyEpsCount">共 ${totalEpisodes} 集</small>`:''}</h2><div class="embyEpsTools">${seasonPick}${rows?viewToggle:''}</div></div>${seasons.loading?'<p class="hint" role="status">正在读取分季…</p>':''}${seasons.error?`<div class="embyNotice embyIssue" role="alert"><span>${escapeText(embyIssueText(seasons.error))}</span>${act('embySeasonsRetry','重试读取季','pill')}</div>`:''}${!seasons.loading&&!seasons.error&&!seasons.items?.length?'<p class="hint">未提供分季信息，尝试显示剧集直属单集。</p>':''}${episodes.loading?'<p class="hint" role="status">正在读取分集…</p>':''}${episodes.error?embyEpisodesIssueMarkup(episodes.error):''}${page.ranges}<div class="${mode==='grid'?'embyEpGrid':'embyEpCards'}" data-emby-cards-key="${escapeText(mode+':'+(page.shown[0]?.Id||'')+':'+(page.shown[page.shown.length-1]?.Id||''))}">${rows}</div>${page.more}${!seasons.loading&&!seasons.error&&!episodes.loading&&!episodes.error&&!episodes.items?.length?'<p class="detailEmpty">暂无可显示的单集，可稍后重试。</p>':''}</section>`;
+ return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集${totalEpisodes>0?`<small class="embyEpsCount">共 ${totalEpisodes} 集</small>`:''}</h2><div class="embyEpsTools">${seasonPick}${rows?viewToggle:''}</div></div>${seasons.loading?'<p class="hint" role="status">正在加载选集…</p>':''}${seasons.error?`<div class="embyNotice embyIssue" role="alert"><span>${escapeText(embyIssueText(seasons.error))}</span>${act('embySeasonsRetry','重试','pill')}</div>`:''}${!seasons.loading&&!seasons.error&&!seasons.items?.length?'<p class="hint">未提供分季信息，尝试显示剧集直属单集。</p>':''}${episodes.loading?'<p class="hint" role="status">正在加载分集…</p>':''}${episodes.error?embyEpisodesIssueMarkup(episodes.error):''}${page.ranges}<div class="${mode==='grid'?'embyEpGrid':'embyEpCards'}" data-emby-cards-key="${escapeText(mode+':'+(page.shown[0]?.Id||'')+':'+(page.shown[page.shown.length-1]?.Id||''))}">${rows}</div>${page.more}${!seasons.loading&&!seasons.error&&!episodes.loading&&!episodes.error&&!episodes.items?.length?'<p class="detailEmpty">暂无可显示的单集，可稍后重试。</p>':''}</section>`;
 }
 function embyEpisodeFold(layer,selected){
  if(!selected)return '';
@@ -2271,7 +2433,7 @@ function embyDetailLayer(layer){
  const prevRange=popup.querySelector?.('.embyRangeRow'),prevCards=popup.querySelector?.('.embyEpCards');
  const keepRange={key:prevRange?.getAttribute?.('data-emby-range-row')||'',left:Number(prevRange?.scrollLeft)||0};
  const keepCards={key:prevCards?.getAttribute?.('data-emby-cards-key')||'',left:Number(prevCards?.scrollLeft)||0};
- embyPatchDetail(layer,`<article class="page externalPage embyDetail" aria-label="Emby 详情">${embyHeroMarkup(item,layer)}<div class="embyBody">${layer.loading?'<p class="hint" role="status">正在读取 Emby 详情…</p>':''}${layer.error?`<div class="embyNotice">${escapeText(layer.error)}${act('embyRetry','重试','pill')}</div>`:''}${embyPlayRow(layer,playable)}${embyPlayErrorMarkup(layer)}${embySynopsisMarkup(layer,item)}${embyServerCard(layer)}${embyCastMarkup(item)}${isSeries?embyEpisodeFold(layer,playable):''}${embyEpisodeSection(layer,playable)}${!isSeries?`<details class="embyFold embyMovieMedia"><summary>媒体信息${item.Type==='Movie'?embyFoldArrow():''}</summary>${movieMedia}</details>`:''}</div></article>`);
+ embyPatchDetail(layer,`<article class="page externalPage embyDetail" aria-label="Emby 详情">${embyHeroMarkup(item,layer)}<div class="embyBody">${layer.loading?'<p class="hint" role="status">正在加载详情…</p>':''}${layer.error&&!layer.seasons?.error&&!layer.episodes?.error&&!layer.mediaInfo?.error?`<div class="embyNotice">${escapeText(layer.error)}${act('embyRetry','重试','pill')}</div>`:''}${embyPlayRow(layer,playable)}${embyPlayErrorMarkup(layer)}${embySynopsisMarkup(layer,item)}${embyServerCard(layer)}${embyCastMarkup(item)}${isSeries?embyEpisodeFold(layer,playable):''}${embyEpisodeSection(layer,playable)}${!isSeries?`<details class="embyFold embyMovieMedia"><summary>媒体信息${item.Type==='Movie'?embyFoldArrow():''}</summary>${movieMedia}</details>`:''}</div></article>`);
  embyBindImages();
  const nextRange=popup.querySelector?.('.embyRangeRow');
  if(nextRange){if(keepRange.key&&nextRange.getAttribute('data-emby-range-row')===keepRange.key)nextRange.scrollLeft=keepRange.left;embyRevealRow(nextRange,nextRange.querySelector('.embyRange.pending')||nextRange.querySelector('.embyRange.current'))}
