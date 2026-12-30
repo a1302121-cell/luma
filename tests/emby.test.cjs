@@ -1054,14 +1054,48 @@ test('Emby 初始排序：偏好缺失、非法及读取失败使用明确的分
   p.click('embySort:SortName');sortCheck187(last(p),'SortName','Ascending');reply(p,{Items:[]});await settle();
  }
 });
+test('Emby 双层转场：进场、撤销、完成、迟到回调与跨账号隔离',()=>{
+ const p=page(true,true);profile(p);home(p,{home:true});
+ const host=p.el('#overlay'),sheet=[],bg=[],css={};host.clientWidth=390;
+ host.style.setProperty=(name,v)=>css[name]=v;
+ host.style.removeProperty=name=>delete css[name];
+ const animate=log=>(frames,options)=>{
+  const a={frames,options,cancel(){this.canceled=true}};log.push(a);return a;
+ };
+ host.animate=animate(sheet);host.replaceChildren=node=>host.firstElementChild=node;
+ const under={style:{},animate:animate(bg),remove(){this.removed=true}};
+ const parent=p.run('layers.at(-1)'),layer={kind:'embyDetail'},node={};
+ Object.assign(p.context,{__under:under,__page:node,__detail:layer});
+ p.run(`showLayer();layers.push(__detail);embyDetailFrame={parent:layers.at(-2),layer:__detail,auth:embyAuthSeq,
+  owner:embyHomeMemoryKey(),animations:[],token:0,x:1,under:__under,page:__page,scroll:0,rails:[]}`);
+ p.run(`embyDetailSettle(embyDetailFrame,'entering',0,560)`);
+ assert.equal(sheet.length,1);assert.equal(sheet[0].frames[0].transform,'translate3d(100%,0,0)');
+ assert.equal(bg[0].options,sheet[0].options);sheet[0].onfinish();
+ assert.equal(under.removed,undefined);assert.equal(p.run('embyDetailFrame.phase'),'');
+ const touch=(name,x)=>{const t={clientX:x,clientY:90};host.events['touch'+name]({target:host,touches:[t],changedTouches:[t]})};
+ touch('start',5);touch('move',200);assert.equal(css['--emby-sheet-x'],'50%');
+ touch('cancel',200);assert.equal(p.run('embyDetailFrame.phase'),'canceling');
+ const late=sheet[1].onfinish;late();assert.equal(p.run('layers.at(-1)'),layer);
+ touch('start',5);touch('move',200);touch('end',200);
+ assert.equal(p.run('embyDetailFrame.phase'),'leaving');assert.equal(p.run('layers.at(-1)'),layer);
+ assert.equal(sheet[2].frames[0].transform,'translate3d(50%,0,0)');
+ assert.equal(sheet[2].frames[1].transform,'translate3d(100%,0,0)');
+ late();p.run('popLayer()');assert.equal(sheet.length,3);assert.equal(p.run('layers.at(-1)'),layer);
+ const done=sheet[2].onfinish;done();done();assert.equal(p.run('layers.at(-1)'),parent);
+ assert.equal(under.removed,true);assert.equal(host.firstElementChild,node);assert.equal(p.run('embyDetailFrame'),null);
+ assert.equal(p.run('!!embyDetailOwned({owner:embyHomeMemoryKey(),auth:embyAuthSeq-1,parent:layers.at(-1)})'),false);
+});
 test('Emby 电影与剧集详情统一右滑、模糊退场和已解码海报清晰过渡',()=>{
   const source=read('emby.js'),app=read('app.js'),look=read('look.css'),tidal=read('tidal.css');
   assert.match(source,/\.embyStreamPage,\.embyCatalog/);
   assert.match(source,/page\.__embySearchLayer!==parent\|\|!embySearchOwned\(parent\)/);
-  assert.match(source,/under\.inert=true/);assert.match(source,/under\.setAttribute\('aria-hidden','true'\)/);
-  assert.match(source,/under\.addEventListener\('animationend',done\)/);
-  assert.match(app,/forward&&l\.kind==='embyDetail'\?820:300/);
-  assert.match(look,/embyDetailArrive \.68s/);assert.match(look,/clip-path:inset\(0 100% 0 0\);filter:blur\(9px\) brightness\(\.68\)/);
+  assert.match(app,/under\.inert=true/);assert.match(app,/under\.setAttribute\('aria-hidden','true'\)/);
+  assert.match(source,/const still=source\.cloneNode\(\)/);
+  assert.doesNotMatch(source,/source\.replaceWith\(source\.cloneNode/);
+  assert.match(app,/popup\.before\(under\);under\.append\(page\)/);
+  assert.match(app,/requestAnimationFrame\(\(\)=>\{f\.raf=requestAnimationFrame\(start\)/);
+  assert.match(look,/embyDetailSheet\{transform:translate3d/);
+  assert.doesNotMatch(look,/embyDetailArrive|embyLibraryExit/);
   assert.match(look,/@media\(prefers-reduced-motion:no-preference\)/);
   assert.match(tidal,/embyDetailHD\.ready\{animation:embyHDResolve \.74s/);
   assert.match(tidal,/transition:opacity \.74s ease-out/);

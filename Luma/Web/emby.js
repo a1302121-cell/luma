@@ -270,7 +270,10 @@ function embyInvalidate(layer){
  layer.loading=false;layer.loadingMore=false;
  for(const state of [layer.seasons,layer.episodes])if(state){state.loading=false;state.loadingMore=false;state.pendingGroup=null}
 }
-function embyRender(layer){if(embyCurrent(layer))showLayer()}
+function embyRender(layer){
+ if(embyCurrent(layer))showLayer();
+ else if(typeof embyDetailFrame!=='undefined'&&embyDetailFrame?.parent===layer)layer.detailDirty=true;
+}
 function embyActionValue(value){try{return decodeURIComponent(value||'')}catch(_){return ''}}
 // 统一的 GET 封装：失败时把原生错误转成可读文案抛出去。
 async function embyGet(path){
@@ -980,7 +983,8 @@ async function embyResolveShelf(layer,index,slot){
  catch(_){result={view,items:[],total:null,loading:false,failed:true}}
  if(!layers.includes(layer)||layer.seq!==seq||auth!==embyAuthSeq||owner!==embyHomeMemoryKey()||layer.homeShelves[index]!==slot)return;
  layer.homeShelves[index]=result;embyIndexHome(layer);embyHomeMemoryWrite(layer);
- if(embyCurrent(layer)){layer.scroll=popup.scrollTop||0;embyRender(layer)}
+ if(embyCurrent(layer))layer.scroll=popup.scrollTop||0;
+ embyRender(layer);
 }
 // 首页以 Views 为目录，首个请求完成即呈现，其余分区按返回顺序补齐。
 async function embyLoadHomeShelves(layer,preserveHome=!!layer.homeLoaded,initial=null){
@@ -1470,6 +1474,7 @@ const embyImageCache=new Map(),embyImageFlights=new Map();
 const EMBY_IMAGE_LIMIT=6,EMBY_IMAGE_BYTES=24*1024*1024,EMBY_IMAGE_COUNT=32;
 let embyImageEpoch=0,embyImageBusy=0;
 function embyClearImageCaches(){
+ if(typeof embyDetailFrame!=='undefined'&&embyDetailFrame)embyDetailDrop(embyDetailFrame);
  ++embyImageEpoch;embyImageCache.clear();
  for(const job of embyImageFlights.values()){job.cancel?.();job.resolve(null)}
  embyImageFlights.clear();embyImageBusy=0;
@@ -1777,7 +1782,7 @@ function embyOpenItem(layer,id){
  toast('暂不支持打开此类内容');
 }
 // The visible action can temporarily point to a cached card instead of the live slide.
-function embyDetailEntry(parent,item){
+function embyDetailEntry(parent,item,layer){
  const page=popup.querySelector?.('.embyPage'),owner=embyHomeMemoryKey();
  if(!page?.matches?.('.embyStreamPage,.embyCatalog')||!owner||page.__detailOwner!==owner||parent.kind!=='embyHome')return null;
  if(parent.searchMode&&(page.__embySearchLayer!==parent||!embySearchOwned(parent)))return null;
@@ -1795,27 +1800,25 @@ function embyDetailEntry(parent,item){
   const score=(preview||img.dataset.kind==='Backdrop'?100000:0)+img.naturalWidth;
   if(score>rank){rank=score;source=img}
  }
- // Keep only the visible route alive. Its clipping edge follows the detail page.
- if(!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){
-  const under=document.createElement('div');under.className='embyDetailUnderlay';
-  under.inert=true;under.setAttribute('aria-hidden','true');
-  under.style.zIndex=getComputedStyle(popup).zIndex;
-  const rails=Array.from(page.querySelectorAll('.embyFocusRail,.embyShelfScroll,.embySearchRail'),node=>[node,node.scrollLeft]);
-  popup.after(under);under.append(page);under.scrollTop=parent.scroll;
-  for(const [node,x] of rails)node.scrollLeft=x;
-  const done=e=>{
-   if(e&&(e.target!==under||e.animationName!=='embyLibraryExit'))return;
-   clearTimeout(timer);under.removeEventListener('animationend',done);under.removeEventListener('animationcancel',done);under.remove();
-  };
-  const timer=setTimeout(done,880);
-  under.addEventListener('animationend',done);under.addEventListener('animationcancel',done);
+ if(typeof embyDetailCapture!=='function'||!embyDetailCapture(parent,layer,page))return false;
+ // Do not move an image out of the retained rail or copy its event handlers.
+ if(source){
+  const still=source.cloneNode();still.className='embyBackdrop embyDetailStill';
+  still.loading='eager';still.__homeBound=true;layer.entryArt=still;
  }
- if(!source)return null;
- // Move the already decoded image. Only its temporary underlay copy is cloned.
- source.replaceWith(source.cloneNode());source.onload=source.onerror=null;
- source.className='embyBackdrop embyDetailStill';source.__homeBound=true;
- source.__artStart=source.__artFinish=null;source.loading='eager';
- return source;
+ return true;
+}
+function embyResumeDetailParent({page,parent}){
+ if(parent.searchMode){embyGlobalSearchLayer(parent);return}
+ if(parent.home===false){
+  // The old page request was invalidated on push, not the existing cards.
+  const tail=page.querySelector('.embyPaging');
+  if(tail)tail.innerHTML=embyPagingContent(parent);
+  embyAutoMore(page,parent);return;
+ }
+ if(parent.resumePreviewLoad||parent.detailDirty){
+  parent.detailDirty=false;embyHomeLayer(parent,page);
+ }else embyFocusBind(parent,true);
 }
 async function openEmbyDetail(parent,item){
  if(!embyCurrent(parent)||!item?.Id)return;
@@ -1825,11 +1828,20 @@ async function openEmbyDetail(parent,item){
   embyCaptureSearchRails(parent);
   parent.searchComposing=false;
  }
- const entryArt=embyDetailEntry(parent,item);
- if(parent.kind==='embyHome'&&parent.home!==false&&!parent.searchMode)embyKeepSearchHero(parent);
- embyInvalidate(parent);parent.loadingMore=false;
- const layer={kind:'embyDetail',entryArt,id:item.Id,item,base:item,title:item.Name||'Emby',scroll:0,seq:0,
+ const layer={kind:'embyDetail',id:item.Id,item,base:item,title:item.Name||'Emby',scroll:0,seq:0,
   loading:false,error:'',seasons:{items:[]},episodes:{items:[]},selectedEpisode:item.Type==='Episode'?item:null};
+ const retained=embyDetailEntry(parent,item,layer);
+ const home=parent.kind==='embyHome'&&parent.home!==false&&!parent.searchMode;
+ if(home&&!retained)embyKeepSearchHero(parent);
+ if(home&&retained&&!parent.loadingViews){
+  // Shelf requests already validate the stack, sequence and session. Let late
+  // results finish in memory; only patch changed sections on the way back.
+  parent.detailDirty=false;
+  if(parent.homeShelves?.length||parent.resumeLoading||parent.recentLoading)parent.resumePreviewLoad=false;
+ }else{
+  if(home&&retained&&parent.loadingViews)parent.resumePreviewLoad=true;
+  embyInvalidate(parent);
+ }
  layers.push(layer);embyRender(layer);return embyLoadDetail(layer);
 }
 async function embyLoadDetail(layer){
