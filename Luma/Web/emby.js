@@ -1212,18 +1212,17 @@ function embyUpdateIntro(){
  const t=Math.min(1,Math.max(0,(popup.scrollTop-12)/128));
  intro?.style?.setProperty?.('--glass',String(t*t*(3-2*t)));
 }
-// Native scroll drives both the copy and the two visible posters. Keep the
-// plane through snap/reordering; use a clock only for genuinely late images.
+// The rail scrolls natively, even before JS receives touchstart/scroll. Keep
+// the poster outside it from image readiness to page exit, including at rest.
 const EMBY_FOCUS_LATE_MS=130;
 let embyFocusBlend=null;
 function embyFocusReset(layer){
  const b=embyFocusBlend;
  if(!b||layer&&layer!==b.layer)return;
  embyFocusBlend=null;
- if(b.frame)cancelAnimationFrame(b.frame);
- if(b.release)cancelAnimationFrame(b.release);
+ embyFocusStopFade(b);
  b.rail.classList.remove('embyBlending');b.view.remove();
- b.view.width=0;if(b.from)b.from.width=0;
+ b.view.width=0;
 }
 function embyFocusDraw(canvas,img,opacity=1){
  // object-fit:cover; object-position:center top. No pixel reads or URL copies.
@@ -1234,24 +1233,17 @@ function embyFocusDraw(canvas,img,opacity=1){
  ctx.drawImage(img,(w-width)/2,0,width,img.naturalHeight*scale);
  ctx.globalAlpha=1;return ctx;
 }
-function embyFocusSettle(b){
- if(b.rest==null||b.release||b.waiting||b.frame)return;
- let stable=0;
- function check(){
-  if(embyFocusBlend!==b)return;
-  b.release=0;
-  if(!b.live()){embyFocusReset();return}
-  if(b.rest==null||Math.abs(b.rail.scrollLeft-b.rest)>.01)return;
-  if(++stable===2)embyFocusReset();
-  else b.release=requestAnimationFrame(check);
- }
- b.release=requestAnimationFrame(check);
+function embyFocusStopFade(b){
+ if(b.frame)cancelAnimationFrame(b.frame);
+ b.frame=0;
+ if(b.from){b.from.width=0;b.from=null}
 }
-function embyFocusImage(rail,i){
+function embyFocusImage(rail,i,retain=true){
  const slide=rail.children[i],img=slide.querySelector('.embyFocusArt');
  if(!img||slide.classList.contains('embyImageFailed'))return null;
  if(!slide.classList.contains('hasFocusArt')||!img.complete||!img.naturalWidth||img.hidden)return undefined;
- slide.classList.add('embyArtRetained');return img;
+ if(retain)slide.classList.add('embyArtRetained');
+ return img;
 }
 function embyFocusPaint(b){
  const left=embyFocusImage(b.rail,b.left),right=b.mix?embyFocusImage(b.rail,b.right):left;
@@ -1266,7 +1258,7 @@ function embyFocusPaint(b){
  if(!late){draw();return}
  // A late image may arrive after the swipe has stopped. Blend from the last
  // visible pixels. Any further rail movement immediately takes control again.
- const from=b.from??=document.createElement('canvas');
+ const from=b.from=document.createElement('canvas');
  from.width=b.view.width;from.height=b.view.height;
  from.getContext('2d',{alpha:false}).drawImage(b.view,0,0);
  let start;
@@ -1279,23 +1271,26 @@ function embyFocusPaint(b){
    const ctx=draw();ctx.globalAlpha=1-t*t*(3-2*t);ctx.drawImage(from,0,0);ctx.globalAlpha=1;
   }catch(_){embyFocusReset();return}
   b.frame=t<1?requestAnimationFrame(tick):0;
-  if(!b.frame)embyFocusSettle(b);
+  if(!b.frame)embyFocusStopFade(b);
  }
  b.frame=requestAnimationFrame(tick);
 }
-function embyFocusReady(rail){
+function embyFocusReady(rail,img){
  const b=embyFocusBlend;
+ if(!b&&img===rail.children[rail.__focusCurrent]?.querySelector('.embyFocusArt'))rail.__focusPrime?.(true);
  if(!b||b.rail!==rail||!b.waiting)return;
  if(!b.live()){embyFocusReset();return}
  try{embyFocusPaint(b)}catch(_){embyFocusReset()}
 }
-function embyFocusTrack(layer,rail,left,right,mix,rest,arm){
+function embyFocusTrack(layer,rail,left,right,mix,initial=false,reveal=false){
  let b=embyFocusBlend;
- if(!b&&!arm&&!mix&&left===layer.focusIndex)return;
  if(!rail.clientHeight||!embyCurrent(layer)||!popup.contains?.(rail))return;
  if(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){embyFocusReset(layer);return}
  const preview=rail.querySelector('.embyPreview');
- if(preview){
+ // On initial load leave the cached preview and its tap target in charge
+ // until their normal fade ends. Only an actual swipe may finish it early.
+ if(preview&&!initial){
+  if(b?.rail===rail&&!mix&&left===b.left&&!b.mix)return;
   // The same-title preview can linger for 280ms after the live art is ready.
   // Finish only that handoff; a different title still owns its tap target.
   const host=preview.parentElement,art=host?.querySelector('.embyFocusArt');
@@ -1306,34 +1301,33 @@ function embyFocusTrack(layer,rail,left,right,mix,rest,arm){
  try{
   if(!b||b.rail!==rail){
    embyFocusReset();
-   const img=embyFocusImage(rail,layer.focusIndex);
+   const entering=reveal&&!rail.children[layer.focusIndex].classList.contains('embyArtRetained');
+   const img=embyFocusImage(rail,layer.focusIndex,!entering);
    if(!img)return;
    const view=document.createElement('canvas');
-   const scale=Math.min(window.devicePixelRatio||1,2,1280/Math.max(rail.clientWidth,rail.clientHeight));
+   const scale=Math.min(window.devicePixelRatio||1,3,1280/rail.clientWidth,1920/rail.clientHeight);
    view.width=Math.round(rail.clientWidth*scale);
    view.height=Math.round(rail.clientHeight*scale);
    embyFocusDraw(view,img);
-   view.className='embyFocusBlend';view.setAttribute('aria-hidden','true');
+   view.className='embyFocusBlend'+(entering?' embyFocusEntering':'');view.setAttribute('aria-hidden','true');
    const auth=embyAuthSeq;
    const live=()=>auth===embyAuthSeq&&embyCurrent(layer)&&rail.isConnected&&popup.contains(rail);
    b=embyFocusBlend={layer,rail,view,live,left:layer.focusIndex,mix:0};
    rail.before(view);rail.classList.add('embyBlending');
   }
-  if(rest==null&&b.release){cancelAnimationFrame(b.release);b.release=0}
-  b.rest=rest;
   if(left!==b.left||mix!==b.mix||(mix&&right!==b.right)){
-   if(b.frame)cancelAnimationFrame(b.frame);
-   b.frame=0;b.moved=true;b.left=left;b.right=right;b.mix=mix;
+   embyFocusStopFade(b);
+   b.left=left;b.right=right;b.mix=mix;
    embyFocusPaint(b);
   }
-  if(embyFocusBlend===b)embyFocusSettle(b);
  }catch(_){embyFocusReset()} // Canvas allocation failure falls back to native snap.
 }
 function embyFocusBind(layer,restored=false){
  if(!popup.__embyIntroScrollBound){popup.addEventListener?.('scroll',embyUpdateIntro,{passive:true});popup.__embyIntroScrollBound=true}
  embyUpdateIntro();
  const rail=popup.querySelector?.('.embyFocusRail');
- if(embyFocusBlend?.layer===layer&&embyFocusBlend.rail!==rail)embyFocusReset(layer);
+ if(embyFocusBlend&&embyFocusBlend.rail!==rail&&
+    (embyFocusBlend.layer===layer||!embyFocusBlend.rail.isConnected))embyFocusReset();
  if(!rail?.clientWidth||!rail.children.length)return;
  if(rail.__focusBound){if(restored)rail.__focusRestore?.();return}
  rail.__focusBound=true;
@@ -1352,56 +1346,54 @@ function embyFocusBind(layer,restored=false){
   }
  }
  const slides=Array.from(rail.children),size=slides.length,mid=Math.floor(size/2);
- let anchor,held=false,timer,width;
+ let anchor,held=false,timer,width,height;
  function select(index){
   layer.focusIndex=index;
   dots.forEach((dot,i)=>dot.classList.toggle('on',i===index));
   rail.__focusCurrent=index;rail.__warmArt?.(index);
  }
  function center(index){
-  anchor=index;width=rail.clientWidth;
+  anchor=index;width=rail.clientWidth;height=rail.clientHeight;
   rail.style.scrollSnapType='none';
   slides.forEach((slide,i)=>{slide.style.order=String((i-index+mid+size)%size)});
   rail.scrollLeft=mid*width;
   rail.style.scrollSnapType='';
  }
- function sync(landed,arm=false){
+ function sync(landed){
   if(!rail.isConnected||!rail.clientWidth)return;
-  if(width!==rail.clientWidth){embyFocusReset(layer);center(layer.focusIndex);return}
+  if(width!==rail.clientWidth){rail.__focusRestore();return}
   const x=rail.scrollLeft,pos=Math.max(0,Math.min(size-1,x/width));
   const slot=Math.round(pos),base=Math.floor(pos),index=(anchor+slot-mid+size)%count;
   const left=(anchor+base-mid+size)%count,right=(left+1)%count;
-  // Allow rounding at the end of a snap, never while dragging or handing off.
+  // Correct native rounding only after snap; the poster never changes layers.
   const done=landed&&!held&&Math.abs(x-slot*width)<=2;
   if(done&&(slot!==mid||x!==mid*width))center(index);
-  if(done)embyFocusTrack(layer,rail,index,index,0,mid*width,false);
-  else embyFocusTrack(layer,rail,left,right,pos-base,null,arm);
+  if(done)embyFocusTrack(layer,rail,index,index,0);
+  else embyFocusTrack(layer,rail,left,right,pos-base);
   if(index!==layer.focusIndex)select(index);
  }
  function schedule(){clearTimeout(timer);timer=setTimeout(()=>sync(true),110)}
  rail.addEventListener('touchstart',()=>{
   held=true;clearTimeout(timer);
-  // Arm before WebKit's first horizontal scroll, without cancelling a tap.
-  sync(false,true);
+  sync(false);
  },{passive:true});
  const release=e=>{
   held=!!e.touches?.length;
-  if(!held){
-   if(embyFocusBlend?.rail===rail){
-    sync(false);
-    if(embyFocusBlend?.rail===rail&&!embyFocusBlend.moved)embyFocusReset(layer);
-   }
-   schedule();
-  }
+  if(!held){sync(false);schedule()}
  };
  for(const type of ['touchend','touchcancel'])rail.addEventListener(type,release,{passive:true});
  rail.addEventListener('scroll',()=>{sync(false);if(!held)schedule()},{passive:true});
  rail.addEventListener('scrollend',()=>{clearTimeout(timer);sync(true)},{passive:true});
  const initial=Math.min(count-1,Math.max(0,layer.focusIndex||0));
- center(initial);select(initial);
- rail.__focusRestore=()=>{embyFocusReset(layer);held=false;clearTimeout(timer);center(layer.focusIndex)};
+ rail.__focusPrime=reveal=>{
+  if(!embyFocusBlend&&rail.isConnected)embyFocusTrack(layer,rail,layer.focusIndex,layer.focusIndex,0,true,reveal);
+ };
+ center(initial);select(initial);rail.__focusPrime(false);
+ rail.__focusRestore=()=>{
+  embyFocusReset(layer);held=false;clearTimeout(timer);center(layer.focusIndex);rail.__focusPrime(false);
+ };
  if(typeof ResizeObserver==='function')new ResizeObserver(()=>{
-  if(rail.isConnected&&rail.clientWidth&&rail.clientWidth!==width)rail.__focusRestore();
+  if(rail.isConnected&&rail.clientWidth&&rail.clientHeight&&(rail.clientWidth!==width||rail.clientHeight!==height))rail.__focusRestore();
  }).observe(rail);
 }
 function embyShelfHeading(title,action,total){
@@ -1790,7 +1782,7 @@ function embyBindImages(root=popup){
    }
    if(img.classList.contains('embyFocusLogo'))img.parentElement?.classList.add('hasLogo');
    if(img.classList.contains('embyFocusArt'))img.parentElement?.classList.add('hasFocusArt');
-   if(rail)embyFocusReady(rail);
+   if(rail)embyFocusReady(rail,img);
   };
   const next=()=>{
    if(!valid())return;

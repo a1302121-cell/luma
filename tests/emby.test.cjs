@@ -1204,7 +1204,7 @@ test('Emby V5：480ms 同一进度可逆，圆角先收后展，简介和列表�
   assert.ok(m.lift>=0&&m.lift<=1&&(m.title===0||m.title===1));
  }
 });
-test('Emby 顶部换片：拖动与海报共用进度；居中稳定再撤层，清理隔离并尊重减弱动态',()=>{
+test('Emby 顶部换片：首图就绪即固定；拖动、反向与落位复用同一层，清理隔离并尊重减弱动态',()=>{
  const p=page(),c=p.context,layer={focusIndex:0},host=p.el('#overlay');c.layers=[layer];p.run('layers=window.layers');
  const q=new Map();let n=0,view;
  c.requestAnimationFrame=fn=>(q.set(++n,fn),n);c.cancelAnimationFrame=id=>q.delete(id);
@@ -1222,10 +1222,15 @@ test('Emby 顶部换片：拖动与海报共用进度；居中稳定再撤层，
  rail.children.push({...rail.children[0]});rail.children.forEach(s=>s.style={});
  host.querySelector=s=>s==='.embyFocusRail'?rail:null;host.querySelectorAll=()=>[];
  p.context.embyFocusBind(layer);
+ const pinned=view;
+ assert.equal(pinned.v,0);assert.equal(p.run('embyFocusBlend').view,pinned);
+ // Replay the first compositor movement before touch/scroll reaches JS.
+ rail.scrollLeft+=47;assert.equal(view,pinned);assert.equal(view.v,0);
+ events.scroll();assert.ok(Math.abs(view.v-47/390)<.0001);rail.scrollLeft=390;events.scroll();
  for(const release of ['touchend','touchcancel']){
   events.touchstart();assert.equal(view.v,0);assert.equal(rail.scrollLeft,390);
   const mounted=view;events.scroll();assert.equal(view,mounted);assert.ok(!view.removed);
-  events[release]({touches:[]});assert.equal(view.removed,true);assert.equal(p.run('embyFocusBlend'),null);
+  events[release]({touches:[]});assert.equal(view.removed,undefined);assert.equal(p.run('embyFocusBlend').view,pinned);
   events.scrollend();assert.equal(q.size,0);
  }
  const drag=px=>{rail.scrollLeft=390+px;events.scroll()};
@@ -1243,8 +1248,9 @@ test('Emby 顶部换片：拖动与海报共用进度；居中稳定再撤层，
  events.touchstart();drag(-195);tick(432);assert.equal(view.v,.5);assert.equal(view.removed,undefined);
  drag(-388);events.scrollend();assert.equal(rail.scrollLeft,2);assert.equal(view.removed,undefined);
  events.touchend({touches:[]});events.scrollend();assert.equal(rail.scrollLeft,390);assert.equal(view.v,0);
- tick(448);assert.equal(view.removed,undefined);tick(464);assert.equal(view.removed,true);assert.equal(p.run('embyFocusBlend'),null);
- events.touchstart();drag(390);events.touchend({touches:[]});events.scrollend();reset({});assert.equal(q.size,1);reset(layer);assert.equal(q.size,0);assert.equal(view.removed,true);
+ tick(448);tick(464);assert.equal(view,pinned);assert.equal(view.removed,undefined);assert.equal(q.size,0);
+ events.touchstart();drag(390);events.touchend({touches:[]});events.scrollend();reset({});assert.equal(view,pinned);assert.equal(view.removed,undefined);
+ reset(layer);assert.equal(q.size,0);assert.equal(view.removed,true);assert.equal(view.width,0);assert.equal(p.run('embyFocusBlend'),null);
  c.matchMedia=()=>({matches:true});events.touchstart();drag(180);events.touchcancel({touches:[]});events.scrollend();assert.equal(p.run('embyFocusBlend'),null);
 });
 test('Emby 电影与剧集详情统一右滑、模糊退场和已解码海报清晰过渡',()=>{
