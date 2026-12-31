@@ -1221,6 +1221,11 @@ function embyFocusReset(layer){
  if(!b||layer&&layer!==b.layer)return;
  embyFocusBlend=null;
  embyFocusStopFade(b);
+ // Search and detail capture expect the live title inside the original button.
+ if(b.captions){
+  for(const [slide,copy] of b.labels){copy.style.transform='';slide.append(copy)}
+  b.captions.remove();
+ }
  b.rail.classList.remove('embyBlending');b.view.remove();
  b.view.width=0;
 }
@@ -1347,6 +1352,26 @@ function embyFocusBind(layer,restored=false){
  }
  const slides=Array.from(rail.children),size=slides.length,mid=Math.floor(size/2);
  let anchor,held=false,timer,width,height;
+ // Native scrolling may advance before JS sees the next offset. Move the live
+ // title groups off the scroller so they only move when the canvas does.
+ function positionCaptions(pos){
+  const b=embyFocusBlend;
+  if(!b||b.rail!==rail)return;
+  if(!b.captions){
+   if(rail.querySelector('.embyPreview:not(.sameHero)'))return;
+   const labels=slides.map(slide=>[slide,slide.querySelector(':scope > .embyFocusCopy')]);
+   if(labels.some(([,copy])=>!copy))return;
+   const strip=document.createElement('div');
+   strip.className='embyFocusCaptions';strip.setAttribute('aria-hidden','true');
+   rail.after(strip);
+   b.captions=strip;b.labels=labels;
+   for(const [,copy] of labels)strip.append(copy);
+  }
+  for(const [slide,copy] of b.labels){
+   const dx=(Number(slide.style.order)-pos)*width;
+   copy.style.transform=`translateX(${dx}px)`;
+  }
+ }
  function select(index){
   layer.focusIndex=index;
   dots.forEach((dot,i)=>dot.classList.toggle('on',i===index));
@@ -1370,6 +1395,7 @@ function embyFocusBind(layer,restored=false){
   if(done&&(slot!==mid||x!==mid*width))center(index);
   if(done)embyFocusTrack(layer,rail,index,index,0);
   else embyFocusTrack(layer,rail,left,right,pos-base);
+  positionCaptions(done?mid:pos);
   if(index!==layer.focusIndex)select(index);
  }
  function schedule(){clearTimeout(timer);timer=setTimeout(()=>sync(true),110)}
@@ -1386,7 +1412,12 @@ function embyFocusBind(layer,restored=false){
  rail.addEventListener('scrollend',()=>{clearTimeout(timer);sync(true)},{passive:true});
  const initial=Math.min(count-1,Math.max(0,layer.focusIndex||0));
  rail.__focusPrime=reveal=>{
-  if(!embyFocusBlend&&rail.isConnected)embyFocusTrack(layer,rail,layer.focusIndex,layer.focusIndex,0,true,reveal);
+  if(!embyFocusBlend&&rail.isConnected){
+   embyFocusTrack(layer,rail,layer.focusIndex,layer.focusIndex,0,true,reveal);
+   // The first decoded poster can arrive partway through a drag.
+   if(embyFocusBlend&&rail.scrollLeft!==mid*width)sync(false);
+   else positionCaptions(mid);
+  }
  };
  center(initial);select(initial);rail.__focusPrime(false);
  rail.__focusRestore=()=>{

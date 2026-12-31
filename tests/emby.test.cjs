@@ -1219,14 +1219,25 @@ test('Emby 顶部换片：首图就绪即固定；拖动、反向与落位复用
  const reset=p.run('embyFocusReset');
  // First contact must pin the *current* image before the first scroll event.
  const events={};rail.style={};rail.addEventListener=(key,fn)=>events[key]=fn;
- rail.children.push({...rail.children[0]});rail.children.forEach(s=>s.style={});
+ rail.children.push({...rail.children[0]});
+ let strip;
+ rail.after=node=>{strip=node;node.append=copy=>copy.parentElement=node};
+ const copies=rail.children.map(slide=>{
+  const art=slide.querySelector('.embyFocusArt'),copy={style:{},parentElement:slide};
+  slide.style={};slide.append=node=>node.parentElement=slide;
+  slide.querySelector=sel=>sel==='.embyFocusArt'?art:sel===':scope > .embyFocusCopy'?copy:null;
+  return copy;
+ });
+ const offset=i=>parseFloat(copies[i].style.transform.slice('translateX('.length));
  host.querySelector=s=>s==='.embyFocusRail'?rail:null;host.querySelectorAll=()=>[];
  p.context.embyFocusBind(layer);
  const pinned=view;
  assert.equal(pinned.v,0);assert.equal(p.run('embyFocusBlend').view,pinned);
  // Replay the first compositor movement before touch/scroll reaches JS.
  rail.scrollLeft+=47;assert.equal(view,pinned);assert.equal(view.v,0);
- events.scroll();assert.ok(Math.abs(view.v-47/390)<.0001);rail.scrollLeft=390;events.scroll();
+ assert.ok(copies.every(copy=>copy.parentElement===strip));assert.equal(offset(0),0);
+ events.scroll();assert.ok(Math.abs(view.v-47/390)<.0001);assert.ok(Math.abs(offset(0)+47)<.001);
+ rail.scrollLeft=390;events.scroll();
  for(const release of ['touchend','touchcancel']){
   events.touchstart();assert.equal(view.v,0);assert.equal(rail.scrollLeft,390);
   const mounted=view;events.scroll();assert.equal(view,mounted);assert.ok(!view.removed);
@@ -1238,6 +1249,7 @@ test('Emby 顶部换片：首图就绪即固定；拖动、反向与落位复用
  for(const px of [1,87,194,195,196,320,100,0,220]){
   drag(px);const want=px/390;
   assert.ok(Math.abs(view.v-want)<.0001);assert.equal(q.size,0);
+  assert.ok(Math.abs(offset(0)+390*view.v)<.001);assert.ok(Math.abs(offset(1)-390*(1-view.v))<.001);
   tick(400);assert.ok(Math.abs(view.v-want)<.0001);
   assert.equal(layer.focusIndex,Math.round(want));
  }
@@ -1246,11 +1258,14 @@ test('Emby 顶部换片：首图就绪即固定；拖动、反向与落位复用
  tick(416);assert.equal(view.removed,undefined);
  // Interrupt an armed handoff. No stale callback may drop the new swipe.
  events.touchstart();drag(-195);tick(432);assert.equal(view.v,.5);assert.equal(view.removed,undefined);
+ assert.equal(offset(0),-195);assert.equal(offset(1),195);
  drag(-388);events.scrollend();assert.equal(rail.scrollLeft,2);assert.equal(view.removed,undefined);
  events.touchend({touches:[]});events.scrollend();assert.equal(rail.scrollLeft,390);assert.equal(view.v,0);
  tick(448);tick(464);assert.equal(view,pinned);assert.equal(view.removed,undefined);assert.equal(q.size,0);
  events.touchstart();drag(390);events.touchend({touches:[]});events.scrollend();reset({});assert.equal(view,pinned);assert.equal(view.removed,undefined);
  reset(layer);assert.equal(q.size,0);assert.equal(view.removed,true);assert.equal(view.width,0);assert.equal(p.run('embyFocusBlend'),null);
+ assert.equal(strip.removed,true);
+ assert.ok(copies.every((copy,i)=>copy.parentElement===rail.children[i]&&copy.style.transform===''));
  c.matchMedia=()=>({matches:true});events.touchstart();drag(180);events.touchcancel({touches:[]});events.scrollend();assert.equal(p.run('embyFocusBlend'),null);
 });
 test('Emby 电影与剧集详情统一右滑、模糊退场和已解码海报清晰过渡',()=>{

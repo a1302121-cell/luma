@@ -428,7 +428,8 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 }
 .embyStreamPage .embyHomeHero{position:relative;margin-top:calc(-58px - env(safe-area-inset-top,0px));height:var(--emby-portrait-height);margin-bottom:3px;isolation:isolate}
 .embyStreamPage .embyFocusRail,.embyStreamPage .embyShelfScroll{display:flex;width:100%;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
-/* Keep the native snap rail, gestures, copy and shade above a single masked poster plane. */
+/* Native snap and hit targets stay on the rail; captions and canvas share a sample. */
+.embyStreamPage .embyFocusCaptions{position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none;text-align:left;color:#fff}
 .embyStreamPage .embyFocusBlend{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;-webkit-mask-image:var(--emby-portrait-fade);mask-image:var(--emby-portrait-fade)}
 .embyStreamPage .embyFocusRail.embyBlending .embyFocusSlide>.embyFocusArt{visibility:hidden}
 .embyStreamPage .embyFocusRail.embyBlending .embyFocusSlide:not(.hasFocusArt):before{opacity:1}
@@ -446,9 +447,9 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 .embyStreamPage .embyFocusSlide:before,#overlay.embyFocusDetail .embyHeroShade{-webkit-mask-image:linear-gradient(#000 65%,#000e 73%,#0008 83%,#0002 94%,transparent 100%);mask-image:linear-gradient(#000 65%,#000e 73%,#0008 83%,#0002 94%,transparent 100%)}
 .embyFocusSlide>.embyFocusArt{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top}
 .embyFocusSlide:before{position:absolute;z-index:1;content:'';inset:0;background:var(--emby-portrait-shade)}
-:is(.embyFocusSlide,.embyPreview) .embyFocusCopy{position:absolute;z-index:2;bottom:37px;left:var(--pad);right:var(--pad);display:grid;gap:7px;text-shadow:0 1px 5px #000a;pointer-events:none}
-:is(.embyFocusSlide,.embyPreview) .embyFocusCopy strong{font-size:clamp(24px,7.7vw,40px);letter-spacing:.15px;font-weight:770;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-:is(.embyFocusSlide,.embyPreview) .embyFocusCopy>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#d4d4db;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+:is(.embyFocusSlide,.embyPreview,.embyFocusCaptions) .embyFocusCopy{position:absolute;z-index:2;bottom:37px;left:var(--pad);right:var(--pad);display:grid;gap:7px;text-shadow:0 1px 5px #000a;pointer-events:none}
+:is(.embyFocusSlide,.embyPreview,.embyFocusCaptions) .embyFocusCopy strong{font-size:clamp(24px,7.7vw,40px);letter-spacing:.15px;font-weight:770;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+:is(.embyFocusSlide,.embyPreview,.embyFocusCaptions) .embyFocusCopy>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#d4d4db;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
 .embyStreamPage .embyFocusDots{position:absolute;z-index:2;bottom:11px;left:0;right:0;display:flex;gap:6px;justify-content:center;pointer-events:none}
 .embyFocusDots i{height:6px;width:6px;border-radius:8px;background:#ffffff4a;transition:width .18s,background-color .18s}
 .embyFocusDots .on{width:17px;background:#f3aa99}
