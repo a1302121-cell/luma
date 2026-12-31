@@ -320,11 +320,11 @@ function embyHomeImage(item,kinds,width,eager=false,css=''){
  if(!choices.length)return '';
  return `<img class="${css}" data-emby-image="1" data-choices="${escapeText(JSON.stringify(choices))}" data-width="${width}" alt="" loading="${eager?'eager':'lazy'}" decoding="async" draggable="false" referrerpolicy="no-referrer">`;
 }
-function embyYear(item,home=false){
+function embyYear(item){
  const date=Number(item?.ProductionYear);
  if(Number.isInteger(date)&&date>=1000&&date<=9999)return String(date);
- const raw=item?.PremiereDate||(!home&&item?.DateCreated)||'';
- const match=/^(\d{4})/.exec(String(raw));
+ // DateCreated is the library import date, not the release date.
+ const match=/^([1-9]\d{3})(?=-|$)/.exec(String(item?.PremiereDate||''));
  return match?match[1]:'';
 }
 // Emby 的 RunTimeTicks 是 100 纳秒单位，除以 1e7 得到秒，再换成分钟。
@@ -1155,7 +1155,7 @@ function embyHomeHero(items,layer){
   const art=embyPortraitArt(item,index===selected,'embyFocusArt');
   const logo=embyHomeImage(item,['Logo'],600,index===selected,'embyFocusLogo');
   const rating=Number(item.CommunityRating),genres=Array.isArray(item.Genres)?item.Genres.filter(Boolean).slice(0,3):[];
-  const meta=[embyYear(item,true),embyTypeName(item),...genres].filter(Boolean).join(' · ');
+  const meta=[embyYear(item),embyTypeName(item),...genres].filter(Boolean).join(' · ');
   const name=escapeText(item.Name||'未命名');
   const score=Number.isFinite(rating)&&rating>0?`<b>★ ${rating.toFixed(1)}</b>`:'';
   const label=`<span class="embyFocusCopy">${logo}<strong>${name}</strong><span>${score}${escapeText(meta)}</span></span>`;
@@ -1212,7 +1212,7 @@ function embyUpdateIntro(){
  const t=Math.min(1,Math.max(0,(popup.scrollTop-12)/128));
  intro?.style?.setProperty?.('--glass',String(t*t*(3-2*t)));
 }
-// The rail still owns tracking, copy, taps and snap. From first displacement to
+// The rail still owns tracking, copy, taps and snap. From first contact to
 // landing, paint only the portrait on one stationary, masked plane below it.
 // This avoids flashing the old art back over an already landed destination.
 const EMBY_FOCUS_FADE_MS=130;
@@ -1263,8 +1263,15 @@ function embyFocusTrack(layer,rail,index,aligned){
  let b=embyFocusBlend;
  if(!b&&index===layer.focusIndex&&aligned)return;
  if(!rail.clientHeight||!embyCurrent(layer)||!popup.contains?.(rail))return;
- if(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches||rail.querySelector('.embyPreview')){
-  embyFocusReset(layer);return;
+ if(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){embyFocusReset(layer);return}
+ const preview=rail.querySelector('.embyPreview');
+ if(preview){
+  // The same-title preview can linger for 280ms after the live art is ready.
+  // Finish only that handoff; a different title still owns its tap target.
+  const host=preview.parentElement,art=host?.querySelector('.embyFocusArt');
+  if(!preview.classList.contains('sameHero')||!host?.classList.contains('hasFocusArt')||
+     !art?.complete||!art.naturalWidth||art.hidden||!preview.__drop){embyFocusReset(layer);return}
+  preview.__drop();
  }
  try{
   if(!b||b.rail!==rail){
@@ -1332,13 +1339,23 @@ function embyFocusBind(layer,restored=false){
   if(width!==rail.clientWidth){embyFocusReset(layer);center(layer.focusIndex);return}
   const x=rail.scrollLeft,slot=Math.max(0,Math.min(size-1,Math.round(x/width)));
   const index=(anchor+slot-mid+size)%count,aligned=Math.abs(x-slot*width)<=1;
-  embyFocusTrack(layer,rail,index,aligned);
+  // Keep the plane while the finger rests on an aligned slide. Native
+  // scrolling can otherwise expose one displaced frame before `scroll`.
+  embyFocusTrack(layer,rail,index,aligned&&!held);
   if(index!==layer.focusIndex)select(index);
   if(landed&&!held&&slot!==mid&&aligned)center(index);
  }
  function schedule(){clearTimeout(timer);timer=setTimeout(()=>sync(true),110)}
- rail.addEventListener('touchstart',()=>{held=true;clearTimeout(timer)},{passive:true});
- const release=e=>{held=!!e.touches?.length;if(!held)schedule()};
+ rail.addEventListener('touchstart',()=>{
+  held=true;clearTimeout(timer);
+  // Arm before WebKit's first horizontal scroll, without cancelling a tap.
+  if(embyFocusBlend?.rail===rail)embyFocusBlend.aligned=false;
+  else embyFocusTrack(layer,rail,layer.focusIndex,false);
+ },{passive:true});
+ const release=e=>{
+  held=!!e.touches?.length;
+  if(!held){if(embyFocusBlend?.rail===rail)sync(false);schedule()}
+ };
  for(const type of ['touchend','touchcancel'])rail.addEventListener(type,release,{passive:true});
  rail.addEventListener('scroll',()=>{sync(false);if(!held)schedule()},{passive:true});
  rail.addEventListener('scrollend',()=>{clearTimeout(timer);sync(true)},{passive:true});
@@ -1793,7 +1810,7 @@ function embyCard(item,opts={}){
  const name=wide&&item.SeriesName?item.SeriesName:item.Name;
  const episode=wide&&item.Type==='Episode'&&item.IndexNumber?`${item.ParentIndexNumber!=null?(item.ParentIndexNumber===0?'特别篇':'第 '+item.ParentIndexNumber+' 季')+' · ':''}第 ${item.IndexNumber} 集`:'';
  const left=Number(item.RunTimeTicks)/1e7-resume;
- const meta=opts.home?(wide?[episode||(left>0&&resume>0?`剩余 ${time(Math.ceil(left))}`:resume>0?`已看 ${time(resume)}`:'')]:[embyYear(item,true)]):
+ const meta=opts.home?(wide?[episode||(left>0&&resume>0?`剩余 ${time(Math.ceil(left))}`:resume>0?`已看 ${time(resume)}`:'')]:[embyYear(item)]):
    [embyYear(item),runtime?runtime+' 分钟':'',resume?'继续 '+time(resume):'',embyTypeName(item)];
  const searchCard=opts.kind==='search';
  if(searchCard&&item.Type==='Series'&&Number.isSafeInteger(episodes)&&episodes>0)meta.push(episodes+'集');
@@ -2377,11 +2394,13 @@ function embyPlayErrorMarkup(layer){
  return `<div class="embyNotice embyPlayError embyIssue" id="embyPlayError" role="alert">${escapeText(embyIssueText(text))}</div>`;
 }
 function embySynopsisMarkup(layer,item){
- return `<section class="embySynopsis"><p class="copy embySynopsisText">${escapeText(embyOverview(item)||'Emby 暂未提供简介')}</p></section>`;
+ const overview=embyOverview(item),pending=layer.loading&&!overview;
+ return `<section class="embySynopsis"><p class="copy embySynopsisText"${pending?' role="status"':''}>${escapeText(overview||(pending?'正在加载详情…':'Emby 暂未提供简介'))}</p></section>`;
 }
 // Measure the actual text and inline disclosure together, including the ellipsis.
 function embyBindCopy(layer){
  for(const p of popup.querySelectorAll('.embySynopsisText,.embyEpisodeCopy')){
+  if(p.getAttribute?.('role')==='status')continue;
   const episode=p.classList.contains('embyEpisodeCopy'),id=layer.selectedEpisode?.Id;
   const full=p.textContent.trim();if(!full)continue;
   const text=document.createTextNode(full),button=document.createElement('button');
@@ -2551,7 +2570,7 @@ function embyDetailLayer(layer){
  const prevRange=popup.querySelector?.('.embyRangeRow'),prevCards=popup.querySelector?.('.embyEpCards');
  const keepRange={key:prevRange?.getAttribute?.('data-emby-range-row')||'',left:Number(prevRange?.scrollLeft)||0};
  const keepCards={key:prevCards?.getAttribute?.('data-emby-cards-key')||'',left:Number(prevCards?.scrollLeft)||0};
- embyPatchDetail(layer,`<article class="page externalPage embyDetail" aria-label="Emby 详情">${embyHeroMarkup(item,layer)}<div class="embyBody">${layer.loading?'<p class="hint" role="status">正在加载详情…</p>':''}${layer.error&&!layer.seasons?.error&&!layer.episodes?.error&&!layer.mediaInfo?.error?`<div class="embyNotice">${escapeText(layer.error)}${act('embyRetry','重试','pill')}</div>`:''}${embyPlayRow(layer,playable)}${embyPlayErrorMarkup(layer)}${embySynopsisMarkup(layer,item)}${embyServerCard(layer)}${embyCastMarkup(item)}${isSeries?embyEpisodeFold(layer,playable):''}${embyEpisodeSection(layer,playable)}${!isSeries?`<details class="embyFold embyMovieMedia"><summary>媒体信息${item.Type==='Movie'?embyFoldArrow():''}</summary>${movieMedia}</details>`:''}</div></article>`);
+ embyPatchDetail(layer,`<article class="page externalPage embyDetail" aria-label="Emby 详情">${embyHeroMarkup(item,layer)}<div class="embyBody"${layer.loading?' aria-busy="true"':''}>${layer.error&&!layer.seasons?.error&&!layer.episodes?.error&&!layer.mediaInfo?.error?`<div class="embyNotice">${escapeText(layer.error)}${act('embyRetry','重试','pill')}</div>`:''}${embyPlayRow(layer,playable)}${embyPlayErrorMarkup(layer)}${embySynopsisMarkup(layer,item)}${embyServerCard(layer)}${embyCastMarkup(item)}${isSeries?embyEpisodeFold(layer,playable):''}${embyEpisodeSection(layer,playable)}${!isSeries?`<details class="embyFold embyMovieMedia"><summary>媒体信息${item.Type==='Movie'?embyFoldArrow():''}</summary>${movieMedia}</details>`:''}</div></article>`);
  embyBindImages();
  const nextRange=popup.querySelector?.('.embyRangeRow');
  if(nextRange){if(keepRange.key&&nextRange.getAttribute('data-emby-range-row')===keepRange.key)nextRange.scrollLeft=keepRange.left;embyRevealRow(nextRange,nextRange.querySelector('.embyRange.pending')||nextRange.querySelector('.embyRange.current'))}

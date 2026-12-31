@@ -175,6 +175,20 @@ const movie={Id:'m1',Name:'电影一',Type:'Movie',ProductionYear:2020,RunTimeTi
 const series={Id:'s1',Name:'剧集一',Type:'Series',Overview:'Emby 简介',Genres:['科幻'],People:[{Id:'person',Name:'演员甲',Type:'Actor',Role:'主角'}]};
 const episode=(n,season='season1')=>({Id:'e'+n,Name:'单集 '+n,Type:'Episode',SeriesId:'s1',SeasonId:season,IndexNumber:n,ImageTags:{Primary:'epface'+n},Overview:'本集介绍'});
 
+test('Emby 详情加载：原位显示简介，发行年份不采用入库时间',()=>{
+ const p=page(),year=p.context.embyYear,syn=p.context.embySynopsisMarkup;
+ const item={DateCreated:'2026-03-01',PremiereDate:'0001-01-01'};
+ assert.equal(year({DateCreated:item.DateCreated}), '');
+ assert.equal(year(item),'');
+ item.PremiereDate='2023-05-01T00:00:00Z';assert.equal(year(item),'2023');
+ assert.equal(year({...item,ProductionYear:2017}),'2017');
+ assert.match(syn({loading:true},item),/embySynopsisText" role="status">正在加载详情/);
+ assert.doesNotMatch(syn({loading:true},{...item,Overview:'已有简介'}),/正在加载|暂未提供/);
+ assert.match(syn({loading:false},item),/暂未提供简介/);
+ assert.doesNotMatch(read('emby.js'),/class="hint"[^>]*>正在加载详情/);
+ assert.match(read('look.css'),/\.embyStreamPage \.embyFocusSlide:active\{[^}]*transform:none/);
+});
+
 test('图片缺标签、继承剧集图、坏地址与年份 ticks 可靠降级',()=>{
   const p=page();profile(p);
   assert.equal(p.context.embyImage({Id:'abc',ImageTags:{Primary:'t'}}),'https://nas.test/emby/Items/abc/Images/Primary?maxWidth=300&tag=t');
@@ -1203,6 +1217,17 @@ test('Emby 顶部换片：130ms、反向从当前混合帧续接，清理隔离�
   children:[0,1].map(v=>({classList:{contains:k=>k==='hasFocusArt',add(){}},querySelector:()=>({naturalWidth:300,naturalHeight:450,complete:true,v})}))};
  host.contains=()=>true;
  const track=p.run('embyFocusTrack'),reset=p.run('embyFocusReset');
+ // First contact must pin the *current* image before the first scroll event.
+ const events={};rail.style={};rail.addEventListener=(key,fn)=>events[key]=fn;
+ rail.children.push({...rail.children[0]});rail.children.forEach(s=>s.style={});
+ host.querySelector=s=>s==='.embyFocusRail'?rail:null;host.querySelectorAll=()=>[];
+ p.context.embyFocusBind(layer);
+ for(const release of ['touchend','touchcancel']){
+  events.touchstart();assert.equal(view.v,0);assert.equal(rail.scrollLeft,390);
+  const mounted=view;events.scroll();assert.equal(view,mounted);assert.ok(!view.removed);
+  events[release]({touches:[]});assert.equal(view.removed,true);assert.equal(p.run('embyFocusBlend'),null);
+  events.scrollend();assert.equal(q.size,0);
+ }
  track(layer,rail,1,true);layer.focusIndex=1;tick(10);assert.equal(view.v,0);tick(75);assert.equal(view.v,.5);
  track(layer,rail,0,true);layer.focusIndex=0;tick(80);assert.equal(view.v,.5);tick(145);assert.equal(view.v,.25);
  tick(210);assert.equal(view.v,0);assert.equal(view.removed,true);assert.equal(p.run('embyFocusBlend'),null);
