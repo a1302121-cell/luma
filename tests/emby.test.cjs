@@ -1828,3 +1828,74 @@ test('大海报退场沿用最后一次视差；正文不跟随；反向拖回�
  const mid=place(.7,44);assert.ok(mid>0&&mid<44);assert.equal(place(0,44),44);assert.equal(place(1,44),0);
  assert.equal(place(0,12.8),12.8);
 });
+
+function homeMarkFixture(){
+ const p=page(),c=p.context,keys=new Set(),effects=[];
+ const animate=(frames,timing)=>{
+  const fx={frames,timing,cancel(){this.cancelled=true}};
+  effects.push(fx);return fx;
+ };
+ const label={classList:{add:k=>keys.add(k),remove:k=>keys.delete(k),contains:k=>keys.has(k)},querySelector:()=>({animate})};
+ const img={src:'a',parentElement:label,complete:true,naturalWidth:440,naturalHeight:88,animate};
+ let resolve,reject,valid=true;
+ const pending=new Promise((ok,fail)=>{resolve=ok;reject=fail});
+ img.decode=()=>pending;
+ p.el('#overlay').contains=node=>node===label;
+ const show=()=>c.embyRevealHomeMark(img,()=>valid);
+ return {img,keys,effects,c,show,settle:async fail=>{fail?reject(Error('image')):resolve();await Promise.resolve()},expire(){valid=false}};
+}
+
+test('首页片名等实际节点解码后交接一次，动画结束不留重叠或延迟回调',async()=>{
+ const f=homeMarkFixture(),{effects,keys,img}=f;
+ f.show();assert.equal(keys.size,0);assert.equal(effects.length,0);
+ await f.settle();assert.ok(keys.has('hasLogo')&&keys.has('embyMarkMix'));
+ assert.equal(effects.length,2);
+ for(const [i,fx] of effects.entries()){
+  assert.equal(fx.timing.duration,360);assert.equal(fx.frames[0].opacity,1-i);assert.equal(fx.frames.at(-1).opacity,i);
+ }
+ assert.deepEqual(Array.from(effects[0].frames,fx=>[fx.opacity,fx.filter]),[[1,'none'],[.86,'blur(.4px)'],[.34,'blur(1.6px)'],[0,'blur(2px)'],[0,'blur(2px)']]);
+ assert.deepEqual(Array.from(effects[1].frames,fx=>[fx.opacity,fx.offset]),[[0,undefined],[0,.25],[.34,.4],[.71,.55],[.94,.78],[1,undefined]]);
+ f.show();await f.settle();assert.equal(effects.length,2);
+ effects[1].onfinish();effects[1].oncancel();assert.ok(effects.every(fx=>fx.cancelled));
+ assert.equal(img.__homeMark,null);assert.ok(keys.has('hasLogo')&&!keys.has('embyMarkMix'));
+ f.show();await f.settle();assert.equal(effects.length,2);
+});
+
+test('首页标志解码失败、过期、换源、换节点、隐藏及空图保留文字，减少动态直接显示',async()=>{
+ for(const mode of ['fail','expired','source','newLabel','hidden','empty','reduce']){
+  const f=homeMarkFixture();f.c.matchMedia=()=>({matches:mode==='reduce'});f.show();
+  if(mode==='expired')f.expire();
+  if(mode==='source')f.img.src='b';
+  if(mode==='newLabel')f.img.parentElement={};
+  if(mode==='hidden')f.img.hidden=true;
+  if(mode==='empty')f.img.naturalHeight=0;
+  await f.settle(mode==='fail');assert.equal(f.effects.length,0);assert.equal(f.keys.has('hasLogo'),mode==='reduce');
+ }
+});
+
+test('首页同片缓存仅绘制一次高清过渡层，横滑即时释放，绘制失败不阻止恢复',()=>{
+ for(const mode of ['loaded','swipe','canvasError','reduce']){
+  const {layer,c,host,rail,timers,advance,motion}=autoFocusFixture(3,0,0);
+  const first=rail.children[0],create=c.document.createElement;
+  let draws=0,removed=0;
+  Object.assign(first,{clientWidth:440,clientHeight:660,dataset:{act:'embyItem:a'},matches:()=>false,getAttribute:()=>'',closest:()=>null,
+   prepend(node){rail.preview=node;node.parentElement=this}});
+  c.devicePixelRatio=3;motion.matches=mode==='reduce';host.querySelector=()=>first;
+  c.Image=class {};c.embyPreviewRead=()=>({owner:c.embyHomeMemoryKey(),card:{Id:'a',Type:'Movie',Name:'同片'}});
+  c.document.createElement=tag=>{
+   if(tag==='span')return {isConnected:true,classList:{contains:()=>true,add(){}},prepend(v){this.art=v},append(v){this.cover=v},
+    remove(){removed++;this.isConnected=false;rail.preview=null}};
+   const node=create();node.getContext=()=>mode==='canvasError'?null:{fillRect(){},drawImage(img){draws++;assert.equal(img,first.art)}};return node;
+  };
+  c.embyPreviewAttach(layer);const preview=rail.preview;preview.art.onload();first.art.complete=true;
+  preview.__finish();const canvas=preview.cover;
+  if(mode==='loaded'||mode==='swipe'){
+   assert.equal(draws,1);assert.equal(canvas.className,'embyPreviewUpgrade');assert.deepEqual([canvas.width,canvas.height],[1280,1920]);
+   if(mode==='swipe'){preview.__drop();assert.equal(canvas.width,0)}
+   else{advance(259);assert.ok(preview.isConnected)}
+  }else{assert.equal(draws,0);assert.equal(canvas,undefined)}
+  advance(301);assert.equal(removed,1);assert.ok(!preview.isConnected);assert.equal(first.dataset.act,'embyItem:a');
+  if(canvas)assert.equal(canvas.width,0);
+  assert.ok([...timers.values()].every(t=>t.at>=6000));
+ }
+});

@@ -437,16 +437,15 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 .embyStreamPage .embyFocusRail::-webkit-scrollbar,.embyStreamPage .embyShelfScroll::-webkit-scrollbar{display:none}
 .embyStreamPage .embyFocusRail{height:100%;scroll-snap-type:x mandatory;gap:0;margin:0;padding:0;mask-image:none;-webkit-mask-image:none}
 .embyStreamPage .embyFocusSlide{position:relative;display:block;height:100%;min-width:0;flex:0 0 100%;overflow:hidden;text-align:left;padding:0;scroll-snap-align:start;scroll-snap-stop:always;isolation:isolate;background:transparent;color:#fff}
-/* Fade only the artwork stack into the live home background, never the copy. */
-.embyStreamPage .embyPreviewArt,.embyStreamPage .embyFocusArt{-webkit-mask-image:var(--emby-portrait-fade);mask-image:var(--emby-portrait-fade)}
+/* Cache, decoded photo and pinned canvas use one top crop and one edge mask. */
+.embyStreamPage :is(.embyPreviewArt,.embyFocusArt){position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top;-webkit-mask-image:var(--emby-portrait-fade);mask-image:var(--emby-portrait-fade)}
 .embyStreamPage .embyFocusSlide:has(>.embyFocusArt):not(.hasFocusArt):not(.embyImageFailed):after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 68% 42% at 50% 38%,#ffffff12,transparent)}
 @media(prefers-reduced-motion:no-preference){.embyStreamPage .embyFocusSlide:has(>.embyFocusArt):not(.hasFocusArt):not(.embyImageFailed):after{animation:embySkeletonBreathe 2s ease-in-out infinite}}
 .embyStreamPage .embyFocusSlide:not(.hasFocusArt):before,.embyStreamPage .embyFocusSlide:not(.hasFocusArt)>.embyFocusArt{opacity:0}
 @keyframes embyFocusReveal{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:no-preference){.embyStreamPage .embyFocusEntering,.embyStreamPage .embyFocusSlide.hasFocusArt:before,.embyStreamPage .embyFocusSlide.hasFocusArt>.embyFocusArt{animation:embyFocusReveal 260ms ease-out}}
-.embyStreamPage .embyFocusSlide:before,#overlay.embyFocusDetail .embyHeroShade{-webkit-mask-image:linear-gradient(#000 65%,#000e 73%,#0008 83%,#0002 94%,transparent 100%);mask-image:linear-gradient(#000 65%,#000e 73%,#0008 83%,#0002 94%,transparent 100%)}
-.embyFocusSlide>.embyFocusArt{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top}
-.embyFocusSlide:before{position:absolute;z-index:1;content:'';inset:0;background:var(--emby-portrait-shade)}
+.embyStreamPage :is(.embyFocusSlide,.embyPreview):before,#overlay.embyFocusDetail .embyHeroShade{-webkit-mask-image:linear-gradient(#000 65%,#000e 73%,#0008 83%,#0002 94%,transparent 100%);mask-image:linear-gradient(#000 65%,#000e 73%,#0008 83%,#0002 94%,transparent 100%)}
+:is(.embyFocusSlide,.embyPreview):before{position:absolute;z-index:1;content:'';inset:0;background:var(--emby-portrait-shade);pointer-events:none}
 :is(.embyFocusSlide,.embyPreview,.embyFocusCaptions) .embyFocusCopy{position:absolute;z-index:2;bottom:37px;left:var(--pad);right:var(--pad);display:grid;gap:7px;text-shadow:0 1px 5px #000a;pointer-events:none}
 :is(.embyFocusSlide,.embyPreview,.embyFocusCaptions) .embyFocusCopy strong{font-size:clamp(24px,7.7vw,40px);letter-spacing:.15px;font-weight:770;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 :is(.embyFocusSlide,.embyPreview,.embyFocusCaptions) .embyFocusCopy>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#d4d4db;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
@@ -454,9 +453,16 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 .embyFocusDots i{height:6px;width:6px;border-radius:8px;background:#ffffff4a;transition:width .18s,background-color .18s}
 .embyFocusDots .on{width:17px;background:#f3aa99}
 
-.embyFocusCopy>.embyFocusLogo{max-height:85px;max-width:min(77%,365px);object-fit:contain;object-position:left bottom;display:none;filter:drop-shadow(0 1px 7px #0006)}
-.embyFocusCopy.hasLogo>.embyFocusLogo{display:block}
-.embyFocusCopy.hasLogo>strong{display:none}
+/* Stack the wordmark and the fallback on the same bottom edge. During a
+   handoff the larger of the two must not push the metadata down. */
+.embyFocusCopy{grid-template-columns:minmax(0,1fr)}
+.embyFocusCopy>:is(strong,.embyFocusLogo){grid-area:1/1;align-self:end;min-width:0}
+.embyFocusCopy>.embyFocusLogo{justify-self:start;max-height:85px;max-width:min(77%,365px);object-fit:contain;object-position:left bottom;visibility:hidden;opacity:0;filter:drop-shadow(0 1px 7px #0006)}
+.embyFocusCopy.hasLogo>.embyFocusLogo{visibility:visible;opacity:1}
+.embyFocusCopy.hasLogo>strong{visibility:hidden;opacity:0}
+.embyFocusCopy.hasLogo:not(.embyMarkMix)>strong{position:absolute}
+.embyFocusCopy:not(.hasLogo)>.embyFocusLogo{position:absolute}
+.embyFocusCopy.embyMarkMix>strong{visibility:visible}
 .embyFocusCopy>span b{color:#ffdb85;font-variant-numeric:tabular-nums;margin-right:9px}
 .embyStreamPage .embyShelf{margin:16px 0 18px;min-width:0}
 .embyStreamPage .embyShelfTitle{margin:0;display:flex;align-items:center;justify-content:flex-start;gap:6px;text-align:left;padding:6px var(--pad) 12px;line-height:1.25;min-height:44px;width:100%;color:#fafafa}
@@ -519,14 +525,23 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 .embyStreamPage .embyPreview.ready{opacity:1}
 .embyStreamPage button.embyPreview{transition:none}
 .embyStreamPage button.embyPreview.ready{pointer-events:auto}
-.embyStreamPage .embyPreview.sameHero{z-index:1}
-.embyStreamPage .embyPreviewArt{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top;filter:brightness(.72)}
+.embyStreamPage .embyPreview.sameHero{z-index:0}
+.embyStreamPage .embyPreview.sameHero:before{content:none}
+.embyStreamPage .embyFocusSlide:has(>.embyPreview.sameHero.ready):before{opacity:1;animation:none}
+/* Same poster: blend the two unmasked photos inside a single fade. The
+   live canvas stays mounted; on tap its original <img> owns the zoom. */
+.embyPreviewUpgrade{display:none}
+#overlay .embyFocusSlide.hasFocusArt>.embyPreview:has(>.embyPreviewUpgrade){opacity:1;transition:none;-webkit-mask-image:var(--emby-portrait-fade);mask-image:var(--emby-portrait-fade)}
+#overlay .embyPreview:has(>.embyPreviewUpgrade)>.embyPreviewArt{-webkit-mask-image:none;mask-image:none}
+#overlay .embyPreviewUpgrade{display:block;position:absolute;inset:0;width:100%;height:100%;animation:embyFocusReveal 260ms ease-out both}
+#overlay .embyHomeHero:has(.embyPreviewUpgrade)>.embyFocusBlend,
+#overlay .embyFocusSlide:has(.embyPreviewUpgrade)>.embyFocusArt{visibility:hidden}
 .embyStreamPage .embyHomeHeroSkeleton:has(.embyPreview.ready) i{visibility:hidden}
 .embyStreamPage .embyHomeContentArrive:has(.embyPreview){animation:none}
 /* Fade only the outgoing preview. Keep this flag after removal to avoid restarting the animation. */
 .embyStreamPage .embyFocusSlide.hasFocusArt.embyArtRetained>.embyFocusArt,
 .embyStreamPage .embyFocusSlide.hasFocusArt.embyArtRetained:before{animation:none}
-.embyStreamPage .embyFocusSlide:has(>.embyPreview):after{display:none}
+.embyStreamPage .embyFocusSlide:has(>.embyFocusArt):has(>.embyPreview):not(.hasFocusArt):after{display:none}
 .embyStreamPage .embyFocusSlide:not(.hasFocusArt):has(>.embyPreview:not(.sameHero))>.embyFocusCopy{opacity:0}
 .embyStreamPage .embyFocusSlide.hasFocusArt>.embyPreview{opacity:0}
 @media(prefers-reduced-motion:no-preference){

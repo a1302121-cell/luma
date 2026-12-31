@@ -223,15 +223,33 @@ function embyPreviewAttach(layer,previous){
   if(skeleton||same||preview.parentElement!==host)return;
   host.dataset.act=original;host.setAttribute('aria-label',label||'');
  };
+ let upgradeArt;
  preview.__drop=()=>{
   if(hold){preview.__failed=true;return}
+  clearTimeout(restoreTimer);clearTimeout(dropTimer);
   restore();if(skeleton)host.setAttribute('aria-hidden','true');preview.remove();
+  if(upgradeArt){upgradeArt.width=0;upgradeArt=null}
   if(!skeleton)host.parentElement?.__focusIdle?.();
+ };
+ // When both images belong to this title, draw the HD pixels once above
+ // the JPEG, then mask the pair. No second request, readback or RAF loop.
+ const upgrade=()=>{
+  if(!same||!host.clientWidth||!host.clientHeight)return;
+  const live=host.querySelector('.embyFocusArt');
+  if(!live?.complete||!live.naturalWidth||!live.naturalHeight||live.hidden)return;
+  try{
+   const copy=document.createElement('canvas');
+   const scale=Math.min(window.devicePixelRatio||1,3,1280/host.clientWidth,1920/host.clientHeight);
+   copy.width=Math.round(host.clientWidth*scale);copy.height=Math.round(host.clientHeight*scale);
+   embyFocusDraw(copy,live);copy.className='embyPreviewUpgrade';copy.setAttribute('aria-hidden','true');
+   preview.append(copy);upgradeArt=copy;
+  }catch(_){} // Keep the normal preview fade if the canvas is unavailable.
  };
  preview.__finish=()=>{
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   if(reduced||!preview.classList.contains('ready')){preview.__drop();return}
   host.classList.add('embyArtRetained');
+  upgrade();
   // ease-out crosses half opacity around 89 ms. Switch the tap target with it.
   restoreTimer=setTimeout(restore,89);dropTimer=setTimeout(preview.__drop,280);
  };
@@ -1931,6 +1949,44 @@ function embyFinishEntryLogo(frame){
  frame.revealHomeLogo?.();frame.revealHomeLogo=null;
  frame.revealEntryLogo?.();frame.revealEntryLogo=null;
 }
+// Home only. Explicit animations survive the move between the native slide
+// and the pinned captions without replaying every time the rail recenters.
+function embyRevealHomeMark(img,valid){
+ const label=img.parentElement,src=img.src;
+ const current=()=>valid()&&!img.hidden&&img.parentElement===label&&img.src===src;
+ const show=()=>{
+  if(!current()||label.classList.contains?.('hasLogo'))return;
+  const f=typeof embyDetailFrame!=='undefined'&&embyDetailFrame;
+  if(f?.phase&&f.layer.entryText&&f.zoom?.focus&&f.zoom.button.contains(img)){
+   f.revealHomeLogo=()=>{if(current())label.classList.add('hasLogo')};return;
+  }
+  const text=label.querySelector?.('strong');
+  label.classList.add('hasLogo');
+  if(!text?.animate||!img.animate||!popup.contains?.(label)||window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)return;
+  label.classList.add('embyMarkMix');
+  let outgoing,incoming;
+  const finish=()=>{
+   if(img.__homeMark!==finish)return;
+   img.__homeMark=null;label.classList.remove('embyMarkMix');
+   outgoing?.cancel();incoming?.cancel();
+  };
+  img.__homeMark=finish;
+  try{
+   // Match the detail title's soft exit. Blur only the outgoing text so
+   // a large wordmark and a short fallback don't read as two titles.
+   const time={duration:360,easing:'linear'};
+   outgoing=text.animate([{opacity:1,filter:'none'},{opacity:.86,filter:'blur(.4px)',offset:.2},
+    {opacity:.34,filter:'blur(1.6px)',offset:.4},{opacity:0,filter:'blur(2px)',offset:.55},{opacity:0,filter:'blur(2px)'}],time);
+   incoming=img.animate([{opacity:0},{opacity:0,offset:.25},{opacity:.34,offset:.4},
+    {opacity:.71,offset:.55},{opacity:.94,offset:.78},{opacity:1}],time);
+   incoming.onfinish=incoming.oncancel=finish;
+  }catch(_){finish()}
+ };
+ // The shared loader predecodes its source; also wait for the displayed
+ // element to be drawable. A stale or failed decode leaves plain text.
+ if(img.decode)img.decode().then(()=>{if(img.complete&&img.naturalWidth&&img.naturalHeight)show()},()=>{});
+ else show();
+}
 function embyBindImages(root=popup){
  if(typeof root.querySelectorAll!=='function')return;
  const requests=new Map(),auth=embyAuthSeq,rails=new Set(),owner=embyHomeMemoryKey(),epoch=embyImageEpoch;
@@ -1947,7 +2003,9 @@ function embyBindImages(root=popup){
    if(entryLogo)img.classList.remove('ready');
    img.hidden=true;
    if(rail)img.parentElement?.querySelector?.('.embyPreview')?.__drop?.();
-   if(home&&img.classList.contains('embyFocusLogo'))img.parentElement?.classList.remove('hasLogo');
+   if(home&&img.classList.contains('embyFocusLogo')){
+    img.__homeMark?.();img.parentElement?.classList.remove('hasLogo');
+   }
    else img.parentElement?.classList.add('embyImageFailed');
    if(rail)embyFocusReady(rail);
   };
@@ -1975,13 +2033,7 @@ function embyBindImages(root=popup){
     const reveal=()=>{if(valid()&&src===img.src&&img.naturalWidth)img.classList.add('ready')};
     if(img.decode)img.decode().then(reveal,reveal);else reveal();
    }
-   if(img.classList.contains('embyFocusLogo')){
-    // The moving title still belongs to the tapped slide until the handoff.
-    const f=typeof embyDetailFrame!=='undefined'&&embyDetailFrame;
-    if(f?.phase&&f.layer.entryText&&f.zoom?.focus&&f.zoom.button.contains(img)){
-     f.revealHomeLogo=()=>{if(valid()&&!img.hidden)img.parentElement?.classList.add('hasLogo')};
-    }else img.parentElement?.classList.add('hasLogo');
-   }
+   if(img.classList.contains('embyFocusLogo'))embyRevealHomeMark(img,valid);
    if(!deferLive&&img.classList.contains('embyFocusArt'))img.parentElement?.classList.add('hasFocusArt');
    if(rail)embyFocusReady(rail,img);
   };
@@ -2128,6 +2180,19 @@ function embyEntryLogo(button,item,owner){
  if(!img?.complete||!img.naturalWidth||!img.naturalHeight||img.hidden)return null;
  const {item:id,kind,tag}=img.dataset;
  if(kind!=='Logo'||id!==item.Id||!tag||tag!==item.ImageTags?.Logo)return null;
+ // Keep the dominant title when a tap interrupts the home crossfade. Use
+ // the existing late-logo path if the wordmark is not yet legible.
+ if(img.__homeMark){
+  const f=typeof embyDetailFrame!=='undefined'&&embyDetailFrame;
+  const copy=img.parentElement,word=copy.querySelector('strong'),src=img.src;
+  const early=word&&Number(getComputedStyle(img).opacity)<Number(getComputedStyle(word).opacity);
+  img.__homeMark();
+  if(early&&f?.zoom?.button===button){
+   copy.classList.remove('hasLogo');
+   f.revealHomeLogo=()=>{if(img.parentElement===copy&&!img.hidden&&img.src===src)copy.classList.add('hasLogo')};
+   return null;
+  }
+ }
  return {img,id,tag,owner,auth:embyAuthSeq,epoch:embyImageEpoch};
 }
 function embyPlaceEntryLogo(entry,target,owner){
