@@ -1212,56 +1212,86 @@ function embyUpdateIntro(){
  const t=Math.min(1,Math.max(0,(popup.scrollTop-12)/128));
  intro?.style?.setProperty?.('--glass',String(t*t*(3-2*t)));
 }
-// The rail still owns tracking, copy, taps and snap. From first contact to
-// landing, paint only the portrait on one stationary, masked plane below it.
-// This avoids flashing the old art back over an already landed destination.
-const EMBY_FOCUS_FADE_MS=130;
+// Native scroll drives both the copy and the two visible posters. Keep the
+// plane through snap/reordering; use a clock only for genuinely late images.
+const EMBY_FOCUS_LATE_MS=130;
 let embyFocusBlend=null;
 function embyFocusReset(layer){
  const b=embyFocusBlend;
  if(!b||layer&&layer!==b.layer)return;
  embyFocusBlend=null;
  if(b.frame)cancelAnimationFrame(b.frame);
+ if(b.release)cancelAnimationFrame(b.release);
  b.rail.classList.remove('embyBlending');b.view.remove();
- b.view.width=b.from.width=0;
+ b.view.width=0;if(b.from)b.from.width=0;
 }
-function embyFocusDraw(canvas,img){
+function embyFocusDraw(canvas,img,opacity=1){
  // object-fit:cover; object-position:center top. No pixel reads or URL copies.
  const w=canvas.width,h=canvas.height,scale=Math.max(w/img.naturalWidth,h/img.naturalHeight);
  const width=img.naturalWidth*scale,ctx=canvas.getContext('2d',{alpha:false});
- ctx.fillStyle='#090d16';ctx.fillRect(0,0,w,h);
+ if(opacity===1){ctx.fillStyle='#090d16';ctx.fillRect(0,0,w,h)}
+ ctx.globalAlpha=opacity;
  ctx.drawImage(img,(w-width)/2,0,width,img.naturalHeight*scale);
- return ctx;
+ ctx.globalAlpha=1;return ctx;
 }
-function embyFocusReady(rail){
- const b=embyFocusBlend;
- if(!b||b.rail!==rail||!b.waiting)return;
- const slide=rail.children[b.index],img=slide.querySelector('.embyFocusArt');
- if(!b.live()||!img||slide.classList.contains('embyImageFailed')){embyFocusReset();return}
- if(!slide.classList.contains('hasFocusArt')||!img.complete||!img.naturalWidth)return;
- b.waiting=false;
- // Do not replay the 260ms first-load reveal when the live poster takes over.
- slide.classList.add('embyArtRetained');
+function embyFocusSettle(b){
+ if(b.rest==null||b.release||b.waiting||b.frame)return;
+ let stable=0;
+ function check(){
+  if(embyFocusBlend!==b)return;
+  b.release=0;
+  if(!b.live()){embyFocusReset();return}
+  if(b.rest==null||Math.abs(b.rail.scrollLeft-b.rest)>.01)return;
+  if(++stable===2)embyFocusReset();
+  else b.release=requestAnimationFrame(check);
+ }
+ b.release=requestAnimationFrame(check);
+}
+function embyFocusImage(rail,i){
+ const slide=rail.children[i],img=slide.querySelector('.embyFocusArt');
+ if(!img||slide.classList.contains('embyImageFailed'))return null;
+ if(!slide.classList.contains('hasFocusArt')||!img.complete||!img.naturalWidth||img.hidden)return undefined;
+ slide.classList.add('embyArtRetained');return img;
+}
+function embyFocusPaint(b){
+ const left=embyFocusImage(b.rail,b.left),right=b.mix?embyFocusImage(b.rail,b.right):left;
+ if(left===null||right===null){embyFocusReset();return}
+ if(!left||!right){b.waiting=true;return}
+ const late=b.waiting;b.waiting=false;
+ function draw(){
+  const ctx=embyFocusDraw(b.view,left);
+  if(b.mix)embyFocusDraw(b.view,right,b.mix);
+  return ctx;
+ }
+ if(!late){draw();return}
+ // A late image may arrive after the swipe has stopped. Blend from the last
+ // visible pixels. Any further rail movement immediately takes control again.
+ const from=b.from??=document.createElement('canvas');
+ from.width=b.view.width;from.height=b.view.height;
+ from.getContext('2d',{alpha:false}).drawImage(b.view,0,0);
  let start;
  function tick(now){
   if(embyFocusBlend!==b)return;
   if(!b.live()){embyFocusReset();return}
   start??=now;
-  const t=Math.min(1,(now-start)/EMBY_FOCUS_FADE_MS);
+  const t=Math.min(1,(now-start)/EMBY_FOCUS_LATE_MS);
   try{
-   // The target stays opaque. Fade the previous *composite* above it using
-   // the same smoothstep as the approved home switch, then mask just once.
-   const ctx=embyFocusDraw(b.view,img);
-   ctx.globalAlpha=1-t*t*(3-2*t);ctx.drawImage(b.from,0,0);ctx.globalAlpha=1;
+   const ctx=draw();ctx.globalAlpha=1-t*t*(3-2*t);ctx.drawImage(from,0,0);ctx.globalAlpha=1;
   }catch(_){embyFocusReset();return}
   b.frame=t<1?requestAnimationFrame(tick):0;
-  if(!b.frame&&b.aligned)embyFocusReset();
+  if(!b.frame)embyFocusSettle(b);
  }
  b.frame=requestAnimationFrame(tick);
 }
-function embyFocusTrack(layer,rail,index,aligned){
+function embyFocusReady(rail){
+ const b=embyFocusBlend;
+ if(!b||b.rail!==rail||!b.waiting)return;
+ if(!b.live()){embyFocusReset();return}
+ try{embyFocusPaint(b)}catch(_){embyFocusReset()}
+}
+function embyFocusTrack(layer,rail,left,right,mix,rest,arm){
  let b=embyFocusBlend;
- if(!b&&index===layer.focusIndex&&aligned)return;
+ if(!b&&!arm&&!mix&&left===layer.focusIndex)return;
  if(!rail.clientHeight||!embyCurrent(layer)||!popup.contains?.(rail))return;
  if(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){embyFocusReset(layer);return}
  const preview=rail.querySelector('.embyPreview');
@@ -1276,26 +1306,27 @@ function embyFocusTrack(layer,rail,index,aligned){
  try{
   if(!b||b.rail!==rail){
    embyFocusReset();
-   const slide=rail.children[layer.focusIndex],img=slide.querySelector('.embyFocusArt');
-   if(!slide.classList.contains('hasFocusArt')||!img?.complete||!img.naturalWidth||img.hidden)return;
-   const view=document.createElement('canvas'),from=document.createElement('canvas');
+   const img=embyFocusImage(rail,layer.focusIndex);
+   if(!img)return;
+   const view=document.createElement('canvas');
    const scale=Math.min(window.devicePixelRatio||1,2,1280/Math.max(rail.clientWidth,rail.clientHeight));
-   view.width=from.width=Math.round(rail.clientWidth*scale);
-   view.height=from.height=Math.round(rail.clientHeight*scale);
+   view.width=Math.round(rail.clientWidth*scale);
+   view.height=Math.round(rail.clientHeight*scale);
    embyFocusDraw(view,img);
    view.className='embyFocusBlend';view.setAttribute('aria-hidden','true');
    const auth=embyAuthSeq;
    const live=()=>auth===embyAuthSeq&&embyCurrent(layer)&&rail.isConnected&&popup.contains(rail);
-   b=embyFocusBlend={layer,rail,view,from,live,index:layer.focusIndex};
+   b=embyFocusBlend={layer,rail,view,live,left:layer.focusIndex,mix:0};
    rail.before(view);rail.classList.add('embyBlending');
   }
-  b.aligned=aligned;
-  if(b.index!==index){
+  if(rest==null&&b.release){cancelAnimationFrame(b.release);b.release=0}
+  b.rest=rest;
+  if(left!==b.left||mix!==b.mix||(mix&&right!==b.right)){
    if(b.frame)cancelAnimationFrame(b.frame);
-   b.frame=0;b.index=index;b.waiting=true;
-   b.from.getContext('2d',{alpha:false}).drawImage(b.view,0,0);
-   embyFocusReady(rail); // A slow target resumes via its existing image job.
-  }else if(aligned&&!b.frame&&!b.waiting)embyFocusReset();
+   b.frame=0;b.moved=true;b.left=left;b.right=right;b.mix=mix;
+   embyFocusPaint(b);
+  }
+  if(embyFocusBlend===b)embyFocusSettle(b);
  }catch(_){embyFocusReset()} // Canvas allocation failure falls back to native snap.
 }
 function embyFocusBind(layer,restored=false){
@@ -1334,27 +1365,34 @@ function embyFocusBind(layer,restored=false){
   rail.scrollLeft=mid*width;
   rail.style.scrollSnapType='';
  }
- function sync(landed){
+ function sync(landed,arm=false){
   if(!rail.isConnected||!rail.clientWidth)return;
   if(width!==rail.clientWidth){embyFocusReset(layer);center(layer.focusIndex);return}
-  const x=rail.scrollLeft,slot=Math.max(0,Math.min(size-1,Math.round(x/width)));
-  const index=(anchor+slot-mid+size)%count,aligned=Math.abs(x-slot*width)<=1;
-  // Keep the plane while the finger rests on an aligned slide. Native
-  // scrolling can otherwise expose one displaced frame before `scroll`.
-  embyFocusTrack(layer,rail,index,aligned&&!held);
+  const x=rail.scrollLeft,pos=Math.max(0,Math.min(size-1,x/width));
+  const slot=Math.round(pos),base=Math.floor(pos),index=(anchor+slot-mid+size)%count;
+  const left=(anchor+base-mid+size)%count,right=(left+1)%count;
+  // Allow rounding at the end of a snap, never while dragging or handing off.
+  const done=landed&&!held&&Math.abs(x-slot*width)<=2;
+  if(done&&(slot!==mid||x!==mid*width))center(index);
+  if(done)embyFocusTrack(layer,rail,index,index,0,mid*width,false);
+  else embyFocusTrack(layer,rail,left,right,pos-base,null,arm);
   if(index!==layer.focusIndex)select(index);
-  if(landed&&!held&&slot!==mid&&aligned)center(index);
  }
  function schedule(){clearTimeout(timer);timer=setTimeout(()=>sync(true),110)}
  rail.addEventListener('touchstart',()=>{
   held=true;clearTimeout(timer);
   // Arm before WebKit's first horizontal scroll, without cancelling a tap.
-  if(embyFocusBlend?.rail===rail)embyFocusBlend.aligned=false;
-  else embyFocusTrack(layer,rail,layer.focusIndex,false);
+  sync(false,true);
  },{passive:true});
  const release=e=>{
   held=!!e.touches?.length;
-  if(!held){if(embyFocusBlend?.rail===rail)sync(false);schedule()}
+  if(!held){
+   if(embyFocusBlend?.rail===rail){
+    sync(false);
+    if(embyFocusBlend?.rail===rail&&!embyFocusBlend.moved)embyFocusReset(layer);
+   }
+   schedule();
+  }
  };
  for(const type of ['touchend','touchcancel'])rail.addEventListener(type,release,{passive:true});
  rail.addEventListener('scroll',()=>{sync(false);if(!held)schedule()},{passive:true});

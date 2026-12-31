@@ -1204,7 +1204,7 @@ test('Emby V5：480ms 同一进度可逆，圆角先收后展，简介和列表�
   assert.ok(m.lift>=0&&m.lift<=1&&(m.title===0||m.title===1));
  }
 });
-test('Emby 顶部换片：130ms、反向从当前混合帧续接，清理隔离并尊重减弱动态',()=>{
+test('Emby 顶部换片：拖动与海报共用进度；居中稳定再撤层，清理隔离并尊重减弱动态',()=>{
  const p=page(),c=p.context,layer={focusIndex:0},host=p.el('#overlay');c.layers=[layer];p.run('layers=window.layers');
  const q=new Map();let n=0,view;
  c.requestAnimationFrame=fn=>(q.set(++n,fn),n);c.cancelAnimationFrame=id=>q.delete(id);
@@ -1216,7 +1216,7 @@ test('Emby 顶部换片：130ms、反向从当前混合帧续接，清理隔离�
  const rail={clientHeight:585,clientWidth:390,isConnected:true,classList:{add(){},remove(){}},querySelector:()=>null,before:v=>view=v,
   children:[0,1].map(v=>({classList:{contains:k=>k==='hasFocusArt',add(){}},querySelector:()=>({naturalWidth:300,naturalHeight:450,complete:true,v})}))};
  host.contains=()=>true;
- const track=p.run('embyFocusTrack'),reset=p.run('embyFocusReset');
+ const reset=p.run('embyFocusReset');
  // First contact must pin the *current* image before the first scroll event.
  const events={};rail.style={};rail.addEventListener=(key,fn)=>events[key]=fn;
  rail.children.push({...rail.children[0]});rail.children.forEach(s=>s.style={});
@@ -1228,11 +1228,24 @@ test('Emby 顶部换片：130ms、反向从当前混合帧续接，清理隔离�
   events[release]({touches:[]});assert.equal(view.removed,true);assert.equal(p.run('embyFocusBlend'),null);
   events.scrollend();assert.equal(q.size,0);
  }
- track(layer,rail,1,true);layer.focusIndex=1;tick(10);assert.equal(view.v,0);tick(75);assert.equal(view.v,.5);
- track(layer,rail,0,true);layer.focusIndex=0;tick(80);assert.equal(view.v,.5);tick(145);assert.equal(view.v,.25);
- tick(210);assert.equal(view.v,0);assert.equal(view.removed,true);assert.equal(p.run('embyFocusBlend'),null);
- track(layer,rail,1,true);reset({});assert.equal(q.size,1);reset(layer);assert.equal(q.size,0);assert.equal(view.removed,true);
- c.matchMedia=()=>({matches:true});track(layer,rail,1,true);assert.equal(p.run('embyFocusBlend'),null);
+ const drag=px=>{rail.scrollLeft=390+px;events.scroll()};
+ events.touchstart();
+ for(const px of [1,87,194,195,196,320,100,0,220]){
+  drag(px);const want=px/390;
+  assert.ok(Math.abs(view.v-want)<.0001);assert.equal(q.size,0);
+  tick(400);assert.ok(Math.abs(view.v-want)<.0001);
+  assert.equal(layer.focusIndex,Math.round(want));
+ }
+ events.touchend({touches:[]});drag(389);assert.equal(view.removed,undefined);
+ events.scrollend();assert.equal(rail.scrollLeft,390);assert.equal(view.v,1);
+ tick(416);assert.equal(view.removed,undefined);
+ // Interrupt an armed handoff. No stale callback may drop the new swipe.
+ events.touchstart();drag(-195);tick(432);assert.equal(view.v,.5);assert.equal(view.removed,undefined);
+ drag(-388);events.scrollend();assert.equal(rail.scrollLeft,2);assert.equal(view.removed,undefined);
+ events.touchend({touches:[]});events.scrollend();assert.equal(rail.scrollLeft,390);assert.equal(view.v,0);
+ tick(448);assert.equal(view.removed,undefined);tick(464);assert.equal(view.removed,true);assert.equal(p.run('embyFocusBlend'),null);
+ events.touchstart();drag(390);events.touchend({touches:[]});events.scrollend();reset({});assert.equal(q.size,1);reset(layer);assert.equal(q.size,0);assert.equal(view.removed,true);
+ c.matchMedia=()=>({matches:true});events.touchstart();drag(180);events.touchcancel({touches:[]});events.scrollend();assert.equal(p.run('embyFocusBlend'),null);
 });
 test('Emby 电影与剧集详情统一右滑、模糊退场和已解码海报清晰过渡',()=>{
   const source=read('emby.js'),app=read('app.js'),look=read('look.css'),tidal=read('tidal.css');
