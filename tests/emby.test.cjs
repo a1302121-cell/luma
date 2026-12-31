@@ -1596,3 +1596,235 @@ test('电影与剧集详情始终保留一行画质，缺数据和切集时不�
   empty();
  }
 });
+
+test('文字大海报：仅缓存预览和无标志大图预留标题槽，首页已有 Logo 与小卡不变',()=>{
+ const p=page(true,true);profile(p);
+ const c=p.context,host=p.el('#overlay'),owner=c.embyHomeMemoryKey();
+ const item={Id:'m',Type:'Movie',Name:'缓存预览'},parent={kind:'embyHome',previewOwner:owner,previewItem:item};
+ const image={complete:true,naturalWidth:720,dataset:{},cloneNode(){return {}}};
+ const mark={complete:true,naturalWidth:500,naturalHeight:90,dataset:{kind:'Logo',item:'m',tag:'v1'}};
+ const enter=(kind,loaded=false,reduced=false)=>{
+  const skeleton=kind==='preview',large=kind==='slide';
+  const card={dataset:{act:'embyItem:m'},matches:s=>s.split(',').some(sel=>skeleton?['.embyHomeHeroSkeleton .embyPreview','.embyPreview.ready'].includes(sel):large&&sel==='.embyFocusSlide'),
+   querySelector:s=>s.includes('FocusLogo')?(loaded?mark:null):s==='.embyPreview.ready'?null:image};
+  host.querySelector=()=>({matches:()=>true,__detailOwner:owner,querySelectorAll:()=>[card]});
+  c.embyZoomSource=()=>reduced?null:{focus:large||skeleton};c.embyDetailCapture=()=>true;
+  const layer={};c.embyDetailEntry(parent,loaded?{...item,ImageTags:{Logo:'v1'}}:item,layer,card);return layer;
+ };
+ const preview=enter('preview');assert.equal(preview.entryText,true);
+ const html=c.embyHeroMarkup(item,preview);assert.match(html,/embyHeroTitle embyTextEntry/);assert.doesNotMatch(html,/embyDetailLogo/);
+ assert.match(c.embyHeroMarkup({...item,ImageTags:{Logo:'late'}},preview),/embyHeroTitle embyTextEntry.*embyDetailLogo/);
+ assert.ok(enter('slide').entryText&&enter('preview',false,true).entryText);
+ assert.ok(!enter('tile').entryText);const reused=enter('slide',true);
+ assert.equal(reused.entryLogo.img,mark);assert.ok(!reused.entryText);
+ const css=read('tidal.css');assert.match(css,/\.embyHeroTitle\.embyTextEntry\{position:relative;min-height:54px/);
+ assert.match(css,/@media\(prefers-reduced-motion:no-preference\)\{[^@]*embyTextOut[^@]*embyMarkIn/);
+});
+
+test('文字大海报：进场和解码双向等候，退场、拖回、失败、过期身份不揭图',async()=>{
+ const p=page(true,true);profile(p);const c=p.context,host=p.el('#overlay');
+ const layer={kind:'embyDetail',entryText:true,id:'m'};host.firstElementChild={__detailLayer:layer};
+ c.__layer=layer;const frame=p.run(`layers.push({kind:'embyHome'},__layer);embyDetailFrame={layer:__layer,parent:layers.at(-2),auth:embyAuthSeq,owner:embyHomeMemoryKey()}`);
+ function load(phase){
+  frame.phase=phase;let done,fail;
+  const names=new Set(['embyDetailLogo']),img={dataset:{embyImage:'1',choices:JSON.stringify([{kind:'Logo',item:'m',tag:'v1',src:'logo'}])},isConnected:true,
+   classList:{contains:k=>names.has(k),add:k=>names.add(k),remove:k=>names.delete(k)},complete:true,naturalWidth:200,naturalHeight:80,
+   parentElement:{classList:{contains:k=>k==='embyTextEntry',remove(){}}},decode:()=>new Promise((a,b)=>{done=a;fail=b})};
+  c.embyBindImages({querySelectorAll:()=>[img]});img.onload();
+  return {img,ready:()=>names.has('ready'),async resolve(ok=true){ok?done():fail(new Error('decode failed'));await flush()}};
+ }
+ function settleTitle(){frame.phase='';c.embyFinishEntryLogo(frame)}
+ const early=load('entering');await early.resolve();c.embyFinishEntryLogo(frame);assert.ok(!early.ready());
+ const homeLabel=new Set(),logo={isConnected:true,dataset:{...early.img.dataset},classList:{contains:k=>k==='embyFocusLogo'},
+  parentElement:{classList:{add:k=>homeLabel.add(k),remove:k=>homeLabel.delete(k)}}};
+ frame.zoom={focus:true,button:{contains:img=>img===logo}};
+ c.embyBindImages({querySelectorAll:()=>[logo]});logo.onload();assert.ok(!homeLabel.has('hasLogo'));
+ layer.selectedEpisode={Id:'e2'};settleTitle();assert.ok(early.ready());assert.ok(homeLabel.has('hasLogo'));
+ const late=load('prepare');settleTitle();assert.ok(!late.ready());await late.resolve();assert.ok(late.ready());
+ const cancel=load('dragging');await cancel.resolve();assert.ok(!cancel.ready());settleTitle();assert.ok(cancel.ready());
+ const out=load('entering');frame.phase='leaving';await out.resolve();assert.ok(!out.ready());
+ const back=load('entering');await back.resolve();homeLabel.clear();logo.onload();frame.phase='leaving';
+ c.embyFinishEntryLogo(frame);assert.ok(!back.ready()&&!homeLabel.has('hasLogo'));
+ c.embyFocusBind=()=>{};c.embyResumeDetailParent(frame);assert.ok(homeLabel.has('hasLogo')&&!back.ready());
+ frame.revealEntryLogo=null;frame.revealHomeLogo=null;
+ const bad=load('');await bad.resolve(false);assert.ok(!bad.ready());
+ const old=load('entering');await old.resolve();old.img.isConnected=false;settleTitle();assert.ok(!old.ready());
+ const stale=load('entering');await stale.resolve();p.run('++embyImageEpoch');settleTitle();assert.ok(!stale.ready());
+});
+
+test('文字大海报：切集及重绘保持原地标题和解码节点，换标签才替换图片',()=>{
+ const p=page();profile(p);const c=p.context,host=p.el('#overlay'),owner=c.embyHomeMemoryKey();
+ const layer={kind:'embyDetail',id:'m',entryText:true},name={textContent:'缓存'},facts={replaceWith(){}},body={replaceWith(){}};
+ const img=tag=>({dataset:{choices:tag},remove(){attached=null}});let attached=null,next;
+ const title={querySelector:()=>name,append:node=>{attached=node}},media={querySelector:()=>null};
+ const hero={querySelector:s=>({'.embyHeroMedia':media,'.embyHeroTitle':title,'.embyDetailLogo':attached,'.embyFacts':facts})[s]};
+ host.firstElementChild={__detailLayer:layer,__detailOwner:owner,querySelector:s=>s==='.embyHero'?hero:body};
+ host.replaceChildren=()=>assert.fail('不能重挂整页');c.document.createElement=()=>({content:{firstElementChild:next}});
+ function patch(tag){
+  const fresh={querySelector:s=>({'.embyDetailLogo':tag&&img(tag),'.embyHeroName':{textContent:'最新片名'},'.embyFacts':facts})[s]};
+  next={querySelector:s=>s==='.embyHero'?fresh:body};c.embyPatchDetail(layer,'');
+ }
+ patch('v1');const original=attached;assert.equal(name.textContent,'最新片名');assert.equal(original.dataset.choices,'v1');
+ layer.selectedEpisode={Id:'e2'};patch('v1');assert.equal(attached,original);
+ patch('v2');assert.notEqual(attached,original);assert.equal(attached.dataset.choices,'v2');
+ patch(null);assert.equal(attached,null);
+});
+
+// Independent timeout and frame queues: native scroll events can lag a frame.
+function autoFocusFixture(count=3,index=0,pending=-1){
+ const p=page(),c=p.context,layer=home(p,{focusIndex:index}),host=p.el('#overlay'),rail=p.el('.embyFocusRail');
+ const timers=new Map(),frames=new Map(),motion={matches:false},observers=new Set();
+ let id=0,now=0,top=0;
+ c.setTimeout=(fn,ms)=>(timers.set(++id,{fn,at:now+ms}),id);c.clearTimeout=k=>timers.delete(k);
+ c.requestAnimationFrame=fn=>(frames.set(++id,fn),id);c.cancelAnimationFrame=k=>frames.delete(k);
+ function advance(ms){
+  const end=now+ms;
+  while(timers.size){
+   const [key,{at,fn}]=[...timers].sort((a,b)=>a[1].at-b[1].at)[0];
+   if(at>end)break;
+   timers.delete(key);now=at;fn();
+  }
+  now=end;
+ }
+ function frame(ms){advance(ms);const q=[...frames.values()];frames.clear();q.forEach(fn=>fn(now))}
+ for(const node of [c,c.document,host,rail,motion]){
+  const listeners={};
+  node.addEventListener=(k,f)=>(listeners[k]??=new Set()).add(f);
+  node.removeEventListener=(k,f)=>listeners[k].delete(f);
+  node.emit=(type,extra={})=>[...listeners[type]||[]].forEach(f=>f({type,touches:[],...extra}));
+  node.count=k=>listeners[k]?.size||0;
+ }
+ c.IntersectionObserver=class {constructor(fn){this.fn=fn}observe(){observers.add(this)}disconnect(){observers.delete(this)}};
+ c.matchMedia=()=>motion;c.innerHeight=840;c.innerWidth=390;
+ c.document.createElement=()=>{
+  const el={setAttribute(){},remove(){this.removed=true},append(copy){copy.parentElement=this}};
+  const ctx={fillRect(){},drawImage(img){el.v=img.v*this.globalAlpha+(el.v||0)*(1-this.globalAlpha)}};
+  el.getContext=()=>ctx;return el;
+ };
+ function slide(i){
+  const art={complete:i!==pending,naturalWidth:300,naturalHeight:450,v:i},copy={style:{}};
+  return {i,style:{},art,copy,parentElement:rail,cloneNode:()=>slide(i),setAttribute(){},removeAttribute(){},append(x){x.parentElement=this},
+   classList:{contains:k=>k==='hasFocusArt'&&art.complete,add(){}},
+   querySelector:s=>s==='.embyFocusArt'?art:s===':scope > .embyFocusCopy'?copy:null};
+ }
+ Object.assign(rail,{isConnected:true,clientWidth:390,clientHeight:585,children:Array.from({length:count},(_,i)=>slide(i)),
+  append(el){this.children.push(el)},before(view){this.view=view},after(strip){this.strip=strip},
+  querySelector:s=>s==='.embyPreview'?rail.preview:null,getBoundingClientRect:()=>({top,bottom:top+585})});
+ host.hidden=false;host.contains=node=>node===rail;host.querySelector=s=>s==='.embyFocusRail'?rail:null;
+ const dots=Array.from({length:count},(_,i)=>({classList:{toggle(k,on){dots[i].on=on}}}));
+ host.querySelectorAll=()=>dots;
+ const bind=restored=>c.embyFocusBind(layer,restored);
+ bind();
+ return {p,c,rail,layer,host,frames,timers,advance,frame,motion,bind,observers,
+  scrollTo:y=>{top=y;host.emit('scroll')},lit:()=>dots.flatMap((d,i)=>d.on?[i]:[])};
+}
+test('首页自动轮播：静置六秒才前进，末张回首张共用画布、字幕和真实按钮',()=>{
+ for(const count of [2,3,5]){
+  const {rail,layer,advance,frame,frames,lit,bind}=autoFocusFixture(count,count-1);
+  const {view,strip,scrollLeft:x}=rail;
+  advance(5000);bind();advance(999);assert.equal(frames.size,0);
+  advance(1);assert.equal(frames.size,1);frame(0);frame(270);
+  assert.equal(rail.scrollLeft,x+195);assert.equal(view.v,(count-1)/2);
+  assert.equal(rail.children[count-1].copy.style.transform,'translateX(-195px)');
+  rail.emit('scroll');rail.emit('scrollend');assert.equal(frames.size,1);
+  frame(270);assert.equal(rail.view,view);assert.equal(rail.strip,strip);assert.equal(view.v,0);
+  assert.equal(rail.scrollLeft,x);assert.equal(rail.style.scrollSnapType,'');assert.deepEqual(lit(),[0]);
+  assert.equal(rail.children.find(s=>Number(s.style.order)===x/390),rail.children[0]);
+  rail.emit('scroll');advance(5999);assert.equal(frames.size,0);
+  advance(1);frame(0);frame(540);assert.equal(layer.focusIndex,1);assert.deepEqual(lit(),[1]);
+ }
+});
+test('首页自动轮播：按住、快速反向、惯性滚动抢占帧，松手落位重新计时',()=>{
+ const {rail,host,layer,advance,frame,frames,timers,lit}=autoFocusFixture();
+ advance(6000);frame(0);frame(270);const stale=[...frames.values()][0];
+ rail.emit('touchstart');assert.equal(frames.size,0);assert.equal(rail.style.scrollSnapType,'');
+ rail.scrollLeft=195;rail.emit('scroll');stale(7000);advance(8000);
+ assert.equal(rail.scrollLeft,195);assert.equal(rail.view.v,1);assert.equal(timers.size,0);
+ rail.emit('touchend');rail.scrollLeft=0;rail.emit('scroll');rail.emit('scrollend');
+ assert.equal(rail.scrollLeft,390);assert.equal(layer.focusIndex,2);assert.deepEqual(lit(),[2]);
+ advance(5999);assert.equal(frames.size,0);advance(1);frame(0);frame(160);
+ rail.scrollLeft=780;frame(16);assert.equal(frames.size,0);assert.equal(rail.scrollLeft,780);
+ advance(110);assert.equal(rail.scrollLeft,390);assert.equal(layer.focusIndex,0);
+ advance(5999);assert.equal(frames.size,0);advance(1);assert.equal(frames.size,1);
+ host.emit('touchstart',{target:{}});assert.equal(frames.size+timers.size,0);
+ advance(8000);assert.equal(layer.focusIndex,0);
+ host.emit('touchend',{target:{}});advance(110);advance(6000);
+ assert.equal(frames.size,1);assert.equal(layer.focusIndex,0);
+});
+test('首页自动轮播：后台、离屏、减少动态与其他页面暂停，回到首页需重新静置',()=>{
+ const {rail,layer,c,advance,frame,frames,timers,motion,scrollTo,observers}=autoFocusFixture();
+ const observer=[...observers][0];
+ for(const toggle of [
+  off=>{c.document.hidden=off;c.document.emit('visibilitychange')},
+  off=>c.emit(off?'pagehide':'pageshow'),off=>scrollTo(off?-700:0),
+  off=>observer.fn([{isIntersecting:!off}]),off=>{motion.matches=off;motion.emit('change')},
+  off=>{off?c.layers.push({kind:'embyDetail'}):c.layers.pop();c.document.emit('visibilitychange')},
+  off=>{layer.home=!off;c.document.emit('visibilitychange')}
+ ]){
+  advance(6000);frame(0);frame(100);toggle(true);assert.equal(frames.size+timers.size,0);
+  advance(10000);assert.equal(layer.focusIndex,0);toggle(false);
+  advance(5999);assert.equal(frames.size,0);advance(1);assert.equal(frames.size,1);
+  rail.emit('touchstart');rail.scrollLeft=390;rail.emit('touchcancel');rail.emit('scrollend');
+ }
+});
+test('首页自动轮播：进入详情移除旧任务和监听，返回复用原双图轨道且不重复订阅',()=>{
+ const {rail,layer,c,advance,frame,frames,timers,bind,motion,observers}=autoFocusFixture(2);
+ const subscriptions=()=>[rail.count('touchstart'),motion.count('change'),c.document.count('visibilitychange'),c.count('pageshow'),observers.size];
+ for(let i=0;i<3;i++){
+  assert.deepEqual(subscriptions(),[1,1,1,1,1]);assert.equal(rail.children.length,4);
+  advance(6000);frame(0);frame(300);const stale=[...frames.values()][0];
+  c.embyFocusReset({});assert.equal(frames.size,1);c.embyFocusReset(layer);
+  assert.equal(timers.size+frames.size,0);assert.deepEqual(subscriptions(),[0,0,0,0,0]);
+  bind(true);bind();stale(123456);assert.equal(rail.scrollLeft,780);assert.equal(timers.size,1);
+ }
+ rail.emit('touchstart');rail.emit('touchend');c.embyFocusReset(layer);assert.equal(timers.size,0);
+});
+test('首页自动轮播：单图、未解码与缓存预览不轮播，点按不提前移除预览',()=>{
+ assert.equal(autoFocusFixture(1).timers.size,0);
+ const late=autoFocusFixture(3,0,1);
+ assert.equal(late.timers.size,0);late.rail.children[1].art.complete=true;
+ late.c.embyFocusReady(late.rail,late.rail.children[1].art);assert.equal(late.timers.size,1);
+ const {rail,layer,c,advance,timers,frames,host,bind}=autoFocusFixture(3,0,0);
+ const first=rail.children[0];
+ assert.equal(timers.size,0);c.embyFocusReset(layer);assert.equal(rail.count('scroll'),0);bind(true);
+ Object.assign(first,{dataset:{act:'embyItem:one'},matches:()=>false,getAttribute:()=>'',prepend(v){rail.preview=v;v.parentElement=this}});
+ const create=c.document.createElement;
+ c.Image=class {};c.embyPreviewRead=()=>({card:{Id:'one',Name:'预览',Type:'Movie'}});
+ host.querySelector=()=>first;
+ c.document.createElement=tag=>tag==='span'?{classList:{contains:()=>true},prepend(){},remove(){rail.preview=null}}:create();
+ c.embyPreviewAttach(layer);const preview=rail.preview;
+ first.art.complete=true;rail.emit('touchstart');rail.emit('touchend');rail.emit('scrollend');
+ assert.equal(rail.preview,preview);c.embyFocusReady(rail,first.art);advance(8000);
+ assert.equal(frames.size+timers.size,0);preview.__drop();assert.equal(timers.size,1);
+ advance(5999);assert.equal(frames.size,0);
+ advance(1);assert.equal(frames.size,1);
+});
+
+test('返回缓存首图：异片先到不换背景；快速二次进入使旧释放失效；返回完毕再切回新片',()=>{
+ const {layer,c,rail,host,frame,advance}=autoFocusFixture(3,0,0);
+ const first=rail.children[0],classes=new Set();
+ Object.assign(first,{dataset:{act:'embyItem:new'},matches:()=>false,closest:()=>null,getAttribute:()=>'',prepend(v){rail.preview=v;v.parentElement=this},
+  classList:{contains:k=>classes.has(k),add:k=>classes.add(k),remove:k=>classes.delete(k)}});
+ c.Image=class {};c.embyPreviewRead=()=>({owner:c.embyHomeMemoryKey(),card:{Id:'old',Name:'缓存片',Type:'Movie',meta:''}});
+ host.querySelector=()=>first;
+ c.document.createElement=()=>({style:{},isConnected:true,classList:{contains:()=>true,add(){}},prepend(v){this.art=v},remove(){this.isConnected=false;rail.preview=null}});
+ c.embyPreviewAttach(layer);const preview=rail.preview;preview.art.onload();assert.equal(first.dataset.act,'embyItem:old');
+ const release=preview.__hold();assert.equal(preview.__deferLive(),true);advance(7000);
+ assert.ok(preview.isConnected);assert.equal(classes.has('hasFocusArt'),false);
+ release(true);frame(16);const again=preview.__hold();frame(16);advance(800);
+ assert.ok(preview.isConnected);assert.equal(first.dataset.act,'embyItem:old');
+ again(true);frame(16);assert.equal(classes.has('hasFocusArt'),false);frame(16);
+ assert.ok(classes.has('hasFocusArt'));advance(88);assert.equal(first.dataset.act,'embyItem:old');
+ advance(1);assert.equal(first.dataset.act,'embyItem:new');advance(200);assert.equal(preview.isConnected,false);
+});
+test('大海报退场沿用最后一次视差；正文不跟随；反向拖回和归位不残留偏移',()=>{
+ const p=page(true,true),host=p.el('#overlay'),under=p.el('under'),media=p.el('.embyHeroMedia');
+ for(const node of [host,under])node.style.setProperty=function(k,v){this[k]=v};
+ host.scrollTop=245;host.firstElementChild=p.el('page');
+ const f={under,zoom:{button:p.el('slide'),rect:{top:0,h:585,width:390,height:844}}};
+ const place=(x,y)=>{f.x=x;media.__embyParallax=y;p.context.embyFocusPlace(f);return parseFloat(under.style['--fm-parallax'])};
+ assert.equal(place(0,0),0);const copy=host.style['--fm-copy'],label=under.style['--fm-label'];
+ assert.equal(place(0,44),44);assert.equal(host.style['--fm-copy'],copy);assert.equal(under.style['--fm-label'],label);
+ const mid=place(.7,44);assert.ok(mid>0&&mid<44);assert.equal(place(0,44),44);assert.equal(place(1,44),0);
+ assert.equal(place(0,12.8),12.8);
+});

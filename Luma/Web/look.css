@@ -187,7 +187,7 @@ body:has(> #overlay.embySurface:not([hidden])) > :is(#main,#nav){visibility:hidd
 /* The retained, decoded home poster owns the moving frame, including t=0.
    Scale behind a stationary gradient; no second face, shadow or full-screen dimmer. */
 .embyDetailUnderlay.embyFocusMoving :is(.embyHomeHero,.embyHomeHeroSkeleton){clip-path:var(--fm-clip);transform:translate3d(0,var(--fm-shift),0)}
-.embyDetailUnderlay.embyFocusMoving :is(.embyFocusArt,.embyPreviewArt){transform-origin:50% 39.47%;transform:scale(var(--fm-scale));-webkit-mask-size:100% var(--fm-mask);mask-size:100% var(--fm-mask);-webkit-mask-position:50% 39.47%;mask-position:50% 39.47%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.embyDetailUnderlay.embyFocusMoving :is(.embyFocusArt,.embyPreviewArt){transform-origin:50% 39.47%;transform:translate3d(0,var(--fm-parallax,0px),0) scale(var(--fm-scale));-webkit-mask-size:100% var(--fm-mask);mask-size:100% var(--fm-mask);-webkit-mask-position:50% 39.47%;mask-position:50% 39.47%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
 .embyDetailUnderlay.embyFocusMoving .embyFocusCopy{transform-origin:0 var(--fm-line);transform:var(--fm-label)}
 .embyDetailUnderlay.embyFocusMoving .embyFocusCopy>:is(strong,.embyFocusLogo){opacity:var(--fm-word)}
 .embyDetailUnderlay.embyFocusMoving :is(.embyFocusCopy>span,.embyFocusDots),

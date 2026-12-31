@@ -194,19 +194,46 @@ function embyPreviewAttach(layer,previous){
  }
  preview.prepend(art);
  const target=skeleton?preview:host;
+ let hold=null,restoreTimer,dropTimer;
+ // Freeze only this cached slide. Other images and shelf requests keep loading.
+ preview.__hold=()=>{
+  clearTimeout(restoreTimer);clearTimeout(dropTimer);
+  if(!skeleton&&host.classList.contains('hasFocusArt')){
+   host.classList.remove('hasFocusArt');preview.__liveReady=true;
+  }
+  preview.style.transition='none';
+  const token=hold={};
+  return restored=>{
+   if(hold!==token)return;
+   if(!restored){hold=null;return}
+   const resume=()=>{
+    if(hold!==token||!preview.isConnected)return;
+    hold=null;preview.style.transition='';
+    if(row.owner!==embyHomeMemoryKey()||art.__previewAuth!==embyAuthSeq||preview.__failed){preview.__drop();return}
+    if(preview.__liveReady){
+     preview.__finish();host.classList.add('hasFocusArt');
+    }
+   };
+   // Return the locked frame first, then use the normal preview crossfade.
+   requestAnimationFrame(()=>requestAnimationFrame(resume));
+  };
+ };
+ preview.__deferLive=()=>{if(!hold)return false;preview.__liveReady=true;return true};
  const restore=()=>{
   if(skeleton||same||preview.parentElement!==host)return;
   host.dataset.act=original;host.setAttribute('aria-label',label||'');
  };
  preview.__drop=()=>{
+  if(hold){preview.__failed=true;return}
   restore();if(skeleton)host.setAttribute('aria-hidden','true');preview.remove();
+  if(!skeleton)host.parentElement?.__focusIdle?.();
  };
  preview.__finish=()=>{
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   if(reduced||!preview.classList.contains('ready')){preview.__drop();return}
   host.classList.add('embyArtRetained');
   // ease-out crosses half opacity around 89 ms. Switch the tap target with it.
-  setTimeout(restore,89);setTimeout(preview.__drop,280);
+  restoreTimer=setTimeout(restore,89);dropTimer=setTimeout(preview.__drop,280);
  };
  const reveal=()=>{
   if(!preview.isConnected||host.matches('.hasFocusArt,.embyImageFailed'))return;
@@ -1214,9 +1241,15 @@ function embyUpdateIntro(){
 }
 // The rail scrolls natively, even before JS receives touchstart/scroll. Keep
 // the poster outside it from image readiness to page exit, including at rest.
-const EMBY_FOCUS_LATE_MS=130;
-let embyFocusBlend=null;
+const EMBY_FOCUS_LATE_MS=130,EMBY_FOCUS_IDLE_MS=6000,EMBY_FOCUS_SLIDE_MS=540;
+let embyFocusBlend=null,embyFocusAuto=null;
 function embyFocusReset(layer){
+ const a=embyFocusAuto;
+ if(a&&(!layer||a.layer===layer)){embyFocusAuto=null;a.dispose()}
+ embyFocusUnpin(layer);
+}
+// Drawing can fall back to native snap without ending the rail's lifetime.
+function embyFocusUnpin(layer){
  const b=embyFocusBlend;
  if(!b||layer&&layer!==b.layer)return;
  embyFocusBlend=null;
@@ -1252,7 +1285,7 @@ function embyFocusImage(rail,i,retain=true){
 }
 function embyFocusPaint(b){
  const left=embyFocusImage(b.rail,b.left),right=b.mix?embyFocusImage(b.rail,b.right):left;
- if(left===null||right===null){embyFocusReset();return}
+ if(left===null||right===null){embyFocusUnpin();return}
  if(!left||!right){b.waiting=true;return}
  const late=b.waiting;b.waiting=false;
  function draw(){
@@ -1269,12 +1302,12 @@ function embyFocusPaint(b){
  let start;
  function tick(now){
   if(embyFocusBlend!==b)return;
-  if(!b.live()){embyFocusReset();return}
+  if(!b.live()){embyFocusUnpin();return}
   start??=now;
   const t=Math.min(1,(now-start)/EMBY_FOCUS_LATE_MS);
   try{
    const ctx=draw();ctx.globalAlpha=1-t*t*(3-2*t);ctx.drawImage(from,0,0);ctx.globalAlpha=1;
-  }catch(_){embyFocusReset();return}
+  }catch(_){embyFocusUnpin();return}
   b.frame=t<1?requestAnimationFrame(tick):0;
   if(!b.frame)embyFocusStopFade(b);
  }
@@ -1283,29 +1316,30 @@ function embyFocusPaint(b){
 function embyFocusReady(rail,img){
  const b=embyFocusBlend;
  if(!b&&img===rail.children[rail.__focusCurrent]?.querySelector('.embyFocusArt'))rail.__focusPrime?.(true);
+ rail.__focusIdle?.();
  if(!b||b.rail!==rail||!b.waiting)return;
- if(!b.live()){embyFocusReset();return}
- try{embyFocusPaint(b)}catch(_){embyFocusReset()}
+ if(!b.live()){embyFocusUnpin();return}
+ try{embyFocusPaint(b)}catch(_){embyFocusUnpin()}
 }
 function embyFocusTrack(layer,rail,left,right,mix,initial=false,reveal=false){
  let b=embyFocusBlend;
  if(!rail.clientHeight||!embyCurrent(layer)||!popup.contains?.(rail))return;
- if(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){embyFocusReset(layer);return}
+ if(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){embyFocusUnpin(layer);return}
  const preview=rail.querySelector('.embyPreview');
  // On initial load leave the cached preview and its tap target in charge
  // until their normal fade ends. Only an actual swipe may finish it early.
  if(preview&&!initial){
-  if(b?.rail===rail&&!mix&&left===b.left&&!b.mix)return;
+  if(!mix&&left===rail.__focusCurrent&&(!b||b.rail===rail&&left===b.left&&!b.mix))return;
   // The same-title preview can linger for 280ms after the live art is ready.
   // Finish only that handoff; a different title still owns its tap target.
   const host=preview.parentElement,art=host?.querySelector('.embyFocusArt');
   if(!preview.classList.contains('sameHero')||!host?.classList.contains('hasFocusArt')||
-     !art?.complete||!art.naturalWidth||art.hidden||!preview.__drop){embyFocusReset(layer);return}
+     !art?.complete||!art.naturalWidth||art.hidden||!preview.__drop){embyFocusUnpin(layer);return}
   preview.__drop();
  }
  try{
   if(!b||b.rail!==rail){
-   embyFocusReset();
+   embyFocusUnpin();
    const entering=reveal&&!rail.children[layer.focusIndex].classList.contains('embyArtRetained');
    const img=embyFocusImage(rail,layer.focusIndex,!entering);
    if(!img)return;
@@ -1325,16 +1359,18 @@ function embyFocusTrack(layer,rail,left,right,mix,initial=false,reveal=false){
    b.left=left;b.right=right;b.mix=mix;
    embyFocusPaint(b);
   }
- }catch(_){embyFocusReset()} // Canvas allocation failure falls back to native snap.
+ }catch(_){embyFocusUnpin()} // Canvas allocation failure falls back to native snap.
 }
 function embyFocusBind(layer,restored=false){
  if(!popup.__embyIntroScrollBound){popup.addEventListener?.('scroll',embyUpdateIntro,{passive:true});popup.__embyIntroScrollBound=true}
  embyUpdateIntro();
  const rail=popup.querySelector?.('.embyFocusRail');
- if(embyFocusBlend&&embyFocusBlend.rail!==rail&&
-    (embyFocusBlend.layer===layer||!embyFocusBlend.rail.isConnected))embyFocusReset();
+ if(embyFocusAuto&&embyFocusAuto.rail!==rail)embyFocusReset();
  if(!rail?.clientWidth||!rail.children.length)return;
- if(rail.__focusBound){if(restored)rail.__focusRestore?.();return}
+ if(rail.__focusBound){
+  if(restored||!embyFocusAuto)rail.__focusRestore?.();else rail.__focusIdle?.();
+  return;
+ }
  rail.__focusBound=true;
  // The DOM keeps its media order (including the first preview and the search
  // handoff). Only flex order changes, and only once the native snap has landed.
@@ -1397,35 +1433,135 @@ function embyFocusBind(layer,restored=false){
   else embyFocusTrack(layer,rail,left,right,pos-base);
   positionCaptions(done?mid:pos);
   if(index!==layer.focusIndex)select(index);
+  if(done)arm();
  }
- function schedule(){clearTimeout(timer);timer=setTimeout(()=>sync(true),110)}
- rail.addEventListener('touchstart',()=>{
-  held=true;clearTimeout(timer);
+ // Only drive the native offset. The same sample feeds hit targets, artwork,
+ // captions, dots and the existing snap/reorder path in both directions.
+ const motion=window.matchMedia?.('(prefers-reduced-motion: reduce)'),auth=embyAuthSeq;
+ let job=null,away=false,visible=true,interrupted=false,pressedAt;
+ const active=()=>embyFocusAuto?.rail===rail&&auth===embyAuthSeq&&embyCurrent(layer)&&
+  !popup.hidden&&layer.home!==false&&!layer.searchMode&&rail.isConnected&&popup.contains?.(rail);
+ function ready(){
+  if(held||away||!visible||document.hidden||document.visibilityState==='hidden'||motion?.matches||!active()||
+     !rail.clientHeight||!width||width!==rail.clientWidth||rail.querySelector('.embyPreview'))return false;
+  const rect=rail.getBoundingClientRect?.();
+  if(rect&&(rect.bottom<=0||rect.top>=window.innerHeight||rect.right<=0||rect.left>=window.innerWidth))return false;
+  return embyFocusImage(rail,anchor,false)&&embyFocusImage(rail,(anchor+1)%count,false);
+ }
+ function stop(){
+  if(!job)return;
+  clearTimeout(job.id);
+  if(job.frame!=null){cancelAnimationFrame(job.frame);rail.style.scrollSnapType=''}
+  job=null;
+ }
+ function arm(){
+  if(job||timer||rail.scrollLeft!==mid*width||!ready())return;
+  const run=job={x:rail.scrollLeft};
+  function step(now){
+   if(job!==run)return;
+   // A compositor scroll can reach scrollLeft before its scroll event.
+   if(rail.scrollLeft!==run.x){scroll();return}
+   if(!ready()){refresh();return}
+   run.start??=now;
+   const t=Math.min(1,(now-run.start)/EMBY_FOCUS_SLIDE_MS);
+   rail.style.scrollSnapType='none';
+   rail.scrollLeft=(mid+t*t*(3-2*t))*width;
+   run.x=rail.scrollLeft;
+   if(t===1){job=null;sync(true)}
+   else{sync(false);run.frame=requestAnimationFrame(step)}
+  }
+  run.id=setTimeout(()=>{
+   if(job!==run)return;
+   if(!ready()||rail.scrollLeft!==run.x){stop();return}
+   run.frame=requestAnimationFrame(step);
+  },EMBY_FOCUS_IDLE_MS);
+ }
+ function refresh(e){
+  if(e?.type==='pagehide'||e?.type==='pageshow')away=e.type==='pagehide';
+  if(job?.frame!=null)interrupted=true;
+  stop();
+  if(!active())return;
+  if(away||document.hidden||document.visibilityState==='hidden'){
+   if(held)interrupted=true;
+   held=false;clearTimeout(timer);timer=0;
+  }
+  if(interrupted&&rail.clientWidth){interrupted=false;center(layer.focusIndex);sync(true)}
+  if(motion?.matches)embyFocusUnpin(layer);
+  else if(!away&&!document.hidden)rail.__focusPrime(false);
+  arm();
+ }
+ function land(){
+  clearTimeout(timer);timer=0;
+  // A tap can interrupt a frame without starting a native swipe or snap.
+  if(!held&&pressedAt===rail.scrollLeft&&rail.clientWidth)center(layer.focusIndex);
+  if(!held)pressedAt=undefined;
+  sync(true);
+ }
+ function schedule(){clearTimeout(timer);timer=setTimeout(land,110)}
+ function press(){
+  if(!held)pressedAt=job?.frame!=null?rail.scrollLeft:undefined;
+  held=true;stop();clearTimeout(timer);timer=0;
   sync(false);
- },{passive:true});
- const release=e=>{
+ }
+ function release(e){
   held=!!e.touches?.length;
   if(!held){sync(false);schedule()}
- };
- for(const type of ['touchend','touchcancel'])rail.addEventListener(type,release,{passive:true});
- rail.addEventListener('scroll',()=>{sync(false);if(!held)schedule()},{passive:true});
- rail.addEventListener('scrollend',()=>{clearTimeout(timer);sync(true)},{passive:true});
+ }
+ function scroll(ended=false){
+  if(job&&rail.scrollLeft===job.x&&width===rail.clientWidth)return;
+  stop();
+  if(ended){land();return}
+  sync(false);if(!held)schedule();
+ }
  const initial=Math.min(count-1,Math.max(0,layer.focusIndex||0));
  rail.__focusPrime=reveal=>{
-  if(!embyFocusBlend&&rail.isConnected){
+  if(embyFocusAuto?.rail===rail&&!embyFocusBlend&&rail.isConnected){
    embyFocusTrack(layer,rail,layer.focusIndex,layer.focusIndex,0,true,reveal);
    // The first decoded poster can arrive partway through a drag.
    if(embyFocusBlend&&rail.scrollLeft!==mid*width)sync(false);
    else positionCaptions(mid);
   }
  };
- center(initial);select(initial);rail.__focusPrime(false);
+ // The same DOM rail returns from detail/catalog. Reattach the disposable
+ // lifecycle, not the slide mirrors or a second set of gesture callbacks.
  rail.__focusRestore=()=>{
-  embyFocusReset(layer);held=false;clearTimeout(timer);center(layer.focusIndex);rail.__focusPrime(false);
+  embyFocusReset(layer);held=away=interrupted=false;pressedAt=undefined;visible=true;
+  const remove=[];
+  function on(target,type,fn){
+   target?.addEventListener?.(type,fn,{passive:true});
+   remove.push(()=>target?.removeEventListener?.(type,fn));
+  }
+  const auto=embyFocusAuto={layer,rail,dispose(){
+   stop();clearTimeout(timer);timer=0;rail.__focusIdle=null;
+   for(const off of remove)off();
+  }};
+  for(const type of ['touchstart','touchend','touchcancel']){
+   const handle=type==='touchstart'?press:release;
+   on(rail,type,handle);
+   on(popup,type,e=>{if(!rail.contains?.(e.target))handle(e)});
+  }
+  on(rail,'scroll',()=>scroll());on(rail,'scrollend',()=>scroll(true));
+  on(popup,'scroll',refresh);on(motion,'change',refresh);
+  on(document,'visibilitychange',refresh);on(window,'pagehide',refresh);on(window,'pageshow',refresh);
+  if(typeof IntersectionObserver==='function'){
+   const observer=new IntersectionObserver(entries=>{
+    if(embyFocusAuto!==auto)return;
+    const next=entries.at(-1).isIntersecting;
+    if(next!==visible){visible=next;refresh()}
+   });
+   observer.observe(rail);remove.push(()=>observer.disconnect());
+  }
+  if(typeof ResizeObserver==='function'){
+   const observer=new ResizeObserver(()=>{
+    if(embyFocusAuto===auto&&rail.isConnected&&rail.clientWidth&&rail.clientHeight&&
+       (rail.clientWidth!==width||rail.clientHeight!==height))rail.__focusRestore();
+   });
+   observer.observe(rail);remove.push(()=>observer.disconnect());
+  }
+  rail.__focusIdle=()=>interrupted?refresh():arm();
+  center(layer.focusIndex);rail.__focusPrime(false);arm();
  };
- if(typeof ResizeObserver==='function')new ResizeObserver(()=>{
-  if(rail.isConnected&&rail.clientWidth&&rail.clientHeight&&(rail.clientWidth!==width||rail.clientHeight!==height))rail.__focusRestore();
- }).observe(rail);
+ select(initial);rail.__focusRestore();
 }
 function embyShelfHeading(title,action,total){
  const count=Number.isSafeInteger(total)?`<span>${total.toLocaleString('en-US')}</span>`:'';
@@ -1772,6 +1908,29 @@ function embyWarmRail(rail){
  for(const img of arts)if(img)img.__artFinish=()=>{if(!img.__artDone){img.__artDone=true;Promise.resolve().then(pump)}};
  pump();
 }
+// A text-only hero must finish opening with the *same* title. Decode and
+// navigation can finish in either order; never let a stale mark win the race.
+async function embyDecodeEntryLogo(img,valid){
+ const src=img.src,frame=typeof embyDetailFrame==='undefined'?null:embyDetailFrame;
+ try{await img.decode?.()}catch(_){return}
+ const reveal=()=>{
+  if(!valid()||img.src!==src||img.hidden||!img.complete||!img.naturalWidth||!img.naturalHeight)return;
+  const layer=popup.firstElementChild?.__detailLayer;
+  if(!layer?.entryText||!embyCurrent(layer)||layer.id!==img.dataset.item)return;
+  if(frame){
+   if(frame.layer!==layer||!embyDetailHere(frame)||frame.phase==='leaving')return;
+   if(frame.phase){frame.revealEntryLogo=reveal;return}
+  }
+  img.classList.add('ready');
+ };
+ reveal();
+}
+// Flush only after entry or a cancelled back gesture has reached rest.
+function embyFinishEntryLogo(frame){
+ if(frame.phase||!embyDetailHere(frame))return;
+ frame.revealHomeLogo?.();frame.revealHomeLogo=null;
+ frame.revealEntryLogo?.();frame.revealEntryLogo=null;
+}
 function embyBindImages(root=popup){
  if(typeof root.querySelectorAll!=='function')return;
  const requests=new Map(),auth=embyAuthSeq,rails=new Set(),owner=embyHomeMemoryKey(),epoch=embyImageEpoch;
@@ -1782,8 +1941,10 @@ function embyBindImages(root=popup){
   if(home)img.__homeBound=true;
   const rail=home&&img.classList.contains('embyFocusArt')&&img.closest?.('.embyFocusRail');
   const user=rail&&embyHomeMemoryKey();
+  const entryLogo=img.classList.contains('embyDetailLogo')&&img.parentElement?.classList.contains('embyTextEntry');
   const failed=()=>{
    img.__artFinish?.();
+   if(entryLogo)img.classList.remove('ready');
    img.hidden=true;
    if(rail)img.parentElement?.querySelector?.('.embyPreview')?.__drop?.();
    if(home&&img.classList.contains('embyFocusLogo'))img.parentElement?.classList.remove('hasLogo');
@@ -1799,20 +1960,29 @@ function embyBindImages(root=popup){
   let index=0,generation=0,cached=false,priority=1;
   img.onload=()=>{
    if(!valid())return;
+   let deferLive=false;
    if(user&&img.parentElement&&rail.firstElementChild===img.parentElement&&user===embyHomeMemoryKey()){
     const preview=img.parentElement.querySelector('.embyPreview');
-    preview?.__finish();
+    deferLive=!!preview?.__deferLive?.();
+    if(!deferLive)preview?.__finish();
     if(!cached||JSON.stringify(embyPreviewRead()?.card)!==img.parentElement.dataset.heroCard)void embyPreviewSave(img,user,auth);
    }
    img.__artFinish?.();
    img.hidden=false;img.parentElement?.classList.remove('embyImageFailed');
-   if(img.classList.contains('embyDetailHD')||img.classList.contains('embyDetailLogo')){
+   if(entryLogo)void embyDecodeEntryLogo(img,valid);
+   else if(img.classList.contains('embyDetailHD')||img.classList.contains('embyDetailLogo')){
     const src=img.src;
     const reveal=()=>{if(valid()&&src===img.src&&img.naturalWidth)img.classList.add('ready')};
     if(img.decode)img.decode().then(reveal,reveal);else reveal();
    }
-   if(img.classList.contains('embyFocusLogo'))img.parentElement?.classList.add('hasLogo');
-   if(img.classList.contains('embyFocusArt'))img.parentElement?.classList.add('hasFocusArt');
+   if(img.classList.contains('embyFocusLogo')){
+    // The moving title still belongs to the tapped slide until the handoff.
+    const f=typeof embyDetailFrame!=='undefined'&&embyDetailFrame;
+    if(f?.phase&&f.layer.entryText&&f.zoom?.focus&&f.zoom.button.contains(img)){
+     f.revealHomeLogo=()=>{if(valid()&&!img.hidden)img.parentElement?.classList.add('hasLogo')};
+    }else img.parentElement?.classList.add('hasLogo');
+   }
+   if(!deferLive&&img.classList.contains('embyFocusArt'))img.parentElement?.classList.add('hasFocusArt');
    if(rail)embyFocusReady(rail,img);
   };
   const next=()=>{
@@ -1991,7 +2161,8 @@ function embyDetailEntry(parent,item,layer,button){
   // focused poster back to that dimmed, low-resolution thumbnail on tap.
   const live=card.querySelector('.embyFocusArt,.poster img');
   const hasLive=live?.complete&&live.naturalWidth&&!live.hidden&&card.matches('.embyFocusSlide.hasFocusArt');
-  const preview=!hasLive&&cached&&parent.previewOwner===owner&&parent.previewItem?.Id===item.Id;
+  const preview=cached&&parent.previewOwner===owner&&parent.previewItem?.Id===item.Id&&
+   (!hasLive||(live.dataset.item&&live.dataset.item!==item.Id));
   const img=preview?cached.querySelector('.embyPreviewArt'):live;
   if(!img||img.hidden||!img.complete||!img.naturalWidth)continue;
   if(!preview&&card.dataset.heroCard){
@@ -2008,6 +2179,8 @@ function embyDetailEntry(parent,item,layer,button){
  // A focused hero must hand off the same composition; other cards can
  // still use a higher quality portrait from elsewhere on the retained page.
  if(tapped)layer.entryLogo=embyEntryLogo(button,item,owner);
+ // Reduced motion skips zoom, but cached previews still need a stable title slot.
+ if(!layer.entryLogo&&(zoom?.focus||button?.matches?.('.embyFocusSlide,.embyHomeHeroSkeleton .embyPreview')))layer.entryText=true;
  if(zoom?.focus)source=tapped;
  if(source){
   const still=source.cloneNode();still.className='embyBackdrop embyDetailStill';
@@ -2019,7 +2192,9 @@ function embyDetailEntry(parent,item,layer,button){
  }
  return true;
 }
-function embyResumeDetailParent({page,parent}){
+function embyResumeDetailParent({page,parent,revealHomeLogo}){
+ // An immediate pop can bypass the forward completion entirely.
+ revealHomeLogo?.();
  if(parent.searchMode){embyGlobalSearchLayer(parent);return}
  if(parent.home===false){
   // The old page request was invalidated on push, not the existing cards.
@@ -2372,7 +2547,7 @@ function embyHeroMarkup(item,layer){
  const meta=[Number.isFinite(rating)&&rating>0?`★ ${rating.toFixed(1)}`:'',embyYear(item),runtime?`${runtime} 分钟`:'',(Array.isArray(item?.Genres)?item.Genres:[]).slice(0,3).join(' / ')].filter(Boolean);
  const badges=embyQualityBadges(layer);
  const quality=`<div class="embyQuality"${badges.length?'':' aria-hidden="true"'}>${badges.map(b=>`<span class="embyQualityBadge" title="${escapeText(b.title||b.text)}">${escapeText(b.text)}</span>`).join('')}</div>`;
- const title=`<div class="embyHeroTitle"><h1 class="embyHeroName">${escapeText(item?.Name||'未命名')}</h1>${logo}</div>`;
+ const title=`<div class="embyHeroTitle${layer?.entryText?' embyTextEntry':''}"><h1 class="embyHeroName">${escapeText(item?.Name||'未命名')}</h1>${logo}</div>`;
  return `<header class="embyHero${backdrop?'':' noBackdrop'}"><div class="embyHeroMedia" aria-hidden="true">${backdrop}</div><div class="embyHeroShade" aria-hidden="true"></div><div class="embyHeroTop"><button data-act="back" class="round" aria-label="返回">${icon('back',21)}</button></div><div class="embyHeroCopy">${kicker?`<p class="embyHeroKicker">${escapeText(kicker)}</p>`:''}${title}<div class="embyFacts"><div class="meta embyHeroMeta">${meta.map(x=>`<span${x.startsWith('★')?' class="embyScore"':''}>${escapeText(x)}</span>`).join('')}</div>${quality}</div></div></header>`;
 }
 function embyCastMarkup(item){
@@ -2637,10 +2812,22 @@ function embyPatchDetail(layer,markup){
   }
   hero.className=fresh.className;
   const oldLogo=hero.querySelector('.embyDetailLogo'),logo=fresh.querySelector('.embyDetailLogo');
-  if(logo&&oldLogo?.dataset.choices===logo.dataset.choices)logo.replaceWith(oldLogo);
   const quality=fresh.querySelector('.embyQuality');
   if(quality?.childElementCount&&hero.querySelector('.embyQuality:empty'))quality.classList.add('embyQualityArrive');
-  hero.querySelector('.embyHeroCopy').replaceWith(fresh.querySelector('.embyHeroCopy'));
+  if(layer.entryText){
+   // Keep both animated nodes attached. Even reparenting the same image via
+   // a detached template restarts its animation when details or episodes update.
+   const title=hero.querySelector('.embyHeroTitle'),name=title.querySelector('.embyHeroName');
+   const text=fresh.querySelector('.embyHeroName').textContent;
+   if(name.textContent!==text)name.textContent=text;
+   if(oldLogo?.dataset.choices!==logo?.dataset.choices){oldLogo?.remove();if(logo)title.append(logo)}
+   hero.querySelector('.embyHeroKicker')?.remove();
+   const kicker=fresh.querySelector('.embyHeroKicker');if(kicker)title.before(kicker);
+   hero.querySelector('.embyFacts').replaceWith(fresh.querySelector('.embyFacts'));
+  }else{
+   if(logo&&oldLogo?.dataset.choices===logo.dataset.choices)logo.replaceWith(oldLogo);
+   hero.querySelector('.embyHeroCopy').replaceWith(fresh.querySelector('.embyHeroCopy'));
+  }
   page.querySelector('.embyBody').replaceWith(next.querySelector('.embyBody'));
   return;
  }
@@ -2692,7 +2879,8 @@ function embyDetailLayer(layer){
   const art=popup.querySelector?.('.embyHeroMedia');
   if(!art){popup.onscroll=null;return}
   const y=Math.max(0,Math.min(Number(popup.scrollTop)||0,520));
-  art.style.transform=`translate3d(0,${Math.min(y*.2,44).toFixed(1)}px,0)`;
+  art.__embyParallax=Number(Math.min(y*.2,44).toFixed(1));
+  art.style.transform=`translate3d(0,${art.__embyParallax}px,0)`;
  };
 }
 

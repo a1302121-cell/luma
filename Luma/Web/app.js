@@ -27,7 +27,7 @@ const playBtn=(id,wide=false,group='')=>act('play:'+id+':'+group,icon('play',17)
 function info(f){return `<div class="meta"><span>${f.year}</span><span>${f.types.join(' · ')}</span><span>${f.duration}</span></div>`}
 const discover=()=>`<div class="brand">${brand}映屿</div>`;
 function shelf(title,items,more='',label='全部'){return `<section class="shelf"><div class="section-title"><h2>${title}</h2>${more?act(more,label+icon('next',14)):''}</div><div class="scroll">${items}</div></section>`}
-const foot='<div class="foot">映屿 0.11.158 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
+const foot='<div class="foot">映屿 0.11.159 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
 function home(){
  const cont=recent().filter(id=>progress(id)>0);
  const hour=new Date().getHours(),greet=hour<6?'夜深了':hour<12?'早上好':hour<18?'下午好':'晚上好';
@@ -262,6 +262,10 @@ function embyFocusPlace(f){
  f.under.classList.add('embyFocusMoving');popup.classList.add('embyFocusMoving');
  write(a,'clip',`inset(${y}px ${inset}px 0 round ${radius}px)`);
  write(a,'shift',`${top-r.top}px`);write(a,'scale',m.scale);
+ // Keep the poster's actual scroll translation, not the title's baseline.
+ // A scroll event can be one frame late, so use the last painted offset.
+ const parallax=hero?.querySelector('.embyHeroMedia')?.__embyParallax||0;
+ write(a,'parallax',`${parallax*u}px`);
  write(a,'mask',`${100/m.scale}%`);write(a,'home',m.home);write(a,'tags',m.tags);
  write(a,'shelf',1-m.handoff);write(a,'row',`${Math.max(0,edge-first-52)+18*m.handoff}px`);
  write(a,'word',1-m.title);write(a,'line',`${word?.offsetHeight||0}px`);
@@ -327,6 +331,10 @@ function embyDetailCapture(parent,layer,page,zoom){
   // Moving a loaded slide to another scroll surface restarts its CSS reveal in WebKit.
   // Retain the decoded image at full opacity for both reparent operations.
   zoom.button.classList.add('embyArtRetained');
+  // A cached card and the first live slide may be different titles.
+  // Retain the tapped preview until its page is back in the foreground.
+  const preview=zoom.poster?.closest?.('.embyPreview.ready');
+  if(preview?.__hold)f.releasePreview=preview.__hold();
   zoom.art.closest('.embyHomeContentArrive')?.classList.remove('embyHomeContentArrive');
  }
  popup.before(under);under.append(page);under.scrollTop=f.scroll;
@@ -374,6 +382,7 @@ function embyDetailDrop(f,restore=false,keepZoom=false){
   if(retainedArt)popup.append(retainedArt);
  }
  f.under.remove();embyDetailFrame=null;
+ f.releasePreview?.(restore);
  return retainedArt;
 }
 function embyDetailFilter(x){return `blur(${(1-x)*5}px) brightness(${.76+x*.24})`}
@@ -397,6 +406,7 @@ function embyDetailSettle(f,phase,to,duration){
   if(f.zoom)embyZoomRest(f);
   f.phase='';f.under.style.filter='none';
   if(f.pending){f.pending=false;showLayer()}
+  if(f.layer.entryText)embyFinishEntryLogo(f);
  };
  if(embyCatalogReduced()||Math.abs(from-to)<.001){finish();return}
  if(f.zoom){embyZoomRun(f,from,to,duration,finish);return}
@@ -408,7 +418,12 @@ function embyDetailSettle(f,phase,to,duration){
  f.timer=setTimeout(finish,duration+180);
 }
 function embyDetailEnter(f){
- if(embyCatalogReduced()){if(f.zoom)embyZoomRest(f);f.phase='';f.under.style.filter='none';return}
+ if(embyCatalogReduced()){
+  if(f.zoom)embyZoomRest(f);
+  f.phase='';f.under.style.filter='none';
+  if(f.layer.entryText)embyFinishEntryLogo(f);
+  return
+ }
  const start=()=>{
   if(embyDetailHere(f)&&f.phase==='prepare')embyDetailSettle(f,'entering',0,f.zoom?.focus?480:f.zoom?515:560);
  };
