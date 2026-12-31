@@ -27,7 +27,7 @@ const playBtn=(id,wide=false,group='')=>act('play:'+id+':'+group,icon('play',17)
 function info(f){return `<div class="meta"><span>${f.year}</span><span>${f.types.join(' · ')}</span><span>${f.duration}</span></div>`}
 const discover=()=>`<div class="brand">${brand}映屿</div>`;
 function shelf(title,items,more='',label='全部'){return `<section class="shelf"><div class="section-title"><h2>${title}</h2>${more?act(more,label+icon('next',14)):''}</div><div class="scroll">${items}</div></section>`}
-const foot='<div class="foot">映屿 0.11.155 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
+const foot='<div class="foot">映屿 0.11.156 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
 function home(){
  const cont=recent().filter(id=>progress(id)>0);
  const hour=new Date().getHours(),greet=hour<6?'夜深了':hour<12?'早上好':hour<18?'下午好':'晚上好';
@@ -192,30 +192,20 @@ function embyZoomSource(page,button,action,image){
  const anchor=button.querySelector('.poster')||button;
  const rect=embyZoomRect(anchor,popup.clientWidth,popup.clientHeight);
  if(!rect)return null;
+ const focus=button.matches('.embyFocusSlide')||button.matches('.embyHomeHeroSkeleton .embyPreview');
+ if(focus){
+  const art=button.closest('.embyHomeHero,.embyHomeHeroSkeleton');
+  if(!art)return null;
+  return {anchor,button,action,rect,art,poster:image,focus};
+ }
  const radius=parseFloat(getComputedStyle(anchor).borderTopLeftRadius)||0;
  const art=document.createElement('div');art.className='embyZoomArt';art.setAttribute('aria-hidden','true');
  const poster=document.createElement('img');poster.alt='';poster.referrerPolicy='no-referrer';
  const imageStyle=getComputedStyle(image);
  poster.style.objectPosition=imageStyle.objectPosition;
  poster.src=image.currentSrc||image.src;
- // The top hero is already dressed as a portrait. Growing it as an unmasked
- // card exposes artwork that was never visible on the home or detail page.
- const focus=button.matches('.embyFocusSlide')||button.matches('.embyHomeHeroSkeleton .embyPreview');
- let mist=null;
- if(focus){
-  art.className+=' embyZoomFocus';
-  const mask=imageStyle.maskImage||imageStyle.webkitMaskImage;
-  poster.style.maskImage=poster.style.webkitMaskImage=mask;
-  poster.style.filter=imageStyle.filter||'none';
-  const shade=getComputedStyle(button,'::before');
-  art.style.setProperty('--zoom-focus-shade',shade.backgroundImage);
-  art.style.setProperty('--zoom-focus-shade-mask',shade.maskImage||shade.webkitMaskImage);
-  art.style.setProperty('--zoom-focus-shade-opacity',shade.opacity);
-  art.append(poster);
- }else{
-  mist=poster.cloneNode();art.append(poster,mist);
- }
- return {anchor,button,action,rect,radius,art,poster,mist,focus};
+ const mist=poster.cloneNode();art.append(poster,mist);
+ return {anchor,button,action,rect,radius,art,poster,mist,focus:false};
 }
 function embyZoomMeasure(f){
  const z=f.zoom;
@@ -232,31 +222,82 @@ function embyZoomGeometry(rect,radius,x){
  return {w,h,r,sx:w/rect.width,sy:h/rect.height,move:`translate3d(${rect.left*x}px,${rect.top*x}px,0)`,
   blur:ramp(.13,.59),surface:ramp(.34,.89),copy:ramp(.47,.95),shade:.23*ramp(.05,.81)};
 }
+// V5: one reversible clock. x is the same finger progress as the other cards.
+// No recorded frames or fixed phone coordinates; the two live titles set the baseline.
+function embyFocusPose(x){
+ const t=480*(1-x),phase=(lo,hi)=>{
+  const p=Math.max(0,Math.min(1,(t-lo)/(hi-lo)));return p*p*(3-2*p);
+ };
+ const q=Math.min(1,t/330),u=1-(1-q)**3*(1+3*q);
+ const lift=phase(0,95)*(1-phase(95,330));
+ return {u,lift,scale:1+.2*u,unfold:phase(30,330),home:1-phase(5,145),tags:1-phase(0,112),
+  primary:phase(112,249),handoff:phase(105,302),title:t>=330?1:0,intro:phase(148,300),
+  extra:phase(210,480),back:phase(208,330)};
+}
+function embyFocusPlace(f){
+ const z=f.zoom,r=z.rect,m=embyFocusPose(f.x),u=m.u;
+ const page=popup.firstElementChild,hero=page?.querySelector('.embyHero');
+ const title=hero?.querySelector('.embyHeroTitle');
+ const name=title?.querySelector('.embyDetailLogo.ready:not([hidden])')||title?.querySelector('h1');
+ const label=z.button.querySelector('.embyPreview:not(.sameHero) .embyFocusCopy')||z.button.querySelector('.embyFocusCopy');
+ const word=label?.querySelector('.hasLogo>.embyFocusLogo:not([hidden])')||label?.querySelector('strong');
+ // Offset coordinates are unaffected by the transforms set on the previous frame.
+ const bottom=(node,root)=>{
+  let y=node.offsetHeight;
+  for(let n=node;n&&n!==root;n=n.offsetParent)y+=n.offsetTop;
+  return y;
+ };
+ const from=label&&word?bottom(label,z.button)-label.offsetHeight+word.offsetHeight:r.h-64;
+ const dest=title?bottom(title,page):r.h-48;
+ const scroll=popup.scrollTop||0,top=r.top*(1-u)-scroll*u;
+ const delta=(dest-from)*u,base=top+from+delta;
+ const left=label?.offsetLeft||16,anchor=hero?.querySelector('.embyHeroCopy')?.offsetLeft||0;
+ const end=title?title.offsetLeft+anchor:16;
+ const gain=word?.offsetHeight&&name?.offsetHeight?Math.min(name.offsetHeight/word.offsetHeight,
+  (r.width-end-12)/Math.max(1,word.offsetWidth)):1;
+ const inset=12*m.lift,y=5*m.lift,radius=27*m.lift;
+ const first=r.top+r.h,edge=first+(r.height-first)*m.unfold;
+ const clip=`inset(${y}px ${inset}px ${Math.max(0,r.height-edge)}px round ${radius}px)`;
+ const a=f.under.style,b=popup.style,write=(style,key,value)=>style.setProperty('--fm-'+key,value);
+ f.under.classList.add('embyFocusMoving');popup.classList.add('embyFocusMoving');
+ write(a,'clip',`inset(${y}px ${inset}px 0 round ${radius}px)`);
+ write(a,'shift',`${top-r.top}px`);write(a,'scale',m.scale);
+ write(a,'mask',`${100/m.scale}%`);write(a,'home',m.home);write(a,'tags',m.tags);
+ write(a,'shelf',1-m.handoff);write(a,'row',`${Math.max(0,edge-first-52)+18*m.handoff}px`);
+ write(a,'word',1-m.title);write(a,'line',`${word?.offsetHeight||0}px`);
+ write(a,'label',`translate3d(${(end-left)*u}px,${delta}px,0) scale(${1+(gain-1)*u})`);
+ write(b,'clip',clip);write(b,'title',m.title);write(b,'primary',m.primary);
+ write(b,'intro',m.intro);write(b,'extra',m.extra);write(b,'back',m.back);
+ write(b,'origin',`${end}px ${dest}px`);
+ write(b,'copy',`translate3d(${(left-end)*(1-u)}px,${base-dest+scroll}px,0) scale(${m.scale/1.2})`);
+}
+function embyFocusRest(f){
+ for(const node of [f.under,popup]){
+  node.classList.remove('embyFocusMoving');
+  for(const key of Array.from(node.style))if(key.startsWith('--fm-'))node.style.removeProperty(key);
+ }
+}
 function embyZoomPlace(f){
+ if(f.zoom.focus){embyFocusPlace(f);return}
  const z=f.zoom,g=embyZoomGeometry(z.rect,z.radius,f.x);
  const s=z.art.style;
  // Only the small art proxy changes layout. The live detail stays at its final
  // width throughout, including while seasons, metadata and the hero arrive.
  s.width=g.w+'px';s.height=g.h+'px';s.borderRadius=g.r+'px';s.transform=g.move;
- if(z.focus){
-  // The detail and the home hero have equal framing. Reveal the sheet through
-  // the expanding bounds instead of stretching a second face over the first.
-  s.setProperty('--zoom-focus-height',z.rect.h+'px');
-  s.opacity=Math.min(1,(1-f.x)/.3);
-  popup.style.setProperty('--zoom-clip',`inset(0 ${z.rect.width-g.w}px ${z.rect.height-g.h}px 0 round ${g.r}px)`);
- }else{z.mist.style.opacity=g.blur;z.poster.style.opacity=1-g.blur}
+ z.mist.style.opacity=g.blur;z.poster.style.opacity=1-g.blur;
  // Keep the card opaque behind the live sheet so the library never bleeds through.
  s.boxShadow=`0 12px 38px rgba(0,0,0,${.37*Math.sin(Math.PI*f.x)})`;
  f.under.style.filter=`brightness(${1-g.shade})`;
  popup.classList.add('embyZoomMoving');
- popup.style.setProperty('--zoom-transform',z.focus?g.move:`${g.move} scale(${g.sx},${g.sy})`);
+ popup.style.setProperty('--zoom-transform',`${g.move} scale(${g.sx},${g.sy})`);
  popup.style.setProperty('--zoom-round',`${g.r/g.sx}px / ${g.r/g.sy}px`);
  popup.style.setProperty('--zoom-alpha',g.surface);
  popup.style.setProperty('--zoom-copy',g.copy);
 }
 function embyZoomRest(f){
+ if(f.zoom.focus){embyFocusRest(f);return}
  popup.classList.remove('embyZoomMoving');
- for(const prop of ['--zoom-transform','--zoom-round','--zoom-clip','--zoom-alpha','--zoom-copy'])popup.style.removeProperty(prop);
+ for(const prop of ['--zoom-transform','--zoom-round','--zoom-alpha','--zoom-copy'])popup.style.removeProperty(prop);
  f.zoom.art.hidden=true;
 }
 function embyZoomRun(f,from,to,duration,finish){
@@ -268,7 +309,7 @@ function embyZoomRun(f,from,to,duration,finish){
   start??=now;
   const u=Math.min(1,(now-start)/duration);
   if(u>=1){finish();return}
-  const eased=1-(1-u)**3*(1+1.85*u);
+  const eased=f.zoom.focus?u:1-(1-u)**3*(1+1.85*u);
   embyDetailPlace(f,from+(to-from)*eased);
   f.raf=requestAnimationFrame(tick);
  };
@@ -282,10 +323,17 @@ function embyDetailCapture(parent,layer,page,zoom){
  const rails=Array.from(page.querySelectorAll('.embyFocusRail,.embyShelfScroll,.embySearchRail'),node=>[node,node.scrollLeft]);
  const f=embyDetailFrame={parent,layer,page,under,rails,zoom,scroll:parent.scroll,phase:'prepare',
   owner:embyHomeMemoryKey(),auth:embyAuthSeq,animations:[],token:0};
+ if(zoom?.focus){
+  // Moving a loaded slide to another scroll surface restarts its CSS reveal in WebKit.
+  // Retain the decoded image at full opacity for both reparent operations.
+  zoom.button.classList.add('embyArtRetained');
+  zoom.art.closest('.embyHomeContentArrive')?.classList.remove('embyHomeContentArrive');
+ }
  popup.before(under);under.append(page);under.scrollTop=f.scroll;
  for(const [node,x] of rails)node.scrollLeft=x;
  if(zoom){
-  popup.before(zoom.art);
+  if(zoom.focus)popup.classList.add('embyFocusDetail');
+  else popup.before(zoom.art);
   f.resize=()=>{
    if(!embyDetailHere(f))return;
    embyZoomMeasure(f);
@@ -308,10 +356,12 @@ function embyDetailDrop(f,restore=false,keepZoom=false){
  let retainedArt=null;
  if(f.zoom){
   window.removeEventListener('resize',f.resize);
-  if(keepZoom){
+  if(f.zoom.focus){
+   embyFocusRest(f);popup.classList.remove('embyFocusDetail');
+  }else if(keepZoom){
    retainedArt=f.zoom.art;
    popup.classList.remove('embyZoomMoving');
-   for(const prop of ['--zoom-transform','--zoom-round','--zoom-clip','--zoom-alpha','--zoom-copy'])popup.style.removeProperty(prop);
+   for(const prop of ['--zoom-transform','--zoom-round','--zoom-alpha','--zoom-copy'])popup.style.removeProperty(prop);
    retainedArt.hidden=false;
   }else{
    embyZoomRest(f);f.zoom.art.remove();
@@ -329,13 +379,14 @@ function embyDetailDrop(f,restore=false,keepZoom=false){
 function embyDetailFilter(x){return `blur(${(1-x)*5}px) brightness(${.76+x*.24})`}
 function embyDetailPlace(f,x){
  f.x=Math.min(1,Math.max(0,x));
- if(f.zoom){f.zoom.art.hidden=false;embyZoomPlace(f);return}
+ if(f.zoom){if(!f.zoom.focus)f.zoom.art.hidden=false;embyZoomPlace(f);return}
  popup.style.setProperty('--emby-sheet-x',f.x*100+'%');
  f.under.style.filter=embyDetailFilter(f.x);
 }
 function embyDetailSettle(f,phase,to,duration){
  if(!embyDetailHere(f))return;
  const from=f.x;
+ if(f.zoom?.focus&&phase==='canceling')duration=Math.max(74,480*from);
  embyDetailStop(f);f.phase=phase;
  const token=f.token;
  const finish=()=>{
@@ -359,7 +410,7 @@ function embyDetailSettle(f,phase,to,duration){
 function embyDetailEnter(f){
  if(embyCatalogReduced()){if(f.zoom)embyZoomRest(f);f.phase='';f.under.style.filter='none';return}
  const start=()=>{
-  if(embyDetailHere(f)&&f.phase==='prepare')embyDetailSettle(f,'entering',0,f.zoom?515:560);
+  if(embyDetailHere(f)&&f.phase==='prepare')embyDetailSettle(f,'entering',0,f.zoom?.focus?480:f.zoom?515:560);
  };
  // Don't charge synchronous layout, first artwork and bridge work to the slide.
  f.raf=requestAnimationFrame(()=>{f.raf=requestAnimationFrame(start)});
@@ -370,7 +421,7 @@ function embyDetailReturn(f){
  if(f.zoom){
   const dragging=f.phase==='dragging';
   if(!f.phase)embyZoomMeasure(f);
-  embyDetailSettle(f,'leaving',1,Math.max(145,(dragging?390:450)*(1-f.x)));
+  embyDetailSettle(f,'leaving',1,f.zoom.focus?Math.max(74,400*(1-f.x)):Math.max(145,(dragging?390:450)*(1-f.x)));
   return;
  }
  if(f.phase!=='dragging')f.x=Math.max(0,Math.min(1,popup.getBoundingClientRect().left/(popup.clientWidth||window.innerWidth)));
@@ -451,6 +502,7 @@ function showLayer(focus=false,previous=null){
  if(kind==='about')popup.innerHTML=about();
  if(kind==='resume')popup.innerHTML=resumePage(layers.at(-1));
  popup.scrollTop=preserveScroll??(l.scroll||0);
+ if(detail?.zoom?.focus&&detail.phase&&!returned&&embyDetailHere(detail))embyFocusPlace(detail);
  if(detail?.phase==='prepare'&&!returned&&!detail.raf&&embyDetailHere(detail))embyDetailEnter(detail);
  if(entering){
   popup.style.transition='';

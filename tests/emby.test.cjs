@@ -1142,7 +1142,7 @@ test('Emby 同片多卡：只从点中的海报展开，缺图和减弱动态不
  tapped.img.complete=false;enter();assert.equal(zoom,null);
  tapped.img.complete=true;c.matchMedia=()=>({matches:true});enter();assert.equal(zoom,null);
 });
-test('Emby 顶部大图进场：遮罩、原始取景与详情首图取同一来源',()=>{
+test('Emby 顶部大图进场：保留同一个已解码节点与遮罩，不切回预览或更清晰的小卡',()=>{
  const p=page(true,true);profile(p);
  const c=p.context,host=p.el('#overlay');host.clientWidth=390;host.clientHeight=844;
  const mask='linear-gradient(black 60%,transparent 90%)',shade='linear-gradient(black,transparent)';
@@ -1152,7 +1152,7 @@ test('Emby 顶部大图进场：遮罩、原始取景与详情首图取同一来
  c.document.createElement=()=>({style:style(),setAttribute(){},append(...nodes){this.nodes=nodes},cloneNode(){return {style:style()}}});
  const card=(focus,img)=>({dataset:{act:'embyItem:one'},matches:s=>focus&&s==='.embyFocusSlide',
   getBoundingClientRect:()=>({left:0,top:0,width:390,height:585}),querySelector:s=>s.includes('img')?img:null});
- const hero=card(true,heroArt),tile=card(false,alternate);
+ const hero=card(true,heroArt),tile=card(false,alternate),section={};hero.closest=()=>section;
  c.getComputedStyle=(node,pseudo)=>pseudo?{backgroundImage:shade,maskImage:shade,opacity:'1'}:
   {objectPosition:'50% 0%',maskImage:node===heroArt?mask:'none',borderTopLeftRadius:'0px'};
  const lib={matches:()=>true,__detailOwner:p.run('embyHomeMemoryKey()'),contains:b=>b===hero||b===tile,querySelectorAll:()=>[hero,tile]};
@@ -1164,24 +1164,50 @@ test('Emby 顶部大图进场：遮罩、原始取景与详情首图取同一来
  hero.matches=s=>s==='.embyFocusSlide'||s==='.embyFocusSlide.hasFocusArt';
  hero.querySelector=s=>s==='.embyPreview.ready'?{querySelector:()=>preview}:s.includes('img')?heroArt:null;
  entry(parent,{Id:'one'},detail,hero);
- assert.equal(zoom.focus,true);assert.match(zoom.art.className,/embyZoomFocus/);
- assert.equal(zoom.poster.src,'home-visible');assert.equal(detail.entryArt.src,'home-visible');
- assert.equal(zoom.poster.style.maskImage,mask);assert.equal(zoom.poster.style.webkitMaskImage,mask);
- assert.equal(zoom.art.style['--zoom-focus-shade'],shade);assert.equal(zoom.art.style['--zoom-focus-shade-mask'],shade);
- assert.equal(zoom.mist,null);assert.equal(zoom.art.nodes.length,1);
- for(const x of [1,.75,.5,.25,0]){
-  place({zoom,x,under:{style:{}}});
-  assert.equal(zoom.art.style['--zoom-focus-height'],'585px');
-  assert.equal(zoom.poster.style.opacity,undefined);
-  assert.equal(host.style['--zoom-transform'],'translate3d(0px,0px,0)');
-  assert.ok(host.style['--zoom-clip'].includes(`${259*x}px 0 round`));
-  if(x===1)assert.equal(zoom.art.style.opacity,0);
- }
- assert.equal(zoom.art.style.height,'844px');
+ assert.equal(zoom.focus,true);assert.equal(zoom.poster,heroArt);assert.equal(zoom.art,section);
+ assert.equal(detail.entryArt.src,'home-visible');assert.equal(zoom.mist,undefined);
+ assert.equal(c.getComputedStyle(zoom.poster).maskImage,mask);
+ assert.equal(c.getComputedStyle(zoom.button,'::before').backgroundImage,shade);
+ assert.match(read('app.js'),/zoom\.button\.classList\.add\('embyArtRetained'\)/);
+ assert.doesNotMatch(read('look.css'),/embyZoomFocus|--zoom-focus-height/);
  entry({kind:'embyHome'},{Id:'one'},{},tile);
  assert.equal(zoom.focus,false);assert.equal(zoom.art.nodes.length,2);
  place({zoom,x:.5,under:{style:{}}});assert.ok(zoom.mist.style.opacity>0);
  assert.equal(zoom.art.style['--zoom-focus-height'],undefined);
+});
+test('Emby V5：480ms 同一进度可逆，圆角先收后展，简介和列表相接，片名唯一交接',()=>{
+ const p=page(true,true),pose=p.run('embyFocusPose'),at=t=>pose(1-t/480);
+ const start=at(0),end=at(480);
+ assert.deepEqual([start.scale,start.lift,start.tags,start.home,start.primary,start.extra],[1,0,1,1,0,0]);
+ assert.deepEqual([end.scale,end.lift,end.title,end.primary,end.intro,end.extra,end.back],[1.2,0,1,1,1,1,1]);
+ assert.ok(at(95).lift>.999);assert.equal(at(330).lift,0);assert.equal(at(330).scale,1.2);
+ assert.ok(at(112).tags<1e-6&&at(112).primary<1e-6);assert.ok(at(160).intro>0&&at(300).handoff<1);
+ assert.ok(at(329).title===0&&at(330).title===1);
+ const frames=Array.from({length:481},(_,i)=>at(i));
+ for(let i=480;i>0;i--){
+  const m=frames[i];assert.deepEqual(at(i),m);
+  assert.ok(m.scale>=frames[i-1].scale&&m.primary>=frames[i-1].primary&&m.tags<=frames[i-1].tags);
+  assert.ok(m.lift>=0&&m.lift<=1&&(m.title===0||m.title===1));
+ }
+});
+test('Emby 顶部换片：130ms、反向从当前混合帧续接，清理隔离并尊重减弱动态',()=>{
+ const p=page(),c=p.context,layer={focusIndex:0},host=p.el('#overlay');c.layers=[layer];p.run('layers=window.layers');
+ const q=new Map();let n=0,view;
+ c.requestAnimationFrame=fn=>(q.set(++n,fn),n);c.cancelAnimationFrame=id=>q.delete(id);
+ const tick=t=>{const f=[...q.values()];q.clear();f.forEach(fn=>fn(t))};
+ c.document.createElement=()=>{
+  const a={setAttribute(){},remove(){this.removed=true}},ctx={globalAlpha:1,fillRect(){},drawImage(img){a.v=img.v*this.globalAlpha+(a.v||0)*(1-this.globalAlpha)}};
+  a.getContext=()=>ctx;return a;
+ };
+ const rail={clientHeight:585,clientWidth:390,isConnected:true,classList:{add(){},remove(){}},querySelector:()=>null,before:v=>view=v,
+  children:[0,1].map(v=>({classList:{contains:k=>k==='hasFocusArt',add(){}},querySelector:()=>({naturalWidth:300,naturalHeight:450,complete:true,v})}))};
+ host.contains=()=>true;
+ const track=p.run('embyFocusTrack'),reset=p.run('embyFocusReset');
+ track(layer,rail,1,true);layer.focusIndex=1;tick(10);assert.equal(view.v,0);tick(75);assert.equal(view.v,.5);
+ track(layer,rail,0,true);layer.focusIndex=0;tick(80);assert.equal(view.v,.5);tick(145);assert.equal(view.v,.25);
+ tick(210);assert.equal(view.v,0);assert.equal(view.removed,true);assert.equal(p.run('embyFocusBlend'),null);
+ track(layer,rail,1,true);reset({});assert.equal(q.size,1);reset(layer);assert.equal(q.size,0);assert.equal(view.removed,true);
+ c.matchMedia=()=>({matches:true});track(layer,rail,1,true);assert.equal(p.run('embyFocusBlend'),null);
 });
 test('Emby 电影与剧集详情统一右滑、模糊退场和已解码海报清晰过渡',()=>{
   const source=read('emby.js'),app=read('app.js'),look=read('look.css'),tidal=read('tidal.css');
