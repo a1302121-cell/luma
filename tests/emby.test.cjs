@@ -190,6 +190,26 @@ test('图片缺标签、继承剧集图、坏地址与年份 ticks 可靠降级'
   profile(p,{configured:false});assert.equal(p.context.embyImage(movie),'');
 });
 
+test('Emby 轮播和详情共用竖图，缺主图回退横图，旧横图预览不再回填',()=>{
+ const p=page(true,true);profile(p);
+ const c=p.context;
+ const art=html=>html.match(/data-choices="([^"]+)" data-width="1280"/)?.[1];
+ for(const item of [movie,{...series,ImageTags:{Primary:'ps'},BackdropImageTags:['bs']}]){
+  const home=art(c.embyHomeHero([item],{}));
+  assert.match(home,/Images\/Primary.*Images\/Backdrop\/0/);
+  assert.equal(art(c.embyHeroMarkup(item,{})),home);
+  const fallback={...item,ImageTags:{}};
+  const wide=art(c.embyHomeHero([fallback],{}));
+  assert.match(wide,/Images\/Backdrop\/0/);assert.doesNotMatch(wide,/Images\/Primary/);
+  assert.equal(art(c.embyHeroMarkup(fallback,{})),wide);
+ }
+ assert.equal(c.embyHomeHero([series],{}),'');
+ assert.match(c.embyHeroMarkup(series,{}),/embyHero noBackdrop/);
+ const row={owner:c.embyHomeMemoryKey(),at:Date.now(),card:{...movie,meta:'电影'},src:'data:image/jpeg;base64,aaaa'};
+ c.localStorage.getItem=()=>JSON.stringify(row);
+ assert.equal(c.embyPreviewRead(),null);row.portrait=true;
+ assert.equal(c.embyPreviewRead()?.card.Id,movie.Id);
+});
 test('首页真实点击进入全部媒体，返回仍是原内容流；筛选只在二级页出现',async()=>{
   const p=page(true,true);profile(p);const l=home(p,{home:true,libraryId:'',parent:'',items:[movie,series],recentItems:[movie,series]});p.context.embyHomeLayer(l);
   let html=p.el('#overlay').innerHTML;
@@ -1084,6 +1104,84 @@ test('Emby 双层转场：进场、撤销、完成、迟到回调与跨账号隔
  const done=sheet[2].onfinish;done();done();assert.equal(p.run('layers.at(-1)'),parent);
  assert.equal(under.removed,true);assert.equal(host.firstElementChild,node);assert.equal(p.run('embyDetailFrame'),null);
  assert.equal(p.run('!!embyDetailOwned({owner:embyHomeMemoryKey(),auth:embyAuthSeq-1,parent:layers.at(-1)})'),false);
+});
+test('Emby 原位展开：海报尺寸、偏移、圆角和正文透明度同步且可逆',()=>{
+ const p=page(true,true),geo=p.run('embyZoomGeometry'),measure=p.run('embyZoomRect');
+ for(const [width,height] of [[320,568],[390,844],[440,950]]){
+  const anchor={getBoundingClientRect:()=>({left:117,top:235,width:102,height:153})};
+  const rect=measure(anchor,width,height),card=geo(rect,11,1),full=geo(rect,11,0);
+  assert.deepEqual([card.move,card.w,card.h,card.r,card.surface,card.copy],['translate3d(117px,235px,0)',102,153,11,0,0]);
+  assert.deepEqual([full.move,full.w,full.h,full.r,full.surface,full.copy],['translate3d(0px,0px,0)',width,height,0,1,1]);
+  let last=card;
+  for(let i=1;i<=50;i++){
+   const g=geo(rect,11,1-i/50);
+   assert.ok(g.w>last.w&&g.h>last.h&&g.r>=0&&g.r<=25);
+   assert.ok(g.copy>=last.copy&&g.surface>=last.surface&&g.blur>=last.blur);
+   assert.ok(Math.abs(g.sx*width-g.w)<.001&&Math.abs(g.sy*height-g.h)<.001);
+   last=g;
+  }
+  assert.equal(measure({getBoundingClientRect:()=>({left:width,top:80,width:90,height:135})},width,height),null);
+ }
+});
+test('Emby 同片多卡：只从点中的海报展开，缺图和减弱动态不借其他卡片',()=>{
+ const p=page(true,true);profile(p);
+ const c=p.context,host=p.el('#overlay');host.clientWidth=390;host.clientHeight=844;
+ c.getComputedStyle=()=>({borderTopLeftRadius:'12px',objectPosition:'50% 50%'});
+ c.document.createElement=()=>({style:{},setAttribute(){},append(){},cloneNode(){return {style:{}}}});
+ const card=(left,kind,width)=>{
+  const img={dataset:{kind},naturalWidth:width,complete:true,src:kind,cloneNode(){return {}}};
+  const anchor={getBoundingClientRect:()=>({left,top:283,width:92,height:138})};
+  return {img,dataset:{act:'embyItem:one'},matches:()=>false,querySelector:s=>s==='.poster'?anchor:s.includes('img')?img:null};
+ };
+ const hero=card(1,'Backdrop',1240),tapped=card(154,'Primary',240);
+ const lib={matches:()=>true,__detailOwner:p.run('embyHomeMemoryKey()'),contains:b=>b===tapped||b===hero,querySelectorAll:()=>[hero,tapped]};
+ host.querySelector=()=>lib;
+ let zoom;c.embyDetailCapture=(_p,_l,_page,z)=>{zoom=z;return true};
+ const enter=()=>p.run('embyDetailEntry')({kind:'embyHome'},{Id:'one'},{},tapped);
+ enter();assert.equal(zoom.button,tapped);assert.equal(zoom.rect.left,154);assert.equal(zoom.poster.src,'Primary');
+ tapped.img.complete=false;enter();assert.equal(zoom,null);
+ tapped.img.complete=true;c.matchMedia=()=>({matches:true});enter();assert.equal(zoom,null);
+});
+test('Emby 顶部大图进场：遮罩、原始取景与详情首图取同一来源',()=>{
+ const p=page(true,true);profile(p);
+ const c=p.context,host=p.el('#overlay');host.clientWidth=390;host.clientHeight=844;
+ const mask='linear-gradient(black 60%,transparent 90%)',shade='linear-gradient(black,transparent)';
+ const heroArt={dataset:{kind:'Primary'},complete:true,naturalWidth:390,src:'home-original',currentSrc:'home-visible',cloneNode(){return {...this}}};
+ const alternate={...heroArt,src:'shelf-sharper',currentSrc:'',naturalWidth:1280};
+ const style=()=>({setProperty(k,v){this[k]=v}});
+ c.document.createElement=()=>({style:style(),setAttribute(){},append(...nodes){this.nodes=nodes},cloneNode(){return {style:style()}}});
+ const card=(focus,img)=>({dataset:{act:'embyItem:one'},matches:s=>focus&&s==='.embyFocusSlide',
+  getBoundingClientRect:()=>({left:0,top:0,width:390,height:585}),querySelector:s=>s.includes('img')?img:null});
+ const hero=card(true,heroArt),tile=card(false,alternate);
+ c.getComputedStyle=(node,pseudo)=>pseudo?{backgroundImage:shade,maskImage:shade,opacity:'1'}:
+  {objectPosition:'50% 0%',maskImage:node===heroArt?mask:'none',borderTopLeftRadius:'0px'};
+ const lib={matches:()=>true,__detailOwner:p.run('embyHomeMemoryKey()'),contains:b=>b===hero||b===tile,querySelectorAll:()=>[hero,tile]};
+ host.querySelector=()=>lib;host.style=style();
+ let zoom;c.embyDetailCapture=(_p,_l,_page,z)=>{zoom=z;return true};
+ const entry=p.run('embyDetailEntry'),place=p.run('embyZoomPlace');
+ const detail={},parent={kind:'embyHome',previewOwner:lib.__detailOwner,previewItem:{Id:'one'}};
+ const preview={...heroArt,src:'preview',currentSrc:'preview'};
+ hero.matches=s=>s==='.embyFocusSlide'||s==='.embyFocusSlide.hasFocusArt';
+ hero.querySelector=s=>s==='.embyPreview.ready'?{querySelector:()=>preview}:s.includes('img')?heroArt:null;
+ entry(parent,{Id:'one'},detail,hero);
+ assert.equal(zoom.focus,true);assert.match(zoom.art.className,/embyZoomFocus/);
+ assert.equal(zoom.poster.src,'home-visible');assert.equal(detail.entryArt.src,'home-visible');
+ assert.equal(zoom.poster.style.maskImage,mask);assert.equal(zoom.poster.style.webkitMaskImage,mask);
+ assert.equal(zoom.art.style['--zoom-focus-shade'],shade);assert.equal(zoom.art.style['--zoom-focus-shade-mask'],shade);
+ assert.equal(zoom.mist,null);assert.equal(zoom.art.nodes.length,1);
+ for(const x of [1,.75,.5,.25,0]){
+  place({zoom,x,under:{style:{}}});
+  assert.equal(zoom.art.style['--zoom-focus-height'],'585px');
+  assert.equal(zoom.poster.style.opacity,undefined);
+  assert.equal(host.style['--zoom-transform'],'translate3d(0px,0px,0)');
+  assert.ok(host.style['--zoom-clip'].includes(`${259*x}px 0 round`));
+  if(x===1)assert.equal(zoom.art.style.opacity,0);
+ }
+ assert.equal(zoom.art.style.height,'844px');
+ entry({kind:'embyHome'},{Id:'one'},{},tile);
+ assert.equal(zoom.focus,false);assert.equal(zoom.art.nodes.length,2);
+ place({zoom,x:.5,under:{style:{}}});assert.ok(zoom.mist.style.opacity>0);
+ assert.equal(zoom.art.style['--zoom-focus-height'],undefined);
 });
 test('Emby 电影与剧集详情统一右滑、模糊退场和已解码海报清晰过渡',()=>{
   const source=read('emby.js'),app=read('app.js'),look=read('look.css'),tidal=read('tidal.css');

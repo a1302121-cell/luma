@@ -27,7 +27,7 @@ const playBtn=(id,wide=false,group='')=>act('play:'+id+':'+group,icon('play',17)
 function info(f){return `<div class="meta"><span>${f.year}</span><span>${f.types.join(' · ')}</span><span>${f.duration}</span></div>`}
 const discover=()=>`<div class="brand">${brand}映屿</div>`;
 function shelf(title,items,more='',label='全部'){return `<section class="shelf"><div class="section-title"><h2>${title}</h2>${more?act(more,label+icon('next',14)):''}</div><div class="scroll">${items}</div></section>`}
-const foot='<div class="foot">映屿 0.11.150 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
+const foot='<div class="foot">映屿 0.11.155 · 测试版<br>开放电影片段由 Blender Studio 出品</div>';
 function home(){
  const cont=recent().filter(id=>progress(id)>0);
  const hour=new Date().getHours(),greet=hour<6?'夜深了':hour<12?'早上好':hour<18?'下午好':'晚上好';
@@ -180,15 +180,119 @@ function embyDetailOwned(f){
 function embyDetailHere(f=embyDetailFrame){
  return !!f&&f===embyDetailFrame&&layers.at(-1)===f.layer&&layers.at(-2)===f.parent&&embyDetailOwned(f);
 }
-function embyDetailCapture(parent,layer,page){
+// Capture the actual tapped node, not another instance with the same item id.
+// x is the existing back-gesture progress: 1 = card, 0 = full detail.
+function embyZoomRect(anchor,width,height){
+ const r=anchor?.getBoundingClientRect?.();
+ if(!r||!(width>0&&height>0&&r.width>1&&r.height>1)||r.left>=width||r.top>=height||r.left+r.width<=0||r.top+r.height<=0)return null;
+ return {left:r.left,top:r.top,w:r.width,h:r.height,width,height};
+}
+function embyZoomSource(page,button,action,image){
+ if(!button||!image||embyCatalogReduced()||!page.contains(button)||button.dataset.act!==action)return null;
+ const anchor=button.querySelector('.poster')||button;
+ const rect=embyZoomRect(anchor,popup.clientWidth,popup.clientHeight);
+ if(!rect)return null;
+ const radius=parseFloat(getComputedStyle(anchor).borderTopLeftRadius)||0;
+ const art=document.createElement('div');art.className='embyZoomArt';art.setAttribute('aria-hidden','true');
+ const poster=document.createElement('img');poster.alt='';poster.referrerPolicy='no-referrer';
+ const imageStyle=getComputedStyle(image);
+ poster.style.objectPosition=imageStyle.objectPosition;
+ poster.src=image.currentSrc||image.src;
+ // The top hero is already dressed as a portrait. Growing it as an unmasked
+ // card exposes artwork that was never visible on the home or detail page.
+ const focus=button.matches('.embyFocusSlide')||button.matches('.embyHomeHeroSkeleton .embyPreview');
+ let mist=null;
+ if(focus){
+  art.className+=' embyZoomFocus';
+  const mask=imageStyle.maskImage||imageStyle.webkitMaskImage;
+  poster.style.maskImage=poster.style.webkitMaskImage=mask;
+  poster.style.filter=imageStyle.filter||'none';
+  const shade=getComputedStyle(button,'::before');
+  art.style.setProperty('--zoom-focus-shade',shade.backgroundImage);
+  art.style.setProperty('--zoom-focus-shade-mask',shade.maskImage||shade.webkitMaskImage);
+  art.style.setProperty('--zoom-focus-shade-opacity',shade.opacity);
+  art.append(poster);
+ }else{
+  mist=poster.cloneNode();art.append(poster,mist);
+ }
+ return {anchor,button,action,rect,radius,art,poster,mist,focus};
+}
+function embyZoomMeasure(f){
+ const z=f.zoom;
+ if(!z||!f.page.contains(z.anchor)||z.button.dataset.act!==z.action)return;
+ // The underlay is not scaled. Re-read after rail settling, rotation or resize.
+ const rect=embyZoomRect(z.anchor,popup.clientWidth,popup.clientHeight);
+ if(rect)z.rect=rect;
+}
+function embyZoomGeometry(rect,radius,x){
+ const p=1-x;
+ const ramp=(a,b)=>{const t=Math.max(0,Math.min(1,(p-a)/(b-a)));return t*t*(3-2*t)};
+ const w=rect.w*x+rect.width*p,h=rect.h*x+rect.height*p;
+ const r=(radius+(25-radius)*ramp(0,.68))*(1-ramp(.72,1));
+ return {w,h,r,sx:w/rect.width,sy:h/rect.height,move:`translate3d(${rect.left*x}px,${rect.top*x}px,0)`,
+  blur:ramp(.13,.59),surface:ramp(.34,.89),copy:ramp(.47,.95),shade:.23*ramp(.05,.81)};
+}
+function embyZoomPlace(f){
+ const z=f.zoom,g=embyZoomGeometry(z.rect,z.radius,f.x);
+ const s=z.art.style;
+ // Only the small art proxy changes layout. The live detail stays at its final
+ // width throughout, including while seasons, metadata and the hero arrive.
+ s.width=g.w+'px';s.height=g.h+'px';s.borderRadius=g.r+'px';s.transform=g.move;
+ if(z.focus){
+  // The detail and the home hero have equal framing. Reveal the sheet through
+  // the expanding bounds instead of stretching a second face over the first.
+  s.setProperty('--zoom-focus-height',z.rect.h+'px');
+  s.opacity=Math.min(1,(1-f.x)/.3);
+  popup.style.setProperty('--zoom-clip',`inset(0 ${z.rect.width-g.w}px ${z.rect.height-g.h}px 0 round ${g.r}px)`);
+ }else{z.mist.style.opacity=g.blur;z.poster.style.opacity=1-g.blur}
+ // Keep the card opaque behind the live sheet so the library never bleeds through.
+ s.boxShadow=`0 12px 38px rgba(0,0,0,${.37*Math.sin(Math.PI*f.x)})`;
+ f.under.style.filter=`brightness(${1-g.shade})`;
+ popup.classList.add('embyZoomMoving');
+ popup.style.setProperty('--zoom-transform',z.focus?g.move:`${g.move} scale(${g.sx},${g.sy})`);
+ popup.style.setProperty('--zoom-round',`${g.r/g.sx}px / ${g.r/g.sy}px`);
+ popup.style.setProperty('--zoom-alpha',g.surface);
+ popup.style.setProperty('--zoom-copy',g.copy);
+}
+function embyZoomRest(f){
+ popup.classList.remove('embyZoomMoving');
+ for(const prop of ['--zoom-transform','--zoom-round','--zoom-clip','--zoom-alpha','--zoom-copy'])popup.style.removeProperty(prop);
+ f.zoom.art.hidden=true;
+}
+function embyZoomRun(f,from,to,duration,finish){
+ const token=f.token;
+ let start;
+ const tick=now=>{
+  if(token!==f.token||f!==embyDetailFrame)return;
+  if(!embyDetailHere(f)){embyDetailDrop(f);return}
+  start??=now;
+  const u=Math.min(1,(now-start)/duration);
+  if(u>=1){finish();return}
+  const eased=1-(1-u)**3*(1+1.85*u);
+  embyDetailPlace(f,from+(to-from)*eased);
+  f.raf=requestAnimationFrame(tick);
+ };
+ f.raf=requestAnimationFrame(tick);
+ f.timer=setTimeout(finish,duration+450);
+}
+function embyDetailCapture(parent,layer,page,zoom){
  if(embyDetailFrame||!popup.before||page.parentNode!==popup||!popup.animate)return false;
  const under=document.createElement('div');under.className='embyDetailUnderlay';
  under.inert=true;under.setAttribute('aria-hidden','true');
  const rails=Array.from(page.querySelectorAll('.embyFocusRail,.embyShelfScroll,.embySearchRail'),node=>[node,node.scrollLeft]);
- const f=embyDetailFrame={parent,layer,page,under,rails,scroll:parent.scroll,phase:'prepare',
+ const f=embyDetailFrame={parent,layer,page,under,rails,zoom,scroll:parent.scroll,phase:'prepare',
   owner:embyHomeMemoryKey(),auth:embyAuthSeq,animations:[],token:0};
  popup.before(under);under.append(page);under.scrollTop=f.scroll;
  for(const [node,x] of rails)node.scrollLeft=x;
+ if(zoom){
+  popup.before(zoom.art);
+  f.resize=()=>{
+   if(!embyDetailHere(f))return;
+   embyZoomMeasure(f);
+   if(f.phase)embyDetailPlace(f,f.x);
+  };
+  window.addEventListener('resize',f.resize);
+ }
  popup.classList.add('embyDetailSheet');
  embyDetailPlace(f,embyCatalogReduced()?0:1);
  return true;
@@ -199,18 +303,33 @@ function embyDetailStop(f){
  for(const a of f.animations){a.onfinish=null;a.cancel()}
  f.animations=[];f.raf=0;
 }
-function embyDetailDrop(f,restore=false){
+function embyDetailDrop(f,restore=false,keepZoom=false){
  embyDetailStop(f);
+ let retainedArt=null;
+ if(f.zoom){
+  window.removeEventListener('resize',f.resize);
+  if(keepZoom){
+   retainedArt=f.zoom.art;
+   popup.classList.remove('embyZoomMoving');
+   for(const prop of ['--zoom-transform','--zoom-round','--zoom-clip','--zoom-alpha','--zoom-copy'])popup.style.removeProperty(prop);
+   retainedArt.hidden=false;
+  }else{
+   embyZoomRest(f);f.zoom.art.remove();
+  }
+ }
  popup.classList.remove('embyDetailSheet');popup.style.removeProperty('--emby-sheet-x');
  if(restore){
   popup.replaceChildren(f.page);popup.scrollTop=f.scroll;
   for(const [node,x] of f.rails)node.scrollLeft=x;
+  if(retainedArt)popup.append(retainedArt);
  }
  f.under.remove();embyDetailFrame=null;
+ return retainedArt;
 }
 function embyDetailFilter(x){return `blur(${(1-x)*5}px) brightness(${.76+x*.24})`}
 function embyDetailPlace(f,x){
  f.x=Math.min(1,Math.max(0,x));
+ if(f.zoom){f.zoom.art.hidden=false;embyZoomPlace(f);return}
  popup.style.setProperty('--emby-sheet-x',f.x*100+'%');
  f.under.style.filter=embyDetailFilter(f.x);
 }
@@ -224,10 +343,12 @@ function embyDetailSettle(f,phase,to,duration){
   if(!embyDetailHere(f)){embyDetailDrop(f);return}
   embyDetailPlace(f,to);embyDetailStop(f);
   if(phase==='leaving'){popLayer(true);return}
+  if(f.zoom)embyZoomRest(f);
   f.phase='';f.under.style.filter='none';
   if(f.pending){f.pending=false;showLayer()}
  };
  if(embyCatalogReduced()||Math.abs(from-to)<.001){finish();return}
+ if(f.zoom){embyZoomRun(f,from,to,duration,finish);return}
  // Both animations are created in the same frame, with identical timing.
  const options={duration,easing:phase==='entering'?'cubic-bezier(.38,.08,.24,1)':'cubic-bezier(.25,.55,.25,1)',fill:'both'};
  const sheet=popup.animate([from,to].map(x=>({transform:`translate3d(${x*100}%,0,0)`})),options);
@@ -236,9 +357,9 @@ function embyDetailSettle(f,phase,to,duration){
  f.timer=setTimeout(finish,duration+180);
 }
 function embyDetailEnter(f){
- if(embyCatalogReduced()){f.phase='';f.under.style.filter='none';return}
+ if(embyCatalogReduced()){if(f.zoom)embyZoomRest(f);f.phase='';f.under.style.filter='none';return}
  const start=()=>{
-  if(embyDetailHere(f)&&f.phase==='prepare')embyDetailSettle(f,'entering',0,560);
+  if(embyDetailHere(f)&&f.phase==='prepare')embyDetailSettle(f,'entering',0,f.zoom?515:560);
  };
  // Don't charge synchronous layout, first artwork and bridge work to the slide.
  f.raf=requestAnimationFrame(()=>{f.raf=requestAnimationFrame(start)});
@@ -246,16 +367,22 @@ function embyDetailEnter(f){
 }
 function embyDetailReturn(f){
  if(!embyDetailHere(f)||f.phase==='leaving')return;
+ if(f.zoom){
+  const dragging=f.phase==='dragging';
+  if(!f.phase)embyZoomMeasure(f);
+  embyDetailSettle(f,'leaving',1,Math.max(145,(dragging?390:450)*(1-f.x)));
+  return;
+ }
  if(f.phase!=='dragging')f.x=Math.max(0,Math.min(1,popup.getBoundingClientRect().left/(popup.clientWidth||window.innerWidth)));
  embyDetailSettle(f,'leaving',1,Math.max(145,Math.round(355*(1-f.x))));
 }
 function showLayer(focus=false,previous=null){
  const l=layers.at(-1),emby=isEmbySurface(l),depth=layers.length;
  const detail=embyDetailFrame;
- let returned=null;
+ let returned=null,retainedArt=null;
  if(detail&&!embyDetailHere(detail)){
   if(l===detail.parent&&previous===detail.layer&&embyDetailOwned(detail))returned=detail;
-  embyDetailDrop(detail,!!returned);
+  retainedArt=embyDetailDrop(detail,!!returned,!!returned);
  }else if(detail&&(detail.phase==='dragging'||detail.phase==='leaving')){
   detail.pending=true;return;
  }
@@ -303,7 +430,10 @@ function showLayer(focus=false,previous=null){
  }
  suppressLayerAnim=false;
  layerDepth=depth; let {kind,id}=l;
- if(returned)embyResumeDetailParent(returned);
+ if(returned){
+  embyResumeDetailParent(returned);
+  if(retainedArt?.isConnected)retainedArt.remove();
+ }
  else if(kind==='embyHome')embyHomeLayer(l,restored?.page);
  if(kind==='embyDetail')embyDetailLayer(l);
  if(kind==='jellyfinHome')jellyfinHomeLayer(l);
@@ -396,7 +526,7 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b
  case 'jellyfinSummary':{const l=layers.at(-1);if(l?.kind==='jellyfinDetail')jellyfinToggleSummary(l);break}
  case 'jellyfinMediaRetry':{const l=layers.at(-1);if(l?.kind==='jellyfinDetail')jellyfinMediaRetry(l);break}
  case 'emby':openEmbyHome();break;
- case 'embyItem':{const l=layers.at(-1);if(l?.kind==='embyHome')embyOpenItem(l,embyActionValue(x));break}
+ case 'embyItem':{const l=layers.at(-1);if(l?.kind==='embyHome')embyOpenItem(l,embyActionValue(x),b);break}
  case 'embyPlay':{const l=layers.at(-1);if(['embyHome','embyDetail'].includes(l?.kind))embyPlay(l,embyActionValue(x));break}
  case 'embyLibrary':{const l=layers.at(-1);if(l?.kind==='embyHome')embyChooseLibrary(l,embyActionValue(x));break}
  case 'embyOpenSearch':{const l=layers.at(-1);if(l?.kind==='embyHome')embyOpenGlobalSearch(l);break}
@@ -531,6 +661,7 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
     if(gestureLayer!==layers.at(-1)){tracking=false;return}
     if(gestureDetail){
      if(!embyDetailHere(gestureDetail)||gestureDetail.phase){tracking=false;return}
+     if(gestureDetail.zoom)embyZoomMeasure(gestureDetail);
      gestureDetail.phase='dragging';dragging=true;
     }else if(gestureCatalog){
      if(!embyCatalogHere(gestureCatalog)||gestureCatalog.phase){tracking=false;return}
@@ -548,7 +679,7 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
   if(gestureDetail){
    if(!embyDetailHere(gestureDetail)||gestureDetail.phase!=='dragging'){abortGesture();return}
    if(lastTouchAt>moveAt){speed=(t.clientX-moveX)/(lastTouchAt-moveAt);moveX=t.clientX;moveAt=lastTouchAt}
-   if(!embyCatalogReduced())embyDetailPlace(gestureDetail,dx/(host.clientWidth||window.innerWidth));
+   if(!embyCatalogReduced())embyDetailPlace(gestureDetail,dx/(host.clientWidth||window.innerWidth)/(gestureDetail.zoom ? .94 :1));
    return;
   }
   if(gestureCatalog){
@@ -578,7 +709,8 @@ document.addEventListener('keydown',e=>{if($('#playIssue').open)return;if(e.key=
    if(!wasDragging||!embyDetailHere(f)||f.phase!=='dragging')return;
    const far=fx>=Math.max(TRIGGER,(host.clientWidth||window.innerWidth)*.25);
    const flick=fx>=24&&speed>.55&&Date.now()-moveAt<90;
-   if(Math.abs(fx)>Math.abs(fy)*1.2&&(far||flick))embyDetailReturn(f);
+   const reverse=f.zoom&&speed<-.42&&Date.now()-moveAt<85;
+   if(!reverse&&Math.abs(fx)>Math.abs(fy)*1.2&&(far||flick))embyDetailReturn(f);
    else embyDetailSettle(f,'canceling',0,220);
    return;
   }

@@ -1248,10 +1248,12 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail .embyServerMark.embyRackMark svg{width:22px;height:22px}
 
 /* Emby detail only. Jellyfin shares the legacy class names. */
-.page.embyDetail[aria-label="Emby 详情"] .embyHero{height:auto;min-height:clamp(250px,29vh,380px);max-height:none}
-/* Clear the lower edge even with 44px parallax and 1.04 scale. */
-.page.embyDetail[aria-label="Emby 详情"] .embyHeroMedia{-webkit-mask-image:linear-gradient(#000 44%,#000c 56%,transparent calc(100% - 58px));mask-image:linear-gradient(#000 44%,#000c 56%,transparent calc(100% - 58px))}
-.page.embyDetail[aria-label="Emby 详情"] .embyHeroShade{background:linear-gradient(180deg,#070c1822,transparent 38%,#070c1866 64%,transparent 100%)}
+.page.embyDetail[aria-label="Emby 详情"] .embyHero{height:auto;min-height:var(--emby-portrait-height);max-height:none}
+.page.embyDetail[aria-label="Emby 详情"] .embyHero.noBackdrop:not(:has(.embyDetailStill)){min-height:clamp(220px,30vh,300px)}
+/* No initial crop offset: parallax starts only after scrolling. */
+.page.embyDetail[aria-label="Emby 详情"] .embyHeroMedia img.embyBackdrop{object-position:center top}
+.page.embyDetail[aria-label="Emby 详情"] .embyHeroMedia{top:0;transform:none;-webkit-mask-image:var(--emby-portrait-fade);mask-image:var(--emby-portrait-fade)}
+.page.embyDetail[aria-label="Emby 详情"] .embyHeroShade{background:var(--emby-portrait-shade)}
 .page.embyDetail[aria-label="Emby 详情"] .embyHeroCopy{padding:calc(62px + var(--safe,0px)) 16px 0}
 .page.embyDetail[aria-label="Emby 详情"] :is(.embyHeroName,.embyHeroKicker){display:block;white-space:normal;overflow-wrap:anywhere;-webkit-line-clamp:unset;line-height:1.2}
 .page.embyDetail[aria-label="Emby 详情"] .embyBody{display:flow-root;background:transparent}
@@ -1373,6 +1375,7 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .embyHeroMedia img.embyDetailHD{z-index:2;opacity:0;transition:opacity .74s ease-out}
 @media(prefers-reduced-motion:no-preference){
  .embyHeroMedia img.embyDetailHD.ready{animation:embyHDResolve .74s ease-out}
+ .embyHeroMedia .embyFocusStill+img.embyDetailHD.ready{animation:none}
 }
 @keyframes embyHDResolve{from{filter:blur(12px)}to{filter:none}}
 .embyHeroMedia img.embyDetailHD.ready{opacity:1}

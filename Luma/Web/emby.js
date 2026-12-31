@@ -140,7 +140,7 @@ function embyPreviewRead(){
   if(!row)return null;
   const age=Date.now()-row.at;
   const card=row.card;
-  if(card&&typeof card.Id==='string'&&card.Id&&card.Id.length<=512&&
+  if(row.portrait===true&&card&&typeof card.Id==='string'&&card.Id&&card.Id.length<=512&&
    ['Movie','Episode','Series','MusicVideo','Video'].includes(card.Type)&&
    typeof card.Name==='string'&&card.Name&&card.Name.length<=1024&&typeof card.meta==='string'&&card.meta.length<=2048&&
    row.owner===owner&&age>=0&&age<86400000&&typeof row.src==='string'&&row.src.length<800000&&/^data:image\/jpeg;base64,[a-z0-9+/]+=*$/i.test(row.src))return row;
@@ -166,7 +166,7 @@ async function embyPreviewSave(img,owner,auth){
   canvas.width=Math.max(1,Math.round(source.naturalWidth*scale));canvas.height=Math.max(1,Math.round(source.naturalHeight*scale));
   canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);
   const src=canvas.toDataURL('image/jpeg',.8);
-  if(src.length<800000&&src.startsWith('data:image/jpeg;base64,'))localStorage.setItem(embyPreviewSlot,JSON.stringify({owner,at:Date.now(),src,card}));
+  if(src.length<800000&&src.startsWith('data:image/jpeg;base64,'))localStorage.setItem(embyPreviewSlot,JSON.stringify({owner,at:Date.now(),src,card,portrait:true}));
  }catch(_){} // Storage quota / decode errors must never affect the live hero.
 }
 // Carry the decoded JPEG, not the old button or its click handler, across home renders.
@@ -1138,14 +1138,18 @@ function embyHomeIntro(){
  const rack='<svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.65" stroke-linecap="round"><rect x="3" y="4" width="18" height="6" rx="2.2"/><rect x="3" y="14" width="18" height="6" rx="2.2"/><path d="M6.5 7H7m-.5 10H7M15 7h2.5M15 17h2.5"/></svg>';
  return `<div class="embyHomeIntro">${act('back',icon('back',20),'embyHomeRound','返回')}<div class="embyServerBadge">${rack}<strong>${server}</strong></div>${act('embyOpenSearch',icon('search',20),'embyHomeRound','搜索电影或剧集')}</div>`;
 }
+// Keep the same artwork on the rail and the full detail, including fallback order.
+function embyPortraitArt(item,eager,css){
+ return embyHomeImage(item,['Primary','Backdrop'],1280,eager,css);
+}
 function embyHomeHero(items,layer){
  // 优先用近期上架的不同影片和剧集，有实图才生成焦点页，不用占位图冒充内容。
- const rows=items.filter(item=>(item.Type==='Series'||embyIsPlayable(item))&&(embyImage(item,'Backdrop')||embyImage(item,'Primary'))).slice(0,5);
+ const rows=items.filter(item=>(item.Type==='Series'||embyIsPlayable(item))&&(embyImage(item,'Primary')||embyImage(item,'Backdrop'))).slice(0,5);
  layer.heroItems=rows;
  if(!rows.length)return '';
  const selected=Math.min(layer.focusIndex||0,rows.length-1);
  const slides=rows.map((item,index)=>{
-  const art=embyHomeImage(item,['Backdrop','Primary'],1080,index===selected,'embyFocusArt');
+  const art=embyPortraitArt(item,index===selected,'embyFocusArt');
   const logo=embyHomeImage(item,['Logo'],600,index===selected,'embyFocusLogo');
   const rating=Number(item.CommunityRating),genres=Array.isArray(item.Genres)?item.Genres.filter(Boolean).slice(0,3):[];
   const meta=[embyYear(item,true),embyTypeName(item),...genres].filter(Boolean).join(' · ');
@@ -1766,12 +1770,12 @@ function embyNoteLastPlayed(itemId){
  if(row){layer.selectedEpisode=row;layer.revealEpisode=itemId;layer.scroll=popup.scrollTop;embyRender(layer);embyRevealEpisode(layer)}
  else if(layer.episodes?.hasMore)embyLoadEpisodes(layer,true);
 }
-function embyOpenItem(layer,id){
+function embyOpenItem(layer,id,button){
  if(!embyCurrent(layer)||(layer.searchMode&&!embySearchOwned(layer)))return;
  const cached=layer.home!==false&&layer.previewItem?.Id===id&&layer.previewOwner===embyHomeMemoryKey();
  const item=embyFindItem(layer,id)||(cached?layer.previewItem:null);if(!item)return;
  if(cached&&!layer.homeLoadingComplete)layer.resumePreviewLoad=true;
- if(embyIsPlayable(item)||['Series','Season'].includes(item.Type))return openEmbyDetail(layer,item);
+ if(embyIsPlayable(item)||['Series','Season'].includes(item.Type))return openEmbyDetail(layer,item,button);
  if(embyIsFolder(item)){
   if(layer.home===true){
    const shelf=layer.homeShelves?.find(s=>s.items.some(row=>row.Id===item.Id));
@@ -1782,28 +1786,42 @@ function embyOpenItem(layer,id){
  toast('暂不支持打开此类内容');
 }
 // The visible action can temporarily point to a cached card instead of the live slide.
-function embyDetailEntry(parent,item,layer){
+function embyDetailEntry(parent,item,layer,button){
  const page=popup.querySelector?.('.embyPage'),owner=embyHomeMemoryKey();
  if(!page?.matches?.('.embyStreamPage,.embyCatalog')||!owner||page.__detailOwner!==owner||parent.kind!=='embyHome')return null;
  if(parent.searchMode&&(page.__embySearchLayer!==parent||!embySearchOwned(parent)))return null;
  const action='embyItem:'+encodeURIComponent(item.Id);
- let source=null,rank=0;
+ let source=null,tapped=null,rank=0;
  for(const card of page.querySelectorAll('.embyFocusSlide,.embyTile,.embyHomeHeroSkeleton .embyPreview')){
   if(card.dataset.act!==action)continue;
   const cached=card.matches('.embyPreview.ready')?card:card.querySelector('.embyPreview.ready');
-  const preview=cached&&parent.previewOwner===owner&&parent.previewItem?.Id===item.Id;
-  const img=preview?cached.querySelector('.embyPreviewArt'):card.querySelector('.embyFocusArt,.poster img');
+  // The outgoing preview stays .ready during its fade. Never switch a loaded
+  // focused poster back to that dimmed, low-resolution thumbnail on tap.
+  const live=card.querySelector('.embyFocusArt,.poster img');
+  const hasLive=live?.complete&&live.naturalWidth&&!live.hidden&&card.matches('.embyFocusSlide.hasFocusArt');
+  const preview=!hasLive&&cached&&parent.previewOwner===owner&&parent.previewItem?.Id===item.Id;
+  const img=preview?cached.querySelector('.embyPreviewArt'):live;
   if(!img||img.hidden||!img.complete||!img.naturalWidth)continue;
   if(!preview&&card.dataset.heroCard){
    try{if(JSON.parse(card.dataset.heroCard).Id!==item.Id)continue}catch(_){continue}
   }
-  const score=(preview||img.dataset.kind==='Backdrop'?100000:0)+img.naturalWidth;
+  if(card===button)tapped=img;
+  const score=(img.dataset.kind==='Primary'?100000:preview?50000:0)+img.naturalWidth;
   if(score>rank){rank=score;source=img}
  }
- if(typeof embyDetailCapture!=='function'||!embyDetailCapture(parent,layer,page))return false;
- // Do not move an image out of the retained rail or copy its event handlers.
+ // Prefer the best available portrait for the detail still. The moving poster must
+ // always use the artwork and geometry of the exact clicked instance.
+ const zoom=typeof embyZoomSource==='function'&&embyZoomSource(page,button,action,tapped);
+ if(typeof embyDetailCapture!=='function'||!embyDetailCapture(parent,layer,page,zoom))return false;
+ // A focused hero must hand off the same composition; other cards can
+ // still use a higher quality portrait from elsewhere on the retained page.
+ if(zoom?.focus)source=tapped;
  if(source){
   const still=source.cloneNode();still.className='embyBackdrop embyDetailStill';
+  if(zoom?.focus){
+   still.src=source.currentSrc||source.src;
+   still.className+=' embyFocusStill';
+  }
   still.loading='eager';still.__homeBound=true;layer.entryArt=still;
  }
  return true;
@@ -1820,7 +1838,7 @@ function embyResumeDetailParent({page,parent}){
   parent.detailDirty=false;embyHomeLayer(parent,page);
  }else embyFocusBind(parent,true);
 }
-async function openEmbyDetail(parent,item){
+async function openEmbyDetail(parent,item,button){
  if(!embyCurrent(parent)||!item?.Id)return;
  parent.scroll=popup.scrollTop;
  if(parent.searchMode){
@@ -1830,7 +1848,7 @@ async function openEmbyDetail(parent,item){
  }
  const layer={kind:'embyDetail',id:item.Id,item,base:item,title:item.Name||'Emby',scroll:0,seq:0,
   loading:false,error:'',seasons:{items:[]},episodes:{items:[]},selectedEpisode:item.Type==='Episode'?item:null};
- const retained=embyDetailEntry(parent,item,layer);
+ const retained=embyDetailEntry(parent,item,layer,button);
  const home=parent.kind==='embyHome'&&parent.home!==false&&!parent.searchMode;
  if(home&&!retained)embyKeepSearchHero(parent);
  if(home&&retained&&!parent.loadingViews){
@@ -2151,7 +2169,7 @@ function embyEpisodeNumber(item){
  return Number.isFinite(n)?n:0;
 }
 function embyHeroMarkup(item,layer){
- const backdrop=embyHomeImage(item,['Backdrop','Primary'],1280,true,'embyBackdrop embyDetailHD');
+ const backdrop=embyPortraitArt(item,true,'embyBackdrop embyDetailHD');
  const logo=embyHomeImage(item,['Logo'],480,true,'embyLogo embyDetailLogo');
  const season=embySeasonNumber(item),episode=embyEpisodeNumber(item);
  const kicker=[item?.SeriesName||'',season?`第 ${season} 季`:'',episode?`第 ${episode} 集`:''].filter(Boolean).join(' · ');
@@ -2472,7 +2490,7 @@ function embyDetailLayer(layer){
   const art=popup.querySelector?.('.embyHeroMedia');
   if(!art){popup.onscroll=null;return}
   const y=Math.max(0,Math.min(Number(popup.scrollTop)||0,520));
-  art.style.transform=`translate3d(0,${Math.min(y*.2,44).toFixed(1)}px,0) scale(1.04)`;
+  art.style.transform=`translate3d(0,${Math.min(y*.2,44).toFixed(1)}px,0)`;
  };
 }
 
