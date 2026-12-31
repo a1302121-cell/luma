@@ -1554,3 +1554,45 @@ test('搜索返回复用当前页海报和标志一次，拒绝旧会话、不�
  keep();profile(p,{userId:'other'});back();
  assert.deepEqual(restored,[art,logo]);
 });
+
+test('大海报详情只同步绘制本片已显示的 Logo，过期、错图和绘制失败均回退',()=>{
+ const p=page();profile(p);const c=p.context,owner=p.run('embyHomeMemoryKey()');
+ const item={Id:'s',ImageTags:{Logo:'v1'}},data={kind:'Logo',item:'s',tag:'v1'};
+ const img={dataset:{...data},complete:true,naturalWidth:600,naturalHeight:240};
+ const button={matches:s=>s==='.embyFocusSlide',querySelector:s=>s==='.embyFocusCopy.hasLogo>.embyFocusLogo'?img:null};
+ const capture=()=>c.embyEntryLogo(button,item,owner);
+ assert.equal(c.embyEntryLogo({matches:()=>false},item,owner),null);
+ for(const key of ['kind','item','tag']){img.dataset[key]='other';assert.equal(capture(),null);img.dataset[key]=data[key]}
+ img.complete=false;assert.equal(capture(),null);img.complete=true;
+ img.hidden=true;assert.equal(capture(),null);img.hidden=false;
+ const entry=capture();let mark,drawn;
+ c.document.createElement=()=>({dataset:{},getContext:()=>({drawImage:source=>drawn=source}),setAttribute(){}});
+ function place(e=entry,choice=data,key=owner){
+  mark=drawn=null;
+  c.embyPlaceEntryLogo(e,{className:'embyLogo embyDetailLogo',dataset:{choices:JSON.stringify([choice])},replaceWith:m=>mark=m},key);
+  return mark;
+ }
+ assert.match(place().className,/embyDetailLogo ready/);assert.equal(drawn,img);
+ assert.equal(mark.dataset.choices,JSON.stringify([data]));assert.deepEqual([mark.width,mark.height],[600,240]);
+ for(const k of ['kind','item','tag'])assert.equal(place(entry,{...data,[k]:'other'}),null);
+ assert.equal(place(entry,data,'other'),null);img.hidden=true;assert.equal(place(),null);img.hidden=false;
+ p.run('++embyAuthSeq');assert.equal(place(),null);
+ const next=capture();p.run('++embyImageEpoch');assert.equal(place(next),null);
+ c.document.createElement=()=>({getContext:()=>null});assert.equal(place(capture()),null);
+});
+
+test('电影与剧集详情始终保留一行画质，缺数据和切集时不显示旧标签',()=>{
+ const p=page();profile(p);
+ for(const Type of ['Movie','Series']){
+  const item={Id:'title',Type,Name:'长片名'.repeat(24)},layer={item};
+  if(Type==='Series')layer.selectedEpisode={Id:'e1',Type:'Episode'};
+  const html=()=>p.context.embyHeroMarkup(item,layer);
+  const empty=()=>{const s=html();assert.match(s,/class="embyQuality" aria-hidden="true"><\/div>/);assert.doesNotMatch(s,/embyQualityBadge/)};
+  empty();assert.ok(html().includes(item.Name));
+  layer.mediaInfo={itemId:layer.selectedEpisode?.Id||item.Id,sources:[{MediaStreams:[{Type:'Video',Height:2160,Codec:'hevc',VideoRangeType:'Dolby Vision'}]}]};
+  assert.match(html(),/class="embyQuality"><span[^>]*>4K<.*>DV<.*>HEVC</);
+  if(Type==='Series')layer.selectedEpisode={Id:'e2',Type:'Episode'};
+  else layer.mediaInfo.sources=[];
+  empty();
+ }
+});

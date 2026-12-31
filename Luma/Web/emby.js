@@ -1950,6 +1950,33 @@ function embyOpenItem(layer,id,button){
  }
  toast('暂不支持打开此类内容');
 }
+// openEmbyDetail has already restored the live caption to its own slide.
+// Never borrow a neighbouring mark, even for duplicate titles.
+function embyEntryLogo(button,item,owner){
+ if(!button?.matches?.('.embyFocusSlide'))return null;
+ const img=button.querySelector('.embyFocusCopy.hasLogo>.embyFocusLogo');
+ if(!img?.complete||!img.naturalWidth||!img.naturalHeight||img.hidden)return null;
+ const {item:id,kind,tag}=img.dataset;
+ if(kind!=='Logo'||id!==item.Id||!tag||tag!==item.ImageTags?.Logo)return null;
+ return {img,id,tag,owner,auth:embyAuthSeq,epoch:embyImageEpoch};
+}
+function embyPlaceEntryLogo(entry,target,owner){
+ if(!entry||!target||!owner||entry.owner!==owner||entry.auth!==embyAuthSeq||entry.epoch!==embyImageEpoch)return;
+ const {img,id,tag}=entry;
+ if(img.dataset.item!==id||img.dataset.tag!==tag||img.dataset.kind!=='Logo'||img.hidden||!img.complete||!img.naturalWidth||!img.naturalHeight)return;
+ try{
+  const [choice]=JSON.parse(target.dataset.choices);
+  if(choice.kind!=='Logo'||choice.item!==id||choice.tag!==tag)return;
+  // A new img.src may still require another async decode. Paint synchronously
+  // before attaching the detail page; leave the slide intact for dismissal.
+  const mark=document.createElement('canvas'),scale=Math.min(1,600/img.naturalWidth,600/img.naturalHeight);
+  mark.width=Math.max(1,Math.round(img.naturalWidth*scale));mark.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  const ctx=mark.getContext('2d');if(!ctx)return;
+  ctx.drawImage(img,0,0,mark.width,mark.height);
+  mark.className=target.className+' ready';mark.dataset.choices=target.dataset.choices;
+  mark.setAttribute('aria-hidden','true');target.replaceWith(mark);
+ }catch(_){/* Keep the normal loader and accessible text fallback. */}
+}
 // The visible action can temporarily point to a cached card instead of the live slide.
 function embyDetailEntry(parent,item,layer,button){
  const page=popup.querySelector?.('.embyPage'),owner=embyHomeMemoryKey();
@@ -1980,6 +2007,7 @@ function embyDetailEntry(parent,item,layer,button){
  if(typeof embyDetailCapture!=='function'||!embyDetailCapture(parent,layer,page,zoom))return false;
  // A focused hero must hand off the same composition; other cards can
  // still use a higher quality portrait from elsewhere on the retained page.
+ if(tapped)layer.entryLogo=embyEntryLogo(button,item,owner);
  if(zoom?.focus)source=tapped;
  if(source){
   const still=source.cloneNode();still.className='embyBackdrop embyDetailStill';
@@ -2343,7 +2371,7 @@ function embyHeroMarkup(item,layer){
  const runtime=embyRuntime(item);
  const meta=[Number.isFinite(rating)&&rating>0?`★ ${rating.toFixed(1)}`:'',embyYear(item),runtime?`${runtime} 分钟`:'',(Array.isArray(item?.Genres)?item.Genres:[]).slice(0,3).join(' / ')].filter(Boolean);
  const badges=embyQualityBadges(layer);
- const quality=badges.length?`<div class="embyQuality">${badges.map(b=>`<span class="embyQualityBadge" title="${escapeText(b.title||b.text)}">${escapeText(b.text)}</span>`).join('')}</div>`:'';
+ const quality=`<div class="embyQuality"${badges.length?'':' aria-hidden="true"'}>${badges.map(b=>`<span class="embyQualityBadge" title="${escapeText(b.title||b.text)}">${escapeText(b.text)}</span>`).join('')}</div>`;
  const title=`<div class="embyHeroTitle"><h1 class="embyHeroName">${escapeText(item?.Name||'未命名')}</h1>${logo}</div>`;
  return `<header class="embyHero${backdrop?'':' noBackdrop'}"><div class="embyHeroMedia" aria-hidden="true">${backdrop}</div><div class="embyHeroShade" aria-hidden="true"></div><div class="embyHeroTop"><button data-act="back" class="round" aria-label="返回">${icon('back',21)}</button></div><div class="embyHeroCopy">${kicker?`<p class="embyHeroKicker">${escapeText(kicker)}</p>`:''}${title}<div class="embyFacts"><div class="meta embyHeroMeta">${meta.map(x=>`<span${x.startsWith('★')?' class="embyScore"':''}>${escapeText(x)}</span>`).join('')}</div>${quality}</div></div></header>`;
 }
@@ -2610,11 +2638,17 @@ function embyPatchDetail(layer,markup){
   hero.className=fresh.className;
   const oldLogo=hero.querySelector('.embyDetailLogo'),logo=fresh.querySelector('.embyDetailLogo');
   if(logo&&oldLogo?.dataset.choices===logo.dataset.choices)logo.replaceWith(oldLogo);
+  const quality=fresh.querySelector('.embyQuality');
+  if(quality?.childElementCount&&hero.querySelector('.embyQuality:empty'))quality.classList.add('embyQualityArrive');
   hero.querySelector('.embyHeroCopy').replaceWith(fresh.querySelector('.embyHeroCopy'));
   page.querySelector('.embyBody').replaceWith(next.querySelector('.embyBody'));
   return;
  }
  next.__detailLayer=layer;next.__detailOwner=owner;
+ if(layer.entryLogo){
+  embyPlaceEntryLogo(layer.entryLogo,next.querySelector('.embyDetailLogo'),owner);
+  layer.entryLogo=null;
+ }
  if(layer.entryArt){next.querySelector('.embyHeroMedia').prepend(layer.entryArt);layer.entryArt=null}
  popup.replaceChildren(next);
 }

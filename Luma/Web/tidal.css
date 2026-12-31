@@ -1262,9 +1262,20 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail .embyFacts .embyHeroMeta span{color:#d7d9e4;font-size:12px;font-weight:600;background:none;white-space:normal;overflow-wrap:anywhere;padding:0;border:0}
 .page.embyDetail .embyFacts .embyHeroMeta .embyScore{color:#ffd28d}
 .page.embyDetail .embyFacts .embyHeroMeta span+span:before{content:'·';display:inline;margin:0 6px;color:#9197ab}
-.page.embyDetail .embyFacts .embyQuality{margin-left:0;flex:0 0 100%;max-width:100%;justify-content:flex-start;flex-wrap:wrap}
+/* One quality row: 10px × 1.2 line box + 2 × (3px padding + 1px border). */
+.page.embyDetail .embyFacts .embyQuality{margin-left:0;flex:0 0 100%;max-width:100%;min-height:20px;justify-content:flex-start;flex-wrap:wrap}
+@media (prefers-reduced-motion:no-preference){
+ .page.embyDetail .embyFacts .embyQualityArrive{animation:embyQualityArrive .15s ease-out}
+ @keyframes embyQualityArrive{from{opacity:0}to{opacity:1}}
+}
 .page.embyDetail .embyFacts .embyQualityBadge{font-size:10px;padding:3px 6px;border-radius:5px;color:#e1e2eb;background:#ffffff10;border:1px solid #ffffff1c}
 .page.embyDetail[aria-label="Emby 详情"] .embyPlayRow{max-width:none;margin-top:0;padding-top:16px}
+/* Short hero sheets: fit the reserved row inside the existing reveal clip. */
+@media (max-height:620px){
+ #overlay.embyFocusDetail .embyHeroTitle{margin-bottom:8px}
+ #overlay.embyFocusDetail .embyFacts{row-gap:4px}
+ #overlay.embyFocusDetail .embyPlayRow{padding-top:8px}
+}
 .page.embyDetail[aria-label="Emby 详情"] .embyPlayBtn{background:linear-gradient(105deg,#ffae94,#f7868b);color:#301c20;padding-block:0;min-height:48px}
 .page.embyDetail[aria-label="Emby 详情"] .embyPlayLabel svg{color:inherit}
 .page.embyDetail[aria-label="Emby 详情"] :is(.embySynopsisText,.embyEpisodeCopy){display:block;overflow:hidden;-webkit-line-clamp:unset;line-height:1.65;white-space:pre-line;overflow-wrap:anywhere;padding:0}
