@@ -1284,15 +1284,29 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .embyReadMore[hidden]{display:none}
 .embyReadMore:after{content:'';display:inline-block;width:6px;height:6px;margin:0 3px 3px 6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 .embyReadMore[aria-expanded=true]:after{transform:translateY(3px) rotate(225deg)}
-.page.embyDetail[aria-label="Emby 详情"] .embyServerCard{gap:10px;padding:12px 13px;min-height:72px;border-radius:16px;background:linear-gradient(110deg,#252331bd,#111623db);border:1px solid #ffffff18}
-.page.embyDetail[aria-label="Emby 详情"] .embyServerText{min-width:0;gap:5px}
+/* Emby detail: let the current page tone show through, like the folds below. */
+.page.embyDetail[aria-label="Emby 详情"] .embyServerCard{gap:11px;padding:11px 14px;min-height:68px;border-radius:var(--ds-radius-card);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyServerMark.embyRackMark{width:24px;height:24px;color:rgba(255,255,255,.84);background:none;box-shadow:none}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerText{min-width:0;gap:4px}
 .page.embyDetail .embyLineTitle b{white-space:normal;overflow-wrap:anywhere;font-size:15px;line-height:1.25;font-weight:650}
 .page.embyDetail .embyLineTitle .embyServerPill{font-size:10px;padding:2px 7px;gap:4px}
 .embyLineTitle .embyServerPill:before{content:'';width:4px;height:4px;border-radius:50%;background:currentColor}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyLineTitle{gap:3px 8px;max-width:100%}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyLineTitle b{color:#fff;overflow:visible;text-overflow:clip}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyServerPill[data-link]{font-size:11px;font-weight:500;letter-spacing:0;padding:0;gap:5px;background:transparent}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyServerPill[data-link="ok"]{color:rgba(255,255,255,.75)}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyServerPill[data-link="ok"]:before{width:5px;height:5px;background:#84e0c2}
 .embySpecs{max-width:100%;font-size:11px;line-height:1.4;color:#acb2c6;font-weight:550;overflow-wrap:anywhere}
-.page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyServerMedia{flex:none;max-width:36%;gap:5px;padding-left:12px;border-left:1px solid #ffffff20;color:#eceef5;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
-.page.embyDetail[aria-label="Emby 详情"] .embyServerMediaSub{font-size:11px;font-weight:500;color:#acb2c6}
-@media(max-width:374px){.page.embyDetail[aria-label="Emby 详情"] .embyServerCard{gap:7px;padding-inline:9px}.page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyServerMedia{padding-left:7px;font-size:12px}.embySpecs{font-size:10px}}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embySpecs,.page.embyDetail[aria-label="Emby 详情"] .embyServerMediaSub{font-size:12px;font-weight:500;color:rgba(255,255,255,.78)}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyServerMedia{flex:none;max-width:36%;gap:4px;padding-left:13px;border-left:1px solid rgba(255,255,255,.09);color:#fff;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerCard:has(+.embyCastSection){margin-bottom:12px}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerCard+.embyCastSection>.section-title{padding-top:10px}
+@media(max-width:374px){
+ .page.embyDetail[aria-label="Emby 详情"] .embyServerCard{gap:8px;padding-inline:10px}
+ .page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyServerMedia{padding-left:9px;font-size:12px}
+ .embySpecs{font-size:10px}
+ .page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embySpecs,.page.embyDetail[aria-label="Emby 详情"] .embyServerMediaSub{font-size:11px}
+}
 /* 03 · Emby 本集摘要、媒体源、横向选集 */
 .page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary .embyPicked{flex:1;gap:4px 10px;margin:0;padding:0;background:none;overflow-wrap:anywhere}
 .page.embyDetail:not(.jellyfinDetail) .embyPicked>span{flex:0 0 100%;min-width:0;font-size:15px;line-height:1.4;color:var(--ds-text)}
