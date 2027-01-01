@@ -1296,16 +1296,12 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyServerPill[data-link]{font-size:11px;font-weight:500;letter-spacing:0;padding:0;gap:5px;background:transparent}
 .page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyServerPill[data-link="ok"]{color:rgba(255,255,255,.75)}
 .page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyServerPill[data-link="ok"]:before{width:5px;height:5px;background:#84e0c2}
-.embySpecs{max-width:100%;font-size:11px;line-height:1.4;color:#acb2c6;font-weight:550;overflow-wrap:anywhere}
-.page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embySpecs,.page.embyDetail[aria-label="Emby 详情"] .embyServerMediaSub{font-size:12px;font-weight:500;color:rgba(255,255,255,.78)}
-.page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyServerMedia{flex:none;max-width:36%;gap:4px;padding-left:13px;border-left:1px solid rgba(255,255,255,.09);color:#fff;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.page.embyDetail[aria-label="Emby 详情"] .embyServerMediaSub{font-size:12px;font-weight:500;color:rgba(255,255,255,.78)}
 .page.embyDetail[aria-label="Emby 详情"] .embyServerCard:has(+.embyCastSection){margin-bottom:12px}
 .page.embyDetail[aria-label="Emby 详情"] .embyServerCard+.embyCastSection>.section-title{padding-top:10px}
 @media(max-width:374px){
  .page.embyDetail[aria-label="Emby 详情"] .embyServerCard{gap:8px;padding-inline:10px}
- .page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embyServerMedia{padding-left:9px;font-size:12px}
- .embySpecs{font-size:10px}
- .page.embyDetail[aria-label="Emby 详情"] .embyServerCard .embySpecs,.page.embyDetail[aria-label="Emby 详情"] .embyServerMediaSub{font-size:11px}
+ .page.embyDetail[aria-label="Emby 详情"] .embyServerMediaSub{font-size:11px}
 }
 /* 03 · Emby 本集摘要、媒体源、横向选集 */
 .page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary .embyPicked{flex:1;gap:4px 10px;margin:0;padding:0;background:none;overflow-wrap:anywhere}
@@ -1313,6 +1309,17 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail:not(.jellyfinDetail) .embyPicked>b{color:#f3aa99;font-size:12px}
 .page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold:not([open]) .embyPicked>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold[open]>summary{border:0}
+.page.embyDetail:not(.jellyfinDetail) .embyMovieMedia{margin:12px 0 16px;border-radius:var(--ds-radius-card);background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.08)}
+.page.embyDetail:not(.jellyfinDetail) .embyMovieMedia>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 14px;color:var(--ds-text);font-size:13px}
+.page.embyDetail:not(.jellyfinDetail) .embyMediaFoldSummary{display:grid;min-width:0;gap:3px;line-height:1.4}
+.page.embyDetail:not(.jellyfinDetail) .embyMediaFoldSummary>b{font-size:13px;font-weight:650;color:var(--ds-text)}
+.page.embyDetail:not(.jellyfinDetail) .embyMediaFoldSummary>small{font-size:11px;font-weight:450;color:var(--ds-text-3);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.page.embyDetail:not(.jellyfinDetail) .embyMovieMedia>summary .embyMediaFoldSummary{grid-column:1;width:100%;min-width:0}
+.page.embyDetail:not(.jellyfinDetail) .embyMovieMedia>summary .embyFoldChevron{grid-column:2;grid-row:1;align-self:center}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:11px 14px}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary .embyPicked{grid-column:1;flex:none;width:100%;min-width:0}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary .embyMediaFoldSummary{grid-column:1;width:100%;margin:0}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary .embyFoldChevron{grid-column:2;grid-row:1 / span 2;align-self:center}
 .page.embyDetail:not(.jellyfinDetail) .embyFold>.embyMediaInfo{border:none;padding-top:4px}
 .page.embyDetail:not(.jellyfinDetail) .embyMediaSource{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;padding:11px 12px;border:1px solid var(--ds-border-glass);border-radius:13px;background:linear-gradient(115deg,#ffffff0c,transparent),var(--ds-surface-glass);overflow-wrap:anywhere}
 .page.embyDetail:not(.jellyfinDetail) .embyMediaSource+.embyMediaSource{margin-top:9px}
