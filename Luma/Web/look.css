@@ -218,6 +218,24 @@ body:has(> #overlay.embySurface:not([hidden])) > :is(#main,#nav){visibility:hidd
 .embySettings .inline{margin-top:8px}
 .embySettings label{display:block;margin:8px 0}
 .embySettings label input{display:block;width:100%;margin-top:4px}
+.embyHomeLook{display:grid;gap:12px;margin:14px 0;padding:14px;border:1px solid var(--ds-border-glass);border-radius:var(--ds-radius-card);background:var(--ds-surface-glass);color:var(--ds-text)}
+.embyHomeLook>div:first-child{display:grid;gap:4px}
+.embyHomeLook strong{font-size:var(--ds-font-body);font-weight:var(--ds-weight-strong)}
+.embyHomeLook p{margin:0;color:var(--ds-text-3);font-size:var(--ds-font-meta);line-height:1.45}
+.embyHomeLookOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.embyHomeLookOptions button{display:grid;gap:2px;min-width:0;min-height:48px;padding:7px 10px;border:1px solid var(--ds-border-glass);border-radius:var(--ds-radius-control);background:var(--ds-surface-glass-2);color:var(--ds-text-2);text-align:left;font:inherit}
+.embyHomeLookOptions button[aria-pressed=true]{border-color:rgba(244,188,174,.42);background:rgba(244,188,174,.12);color:var(--ds-selected)}
+.embyHomeLookOptions button b{font-size:var(--ds-font-meta);font-weight:var(--ds-weight-control)}
+.embyHomeLookOptions button small{font-size:var(--ds-font-micro);font-weight:var(--ds-weight-body);color:var(--ds-text-3)}
+.embyHomeLookOptions button[aria-pressed=true] small{color:var(--ds-text-2)}
+.embyStreamPage .embyHomeHero{position:relative;margin-top:calc(-58px - env(safe-area-inset-top,0px));height:var(--emby-portrait-height);margin-bottom:3px;isolation:isolate}
+.embyStreamPage.embyHomeBackdropPage{isolation:isolate;background:transparent}
+.embyStreamPage .embyHomeBackdrop{position:fixed;inset:0;height:auto;z-index:-1;overflow:hidden;overflow:clip;pointer-events:none;visibility:hidden;opacity:0;-webkit-mask-image:none;mask-image:none;--emby-home-bg-rgb:32 39 53}
+.embyStreamPage .embyHomeBackdropArt,.embyStreamPage .embyHomeBackdropColor,.embyStreamPage .embyHomeBackdropShade{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.embyStreamPage .embyHomeBackdropArt{transform:scale(1.16);filter:blur(33px) saturate(.66) brightness(.72)}
+.embyStreamPage .embyHomeBackdropColor{background:radial-gradient(ellipse 115% 62% at 50% 52%,rgb(var(--emby-home-bg-rgb) / .93) 0%,rgb(var(--emby-home-bg-rgb) / .82) 52%,rgb(var(--emby-home-bg-rgb) / .31) 100%),linear-gradient(to bottom,rgb(var(--emby-home-bg-rgb) / .32),rgb(var(--emby-home-bg-rgb) / .83))}
+.embyStreamPage .embyHomeBackdropShade{background:linear-gradient(to bottom,#070c18a6 0%,#070c1824 17%,transparent 44%,#070c180d 61%,#070c1853 83%,#070c18da 100%)}
+.embyStreamPage .embyHomeBackdrop[data-active=true]{visibility:visible;opacity:1}
 
 /* Emby 分类与独立详情。全部限定在 Emby 容器中，不改变 TMDB / Jellyfin 布局。 */
 .embyPage .grid .tile small{line-height:1.5;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}

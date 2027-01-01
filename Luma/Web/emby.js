@@ -399,12 +399,26 @@ function embyResumeSeconds(item){
  return ticks/10000000;
 }
 
-/* ---------- 登录与状态 ---------- */
+/* ---------- 首页背景显示偏好：本机保存，不改变 Emby 请求或播放 ---------- */
+const EMBY_HOME_BACKGROUND_KEY='luma.embyHomeBackground';
+function embyHomeBackgroundMode(){
+ try{return localStorage.getItem(EMBY_HOME_BACKGROUND_KEY)==='dynamic'?'dynamic':'static'}catch(_){return 'static'}
+}
+function embyHomeBackgroundSettings(){
+ const mode=embyHomeBackgroundMode();
+ return `<section class="embyHomeLook" aria-labelledby="embyHomeLookTitle">
+  <div><strong id="embyHomeLookTitle">Emby 首页背景</strong><p>选择首页海报背景样式，仅影响 Emby 首页。</p></div>
+  <div class="embyHomeLookOptions" role="group" aria-label="Emby 首页背景样式">
+   <button type="button" data-emby-home-bg="static" aria-pressed="${mode==='static'}"><b>经典</b><small>原版渐变</small></button>
+   <button type="button" data-emby-home-bg="dynamic" aria-pressed="${mode==='dynamic'}"><b>动态</b><small>海报色调</small></button>
+  </div>
+ </section>`;
+}
 function embyLoginForm(){
  const ready=embyProfile?.configured===true;
  const who=ready?(embyProfile.userName||'已登录'):'未登录';
  const where=ready?(embyProfile.serverName||embyProfile.base||''):'';
- return `<details class="extSettings embySettings"${ready?'':' open'}>
+ return embyHomeBackgroundSettings()+`<details class="extSettings embySettings"${ready?'':' open'}>
   <summary>Emby 媒体库 <small>${escapeText(who)}${where?' · '+escapeText(where):''}</small></summary>
   ${native?'':`<p class="hint">网页预览不能连接 Emby，请在 iPhone 应用里登录。</p>`}
   ${ready?`<p class="hint">已连接到 ${escapeText(embyProfile.base||'')}。令牌只保存在本机，不会交给模块。</p>
@@ -425,6 +439,19 @@ function embyRefreshSettings(box,layer){
 }
 function embyBindSettings(box,layer){
  if(!box)return;
+ for(const button of box.querySelectorAll?.('[data-emby-home-bg]')||[])button.onclick=()=>{
+  const mode=button.dataset.embyHomeBg==='dynamic'?'dynamic':'static';
+  let saved=true;try{localStorage.setItem(EMBY_HOME_BACKGROUND_KEY,mode)}catch(_){saved=false}
+  for(const option of box.querySelectorAll?.('[data-emby-home-bg]')||[])option.setAttribute('aria-pressed',String(option.dataset.embyHomeBg===mode));
+  const page=popup.querySelector?.('.embyStreamPage'),rail=page?.querySelector('.embyFocusRail');
+  if(mode==='static')embyHomeBackdropRemove(page);
+  else if(rail){
+   const index=rail.__focusCurrent??0,img=embyFocusImage(rail,index,false);
+   if(img)embyHomeBackdropPaint(rail,img);
+  }
+  if(!saved)toast('设备存储不可用，背景选项仅本次有效');
+  else toast(mode==='dynamic'?'已启用海报色调背景':'已切换为经典背景');
+ };
  const form=box.querySelector('#embyForm');
  if(form)form.onsubmit=async e=>{
   e.preventDefault();
@@ -1289,6 +1316,59 @@ function embyFocusDraw(canvas,img,opacity=1){
  ctx.drawImage(img,(w-width)/2,0,width,img.naturalHeight*scale);
  ctx.globalAlpha=1;return ctx;
 }
+let embyBackdropPalettes=new WeakMap();
+function embyHomeBackdropRemove(page){page?.classList.remove('embyHomeBackdropPage');page?.querySelector(':scope > .embyHomeBackdrop')?.remove()}
+function embyHomeBackdropNode(rail){
+ const page=rail?.closest('.embyStreamPage');if(!page)return null;
+ let node=page.querySelector(':scope > .embyHomeBackdrop');
+ if(node)return node;
+ page.classList.add('embyHomeBackdropPage');
+ node=document.createElement('div');node.className='embyHomeBackdrop';node.setAttribute('aria-hidden','true');
+ const art=document.createElement('canvas');art.className='embyHomeBackdropArt';
+ const color=document.createElement('div');color.className='embyHomeBackdropColor';
+ const shade=document.createElement('div');shade.className='embyHomeBackdropShade';
+ node.append(art,color,shade);page.prepend(node);return node;
+}
+function embyHomeBackdropPalette(img){
+ if(embyBackdropPalettes.has(img))return embyBackdropPalettes.get(img);
+ let color=[32,39,53];
+ try{
+  const cv=document.createElement('canvas');cv.width=30;cv.height=20;
+  const ctx=cv.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(img,0,img.naturalHeight*.5,img.naturalWidth,img.naturalHeight*.5,0,0,30,20);
+  const data=ctx.getImageData(0,0,30,20).data;let r=0,g=0,b=0,n=0;
+  for(let i=0;i<data.length;i+=4){const y=.2126*data[i]+.7152*data[i+1]+.0722*data[i+2];if(data[i+3]<200||y<12||y>246)continue;r+=data[i];g+=data[i+1];b+=data[i+2];n++}
+  if(n){const avg=[r/n,g/n,b/n],l=.2126*avg[0]+.7152*avg[1]+.0722*avg[2],base=Math.max(24,Math.min(66,l*.48));color=avg.map(v=>Math.max(18,Math.min(102,base+(v-l)*.34)))}
+ }catch(_){/* Keep the established safe dark background. */}
+ embyBackdropPalettes.set(img,color);return color;
+}
+function embyHomeBackdropCapture(rail){
+ const page=rail?.closest('.embyStreamPage'),cv=page?.querySelector(':scope > .embyHomeBackdrop canvas');
+ if(!cv?.width||!page)return null;
+ const copy=document.createElement('canvas');copy.width=cv.width;copy.height=cv.height;
+ try{copy.getContext('2d').drawImage(cv,0,0)}catch(_){return null}
+ return {cv:copy,color:(page.querySelector(':scope > .embyHomeBackdrop')?.dataset.color||'32 39 53').split(' ').map(Number)};
+}
+function embyHomeBackdropPaint(rail,left,right=left,mix=0,from=null,progress=1){
+ if(embyHomeBackgroundMode()!=='dynamic')return;
+ if(!left?.naturalWidth||!right?.naturalWidth)return;
+ const node=embyHomeBackdropNode(rail),cv=node?.querySelector('canvas');
+ if(!cv)return;
+ node.dataset.active='true';
+ const vw=Math.max(1,window.innerWidth||rail.clientWidth),vh=Math.max(1,window.innerHeight||rail.clientHeight),w=Math.max(1,Math.min(160,Math.round(vw/3))),h=Math.max(1,Math.round(w*vh/vw));
+ if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+ const ctx=cv.getContext('2d',{alpha:false}),draw=(img,alpha)=>{
+  const scale=Math.max(w/img.naturalWidth,h/img.naturalHeight),iw=img.naturalWidth*scale,ih=img.naturalHeight*scale;
+  ctx.globalAlpha=alpha;ctx.drawImage(img,(w-iw)/2,0,iw,ih);ctx.globalAlpha=1;
+ };
+ draw(left,1);if(mix)draw(right,mix);
+ const a=embyHomeBackdropPalette(left),b=mix?embyHomeBackdropPalette(right):a;
+ const t=Math.max(0,Math.min(1,progress)),ease=t*t*(3-2*t);
+ if(from&&ease<1){ctx.globalAlpha=1-ease;ctx.drawImage(from.cv,0,0,w,h);ctx.globalAlpha=1}
+ const color=a.map((v,i)=>{const target=v+(b[i]-v)*mix;return from?from.color[i]+(target-from.color[i])*ease:target});
+ node.dataset.color=color.map(v=>v.toFixed(2)).join(' ');
+ node.style.setProperty('--emby-home-bg-rgb',node.dataset.color);
+}
 function embyFocusStopFade(b){
  if(b.frame)cancelAnimationFrame(b.frame);
  b.frame=0;
@@ -1303,7 +1383,7 @@ function embyFocusImage(rail,i,retain=true){
 }
 function embyFocusPaint(b){
  const left=embyFocusImage(b.rail,b.left),right=b.mix?embyFocusImage(b.rail,b.right):left;
- if(left===null||right===null){embyFocusUnpin();return}
+ if(left===null||right===null){embyHomeBackdropRemove(b.rail.closest('.embyStreamPage'));embyFocusUnpin();return}
  if(!left||!right){b.waiting=true;return}
  const late=b.waiting;b.waiting=false;
  function draw(){
@@ -1311,10 +1391,10 @@ function embyFocusPaint(b){
   if(b.mix)embyFocusDraw(b.view,right,b.mix);
   return ctx;
  }
- if(!late){draw();return}
+ if(!late){draw();embyHomeBackdropPaint(b.rail,left,right,b.mix);return}
  // A late image may arrive after the swipe has stopped. Blend from the last
  // visible pixels. Any further rail movement immediately takes control again.
- const from=b.from=document.createElement('canvas');
+ const from=b.from=document.createElement('canvas'),backdrop=embyHomeBackdropCapture(b.rail);
  from.width=b.view.width;from.height=b.view.height;
  from.getContext('2d',{alpha:false}).drawImage(b.view,0,0);
  let start;
@@ -1324,7 +1404,8 @@ function embyFocusPaint(b){
   start??=now;
   const t=Math.min(1,(now-start)/EMBY_FOCUS_LATE_MS);
   try{
-   const ctx=draw();ctx.globalAlpha=1-t*t*(3-2*t);ctx.drawImage(from,0,0);ctx.globalAlpha=1;
+   const blend=t*t*(3-2*t),ctx=draw();ctx.globalAlpha=1-blend;ctx.drawImage(from,0,0);ctx.globalAlpha=1;
+   embyHomeBackdropPaint(b.rail,left,right,b.mix,backdrop,blend);
   }catch(_){embyFocusUnpin();return}
   b.frame=t<1?requestAnimationFrame(tick):0;
   if(!b.frame)embyFocusStopFade(b);
@@ -1333,6 +1414,7 @@ function embyFocusPaint(b){
 }
 function embyFocusReady(rail,img){
  const b=embyFocusBlend;
+ if(embyHomeBackgroundMode()==='dynamic'&&img===rail.children[rail.__focusCurrent]?.querySelector('.embyFocusArt'))embyHomeBackdropPaint(rail,img);
  if(!b&&img===rail.children[rail.__focusCurrent]?.querySelector('.embyFocusArt'))rail.__focusPrime?.(true);
  rail.__focusIdle?.();
  if(!b||b.rail!==rail||!b.waiting)return;
@@ -1385,6 +1467,10 @@ function embyFocusBind(layer,restored=false){
  const rail=popup.querySelector?.('.embyFocusRail');
  if(embyFocusAuto&&embyFocusAuto.rail!==rail)embyFocusReset();
  if(!rail?.clientWidth||!rail.children.length)return;
+ if(embyHomeBackgroundMode()==='dynamic'){
+  const img=embyFocusImage(rail,layer.focusIndex,false);
+  if(img)embyHomeBackdropPaint(rail,img);
+ }
  if(rail.__focusBound){
   if(restored||!embyFocusAuto)rail.__focusRestore?.();else rail.__focusIdle?.();
   return;

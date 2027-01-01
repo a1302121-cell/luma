@@ -764,6 +764,15 @@ test('登录表单空密码兼容，密码提交后不留 DOM，返回状态白�
   assert.equal(jobs.length,2);for(const msg of jobs)reply(p,{Items:[]},msg);await job;
   assert.equal(p.run('embyProfile.configured'),true);assert.equal(p.run('embyProfile.token'),undefined);
   assert.match(p.context.embyLoginForm(),/已连接到/);
+  assert.match(p.context.embyLoginForm(),/data-emby-home-bg="static"/);
+  assert.match(p.context.embyLoginForm(),/data-emby-home-bg="dynamic"/);
+  assert.equal(p.run('EMBY_HOME_BACKGROUND_KEY'),'luma.embyHomeBackground');
+  const bgJs=read('emby.js'),bgCss=read('look.css');
+  assert.match(bgJs,/page\.classList\.add\('embyHomeBackdropPage'\)/);
+  assert.match(bgJs,/page\.prepend\(node\)/);
+  assert.match(bgJs,/window\.innerHeight\|\|rail\.clientHeight/);
+  assert.match(bgCss,/\.embyStreamPage\.embyHomeBackdropPage\{isolation:isolate;background:transparent\}/);
+  assert.match(bgCss,/\.embyStreamPage \.embyHomeBackdrop\{position:fixed;inset:0;/);
 });
 
 test('进度只认 emby 会话，秒数有效并保留兼容接口',async()=>{
