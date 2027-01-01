@@ -832,6 +832,42 @@ test('Emby 详情共享背景设置，只取当前页已显示的海报并可回
   assert.match(read('look.css'),/#overlay:not\(\.embyFocusMoving\)>article\.embyDetailToned[^{}]+\{background:var\(--emby-detail-tone\)\}/);
 });
 
+test('Emby 详情首帧只复用同一缓存周期的同图色，克隆图无需再解码',()=>{
+ const p=page();
+ const result=p.run(`(()=>{
+  let mode='dynamic',reads=0;
+  localStorage.getItem=()=>mode;
+  document.createElement=()=>({getContext:()=>({drawImage(){reads++},getImageData:()=>({data:[203,118,101,255]})})});
+  const source={src:'poster',naturalWidth:800,naturalHeight:1200};
+  const copy=src=>{const still={src};embyDetailCarryTone(source,still);return embyPosterTonePalette(still)};
+  const initial=embyPosterTonePalette(source),match=copy('poster')===initial,other=copy('other');
+  mode='static';const classic=copy('poster');mode='dynamic';
+  source.currentSrc='replacement';const replaced=copy('poster');source.currentSrc='';
+  embyClearImageCaches();const expired=copy('poster');
+  return {match,other,classic,replaced,expired,reads};
+ })()`);
+ assert.deepEqual(plain(result),{match:true,other:null,classic:null,replaced:null,expired:null,reads:1});
+});
+
+test('Emby 详情底色晚到才过渡，同色回填、共享海报和减少动态不重播',async()=>{
+ const p=page();
+ const state=p.run(`(()=>{
+  const classes=new Set(),tone=new Map(),out=[];let moving=false,reduced=false,count=0,done;
+  const page={classList:{add:(...ks)=>ks.forEach(k=>classes.add(k)),remove:(...ks)=>ks.forEach(k=>classes.delete(k))},
+   getAnimations:()=>{count++;return [{transitionProperty:'background-color',finished:new Promise(r=>done=r)}]}};
+  popup.classList.contains=()=>moving;window.matchMedia=()=>({matches:reduced});
+  popup.style={setProperty:(k,v)=>tone.set(k,v)};
+  const paint=c=>{embyDetailTonePaint(page,c);out.push([count,classes.has('embyDetailToneFade'),classes.has('embyDetailToneReveal')])};
+  paint('red');page.__toneMounted=true;paint('red');paint('blue');const finishFirst=done;
+  paint('blue');finishFirst();
+  return {out,next(){moving=true;paint('cyan');moving=false;reduced=true;paint('green');reduced=false;
+   page.__detailTone=null;paint('red');done()},clean:()=>classes.size===1&&classes.has('embyDetailToned')};
+ })()`);
+ await flush();assert.ok(state.clean());state.next();await flush();assert.ok(state.clean());
+ assert.deepEqual(plain(state.out),[[0,false,false],[0,false,false],[1,true,false],[1,true,false],[1,false,false],[1,false,false],[2,true,true]]);
+ assert.match(read('look.css'),/article\.embyDetailToneFade\{transition:background-color 240ms ease-in-out\}/);
+});
+
 test('进度只认 emby 会话，秒数有效并保留兼容接口',async()=>{
   const p=page();p.context.embyReportProgress('emby:m1',321.5,false);await flush();
   const m=last(p,'embyProgress');assert.equal(m.itemId,'m1');assert.equal(m.seconds,321.5);assert.equal(m.played,false);
