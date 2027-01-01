@@ -769,7 +769,9 @@ test('登录表单空密码兼容，密码提交后不留 DOM，返回状态白�
   assert.equal(p.run('EMBY_HOME_BACKGROUND_KEY'),'luma.embyHomeBackground');
   const bgJs=read('emby.js'),bgCss=read('look.css');
   assert.match(bgJs,/page\.style\.setProperty\('--emby-home-tone',css\)/);
-  assert.match(bgCss,/#overlay \.page\.embyStreamPage\{[^}]+background-color:var\(--emby-home-tone,transparent\)/);
+  // A color-only declaration leaves the generic .embyPage background image opaque.
+  assert.match(bgCss,/\.embyDetailUnderlay \.page\.embyStreamPage,\.embyCatalogHomeSurface \.page\.embyStreamPage,#overlay \.page\.embyStreamPage\{[^}]+;background:var\(--emby-home-tone,transparent\);/);
+  assert.doesNotMatch(bgCss,/#overlay \.page\.embyStreamPage\{[^}]+background-(?:color|image):/);
   assert.doesNotMatch(bgCss,/embyHomeBackdrop/);
 });
 
