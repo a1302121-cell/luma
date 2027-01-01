@@ -407,8 +407,8 @@ function embyHomeBackgroundMode(){
 function embyHomeBackgroundSettings(){
  const mode=embyHomeBackgroundMode();
  return `<section class="embyHomeLook" aria-labelledby="embyHomeLookTitle">
-  <div><strong id="embyHomeLookTitle">Emby 首页背景</strong><p>选择首页海报背景样式，仅影响 Emby 首页。</p></div>
-  <div class="embyHomeLookOptions" role="group" aria-label="Emby 首页背景样式">
+  <div><strong id="embyHomeLookTitle">Emby 背景</strong><p>同时应用于首页和详情页。动态模式随海报变色。</p></div>
+  <div class="embyHomeLookOptions" role="group" aria-label="Emby 背景样式">
    <button type="button" data-emby-home-bg="static" aria-pressed="${mode==='static'}"><b>经典</b><small>原版渐变</small></button>
    <button type="button" data-emby-home-bg="dynamic" aria-pressed="${mode==='dynamic'}"><b>动态</b><small>海报色调</small></button>
   </div>
@@ -449,6 +449,8 @@ function embyBindSettings(box,layer){
    const index=rail.__focusCurrent??0,img=embyFocusImage(rail,index,false);
    if(img)embyHomeTonePaint(rail,img);
   }
+  const detail=popup.firstElementChild;
+  if(detail?.__detailLayer)embyDetailToneSync(detail);
   if(!saved)toast('设备存储不可用，背景选项仅本次有效');
   else toast(mode==='dynamic'?'已启用海报色调背景':'已切换为经典背景');
  };
@@ -1344,14 +1346,14 @@ function embyHomeToneSample(img){
 }
 // Only dynamic hero tones need readable pixels. Direct artwork remains untouched;
 // a cross-origin canvas can use the existing native image bridge for a thumbnail.
-function embyHomeTonePalette(img,rail){
+function embyPosterTonePalette(img,onReady){
  if(!img?.naturalWidth||!img.naturalHeight)return null;
  const src=img.currentSrc||img.src,saved=embyHomeToneImages.get(img);
  if(saved&&saved.src===src)return saved.color;
  const result={src,color:null};embyHomeToneImages.set(img,result);
  try{result.color=embyHomeToneSample(img)}catch(error){
   const {item,kind,tag}=img.dataset||{};
-  if(error.name!=='SecurityError'||!item||!kind||!rail||!native)return null;
+  if(error.name!=='SecurityError'||!item||!kind||!onReady||!native)return null;
   result.color=undefined;
   const auth=embyAuthSeq,key=JSON.stringify([auth,item,kind,tag]);
   let job=embyHomeToneJobs.get(key);
@@ -1366,15 +1368,20 @@ function embyHomeTonePalette(img,rail){
   void job.then(color=>{
    if(auth!==embyAuthSeq||embyHomeToneImages.get(img)!==result||(img.currentSrc||img.src)!==src)return;
    result.color=color;
+   onReady();
+  });
+ }
+ return result.color;
+}
+function embyHomeTonePalette(img,rail){
+ return embyPosterTonePalette(img,()=>{
    if(!rail.isConnected||!popup.contains(rail)||embyHomeBackgroundMode()!=='dynamic')return;
    const b=embyFocusBlend;
    if(b?.rail===rail){
     const left=embyFocusImage(rail,b.left,false),right=b.mix?embyFocusImage(rail,b.right,false):left;
     if((left===img||right===img)&&!b.waiting&&!b.frame)embyHomeTonePaint(rail,left,right,b.mix);
    }else if(embyFocusImage(rail,rail.__focusCurrent??0,false)===img)embyHomeTonePaint(rail,img);
-  });
- }
- return result.color;
+ });
 }
 function embyHomeToneCapture(rail){
  return embyHomeTones.get(rail.closest('.embyStreamPage'))?.color;
@@ -2125,6 +2132,7 @@ function embyBindImages(root=popup){
    }
    else img.parentElement?.classList.add('embyImageFailed');
    if(rail)embyFocusReady(rail);
+   if(img.classList.contains('embyDetailHD'))embyDetailToneSync(img.closest?.('.embyDetail'));
   };
   if(!home){img.onerror=failed;return}
   const identity=img.dataset.choices;
@@ -2147,7 +2155,11 @@ function embyBindImages(root=popup){
    if(entryLogo)void embyDecodeEntryLogo(img,valid);
    else if(img.classList.contains('embyDetailHD')||img.classList.contains('embyDetailLogo')){
     const src=img.src;
-    const reveal=()=>{if(valid()&&src===img.src&&img.naturalWidth)img.classList.add('ready')};
+    const reveal=()=>{
+     if(!valid()||src!==img.src||!img.naturalWidth)return;
+     img.classList.add('ready');
+     if(img.classList.contains('embyDetailHD'))embyDetailToneSync(img.closest?.('.embyDetail'));
+    };
     if(img.decode)img.decode().then(reveal,reveal);else reveal();
    }
    if(img.classList.contains('embyFocusLogo'))embyRevealHomeMark(img,valid);
@@ -2976,6 +2988,27 @@ function embyEpisodeFold(layer,selected){
  return `<details class="embyFold embyEpisodeFold"><summary>${picked}<small>本集信息</small>${embyFoldArrow()}</summary>${copy?`<p class="copy embyEpisodeCopy">${escapeText(copy)}</p>`:'<p class="hint">Emby 暂未提供本集简介</p>'}${embyMediaInfoMarkup(layer,selected)}</details>`;
 }
 // Keep the decoded backdrop attached through metadata, episode and media updates.
+// Detail colors are tied to the mounted article, never to the previous list or item.
+function embyDetailToneSync(page){
+ if(!page?.__detailLayer||page!==popup.firstElementChild||!embyCurrent(page.__detailLayer)||page.__detailOwner!==embyHomeMemoryKey())return;
+ const clear=()=>{
+  page.classList.remove('embyDetailToned');
+  popup.style.removeProperty('--emby-detail-tone');
+ };
+ if(embyHomeBackgroundMode()!=='dynamic'){clear();return}
+ const hd=page.querySelector('.embyDetailHD'),still=page.querySelector('.embyDetailStill');
+ let pending=false;
+ for(const img of [hd,still]){
+  if(!img?.complete||img.hidden||!img.naturalWidth||(img===hd&&!img.classList.contains('ready')))continue;
+  const color=embyPosterTonePalette(img,()=>embyDetailToneSync(page));
+  if(color===undefined){pending=true;continue}
+  if(!color)continue;
+  const tone=`rgb(${color.map(Math.round).join(', ')})`;
+  popup.style.setProperty('--emby-detail-tone',tone);
+  page.classList.add('embyDetailToned');return;
+ }
+ if(!pending)clear();
+}
 function embyPatchDetail(layer,markup){
  if(!popup.replaceChildren||!document.createElement){popup.innerHTML=markup;return}
  const frame=document.createElement('template');frame.innerHTML=markup;
@@ -3018,7 +3051,12 @@ function embyPatchDetail(layer,markup){
   embyPlaceEntryLogo(layer.entryLogo,next.querySelector('.embyDetailLogo'),owner);
   layer.entryLogo=null;
  }
- if(layer.entryArt){next.querySelector('.embyHeroMedia').prepend(layer.entryArt);layer.entryArt=null}
+ if(layer.entryArt){
+  const still=layer.entryArt;layer.entryArt=null;
+  still.addEventListener?.('load',()=>embyDetailToneSync(next),{once:true});
+  still.addEventListener?.('error',()=>embyDetailToneSync(next),{once:true});
+  next.querySelector('.embyHeroMedia').prepend(still);
+ }
  popup.replaceChildren(next);
 }
 function embyDetailLayer(layer){
@@ -3036,6 +3074,7 @@ function embyDetailLayer(layer){
  const keepCards={key:prevCards?.getAttribute?.('data-emby-cards-key')||'',left:Number(prevCards?.scrollLeft)||0};
  embyPatchDetail(layer,`<article class="page externalPage embyDetail" aria-label="Emby 详情">${embyHeroMarkup(item,layer)}<div class="embyBody"${layer.loading?' aria-busy="true"':''}>${layer.error&&!layer.seasons?.error&&!layer.episodes?.error&&!layer.mediaInfo?.error?`<div class="embyNotice">${escapeText(layer.error)}${act('embyRetry','重试','pill')}</div>`:''}${embyPlayRow(layer,playable)}${embyPlayErrorMarkup(layer)}${embySynopsisMarkup(layer,item)}${embyServerCard(layer)}${embyCastMarkup(item)}${isSeries?embyEpisodeFold(layer,playable):''}${embyEpisodeSection(layer,playable)}${!isSeries?`<details class="embyFold embyMovieMedia"><summary>媒体信息${item.Type==='Movie'?embyFoldArrow():''}</summary>${movieMedia}</details>`:''}</div></article>`);
  embyBindImages();
+ embyDetailToneSync(popup.firstElementChild);
  const nextRange=popup.querySelector?.('.embyRangeRow');
  if(nextRange){if(keepRange.key&&nextRange.getAttribute('data-emby-range-row')===keepRange.key)nextRange.scrollLeft=keepRange.left;embyRevealRow(nextRange,nextRange.querySelector('.embyRange.pending')||nextRange.querySelector('.embyRange.current'))}
  const nextCards=popup.querySelector?.('.embyEpCards');

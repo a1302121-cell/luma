@@ -438,6 +438,9 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
  --emby-portrait-fade:linear-gradient(#000 60%,#000d 70%,#0005 84%,transparent calc(100% - 44px));
  --emby-portrait-shade:linear-gradient(180deg,#070c184d,transparent 25%,transparent 55%,#070c184d 72%,#070c1866 84%,transparent);
 }
+/* Let the existing poster mask fade into the detail tone, including the body and wide-screen gutters. */
+#overlay.embySurface:not(.embyFocusMoving):has(>article.embyDetailToned[aria-label="Emby 详情"]),
+#overlay:not(.embyFocusMoving)>article.embyDetailToned[aria-label="Emby 详情"]{background:var(--emby-detail-tone)}
 .embyStreamPage .embyHomeHero{position:relative;margin-top:calc(-58px - env(safe-area-inset-top,0px));height:var(--emby-portrait-height);margin-bottom:3px;isolation:isolate}
 .embyStreamPage .embyFocusRail,.embyStreamPage .embyShelfScroll{display:flex;width:100%;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
 /* Native snap and hit targets stay on the rail; captions and canvas share a sample. */

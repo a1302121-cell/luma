@@ -806,6 +806,32 @@ test('Emby 动态整页底色随实际像素、轮播进度和模式更新',()=>
   assert.deepEqual(plain(result),{out:[['rgb(121, 59, 47)',true],['rgb(82, 75, 86)',true],['rgb(82, 75, 86)',true],['rgb(43, 90, 125)',true],['rgb(43, 90, 125)',true],[null,false],[null,false],[null,false],[null,false]],reads:4});
 });
 
+test('Emby 详情共享背景设置，只取当前页已显示的海报并可回退',()=>{
+  const p=page();
+  const result=p.run(`(()=>{
+   let mode='dynamic',drawn,hd=null,still=null;
+   localStorage.getItem=()=>mode;
+   const layer={kind:'embyDetail'};layers=[layer];
+   const tone=new Map(),classes=new Set(),out=[];
+   popup.style={setProperty:(k,v)=>tone.set(k,v),removeProperty:k=>tone.delete(k)};
+   const detail={__detailLayer:layer,__detailOwner:embyHomeMemoryKey(),querySelector:s=>s==='.embyDetailHD'?hd:still,
+    classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)}};
+   popup.firstElementChild=detail;
+   const art=(px,ready=true)=>({px,naturalWidth:820,naturalHeight:1228,complete:true,classList:{contains:()=>ready}});
+   document.createElement=()=>({getContext:()=>({drawImage(i){drawn=i},getImageData(){return {data:drawn.px}}})});
+   const log=(target=detail)=>{embyDetailToneSync(target);out.push([tone.get('--emby-detail-tone')||null,classes.has('embyDetailToned')])};
+   log();
+   still=art([203,118,101,255]);hd=art([102,166,214,255],false);log();
+   hd.classList.contains=()=>true;log();
+   const stale={...detail,querySelector:()=>still};log(stale);
+   mode='static';log();
+   mode='dynamic';hd=null;still.hidden=true;log();
+   return out;
+  })()`);
+  assert.deepEqual(plain(result),[[null,false],['rgb(121, 59, 47)',true],['rgb(43, 90, 125)',true],['rgb(43, 90, 125)',true],[null,false],[null,false]]);
+  assert.match(read('look.css'),/#overlay:not\(\.embyFocusMoving\)>article\.embyDetailToned[^{}]+\{background:var\(--emby-detail-tone\)\}/);
+});
+
 test('进度只认 emby 会话，秒数有效并保留兼容接口',async()=>{
   const p=page();p.context.embyReportProgress('emby:m1',321.5,false);await flush();
   const m=last(p,'embyProgress');assert.equal(m.itemId,'m1');assert.equal(m.seconds,321.5);assert.equal(m.played,false);
