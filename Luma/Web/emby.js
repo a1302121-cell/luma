@@ -444,10 +444,10 @@ function embyBindSettings(box,layer){
   let saved=true;try{localStorage.setItem(EMBY_HOME_BACKGROUND_KEY,mode)}catch(_){saved=false}
   for(const option of box.querySelectorAll?.('[data-emby-home-bg]')||[])option.setAttribute('aria-pressed',String(option.dataset.embyHomeBg===mode));
   const page=popup.querySelector?.('.embyStreamPage'),rail=page?.querySelector('.embyFocusRail');
-  if(mode==='static')embyHomeBackdropRemove(page);
+  if(mode==='static')embyHomeToneClear(page);
   else if(rail){
    const index=rail.__focusCurrent??0,img=embyFocusImage(rail,index,false);
-   if(img)embyHomeBackdropPaint(rail,img);
+   if(img)embyHomeTonePaint(rail,img);
   }
   if(!saved)toast('设备存储不可用，背景选项仅本次有效');
   else toast(mode==='dynamic'?'已启用海报色调背景':'已切换为经典背景');
@@ -1316,58 +1316,82 @@ function embyFocusDraw(canvas,img,opacity=1){
  ctx.drawImage(img,(w-width)/2,0,width,img.naturalHeight*scale);
  ctx.globalAlpha=1;return ctx;
 }
-let embyBackdropPalettes=new WeakMap();
-function embyHomeBackdropRemove(page){page?.classList.remove('embyHomeBackdropPage');page?.querySelector(':scope > .embyHomeBackdrop')?.remove()}
-function embyHomeBackdropNode(rail){
- const page=rail?.closest('.embyStreamPage');if(!page)return null;
- let node=page.querySelector(':scope > .embyHomeBackdrop');
- if(node)return node;
- page.classList.add('embyHomeBackdropPage');
- node=document.createElement('div');node.className='embyHomeBackdrop';node.setAttribute('aria-hidden','true');
- const art=document.createElement('canvas');art.className='embyHomeBackdropArt';
- const color=document.createElement('div');color.className='embyHomeBackdropColor';
- const shade=document.createElement('div');shade.className='embyHomeBackdropShade';
- node.append(art,color,shade);page.prepend(node);return node;
+// Sample the same real poster as the rail, then paint the page itself.
+const embyHomeTones=new WeakMap(),embyHomeToneImages=new WeakMap(),embyHomeToneJobs=new Map();
+function embyHomeToneClear(page){
+ page?.classList.remove('embyHomeToned');page?.style.removeProperty('--emby-home-tone');
+ if(page)embyHomeTones.delete(page);
 }
-function embyHomeBackdropPalette(img){
- if(embyBackdropPalettes.has(img))return embyBackdropPalettes.get(img);
- let color=[32,39,53];
- try{
-  const cv=document.createElement('canvas');cv.width=30;cv.height=20;
-  const ctx=cv.getContext('2d',{willReadFrequently:true});
-  ctx.drawImage(img,0,img.naturalHeight*.5,img.naturalWidth,img.naturalHeight*.5,0,0,30,20);
-  const data=ctx.getImageData(0,0,30,20).data;let r=0,g=0,b=0,n=0;
-  for(let i=0;i<data.length;i+=4){const y=.2126*data[i]+.7152*data[i+1]+.0722*data[i+2];if(data[i+3]<200||y<12||y>246)continue;r+=data[i];g+=data[i+1];b+=data[i+2];n++}
-  if(n){const avg=[r/n,g/n,b/n],l=.2126*avg[0]+.7152*avg[1]+.0722*avg[2],base=Math.max(24,Math.min(66,l*.48));color=avg.map(v=>Math.max(18,Math.min(102,base+(v-l)*.34)))}
- }catch(_){/* Keep the established safe dark background. */}
- embyBackdropPalettes.set(img,color);return color;
+function embyHomeToneSample(img){
+ let color=null;
+ {
+  const cv=document.createElement('canvas');cv.width=cv.height=32;
+  const ctx=cv.getContext('2d',{willReadFrequently:true}),top=Math.floor(img.naturalHeight*.47);
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(img,0,top,img.naturalWidth,img.naturalHeight-top,0,0,32,32);
+  const data=ctx.getImageData(0,0,32,32).data;let r=0,g=0,b=0,n=0;
+  for(let i=0;i<data.length;i+=4){
+   const y=.2126*data[i]+.7152*data[i+1]+.0722*data[i+2];
+   if(data[i+3]<200||y<=12||y>=245)continue;
+   r+=data[i];g+=data[i+1];b+=data[i+2];n++;
+  }
+  if(n){
+   const avg=[r/n,g/n,b/n],y=.2126*avg[0]+.7152*avg[1]+.0722*avg[2],level=Math.min(91,Math.max(39,y*.53));
+   color=avg.map(v=>Math.max(15,Math.min(160,level+(v-y)*.73)));
+  }
+ }
+ return color;
 }
-function embyHomeBackdropCapture(rail){
- const page=rail?.closest('.embyStreamPage'),cv=page?.querySelector(':scope > .embyHomeBackdrop canvas');
- if(!cv?.width||!page)return null;
- const copy=document.createElement('canvas');copy.width=cv.width;copy.height=cv.height;
- try{copy.getContext('2d').drawImage(cv,0,0)}catch(_){return null}
- return {cv:copy,color:(page.querySelector(':scope > .embyHomeBackdrop')?.dataset.color||'32 39 53').split(' ').map(Number)};
+// Only dynamic hero tones need readable pixels. Direct artwork remains untouched;
+// a cross-origin canvas can use the existing native image bridge for a thumbnail.
+function embyHomeTonePalette(img,rail){
+ if(!img?.naturalWidth||!img.naturalHeight)return null;
+ const src=img.currentSrc||img.src,saved=embyHomeToneImages.get(img);
+ if(saved&&saved.src===src)return saved.color;
+ const result={src,color:null};embyHomeToneImages.set(img,result);
+ try{result.color=embyHomeToneSample(img)}catch(error){
+  const {item,kind,tag}=img.dataset||{};
+  if(error.name!=='SecurityError'||!item||!kind||!rail||!native)return null;
+  result.color=undefined;
+  const auth=embyAuthSeq,key=JSON.stringify([auth,item,kind,tag]);
+  let job=embyHomeToneJobs.get(key);
+  if(!job){
+   job=embyBridge('embyImage',{itemId:item,imageKind:kind,tag,width:128}).then(async reply=>{
+    if(auth!==embyAuthSeq||!reply?.ok||!reply.data||!/^image\/[a-z0-9.+-]+$/i.test(reply.mime))return null;
+    const thumb=await embyDecodeImage({priority:1},`data:${reply.mime};base64,${reply.data}`);
+    return thumb?embyHomeToneSample(thumb):null;
+   }).catch(()=>null).finally(()=>embyHomeToneJobs.delete(key));
+   embyHomeToneJobs.set(key,job);
+  }
+  void job.then(color=>{
+   if(auth!==embyAuthSeq||embyHomeToneImages.get(img)!==result||(img.currentSrc||img.src)!==src)return;
+   result.color=color;
+   if(!rail.isConnected||!popup.contains(rail)||embyHomeBackgroundMode()!=='dynamic')return;
+   const b=embyFocusBlend;
+   if(b?.rail===rail){
+    const left=embyFocusImage(rail,b.left,false),right=b.mix?embyFocusImage(rail,b.right,false):left;
+    if((left===img||right===img)&&!b.waiting&&!b.frame)embyHomeTonePaint(rail,left,right,b.mix);
+   }else if(embyFocusImage(rail,rail.__focusCurrent??0,false)===img)embyHomeTonePaint(rail,img);
+  });
+ }
+ return result.color;
 }
-function embyHomeBackdropPaint(rail,left,right=left,mix=0,from=null,progress=1){
+function embyHomeToneCapture(rail){
+ return embyHomeTones.get(rail.closest('.embyStreamPage'))?.color;
+}
+function embyHomeTonePaint(rail,left,right=left,mix=0,from=null,progress=1){
  if(embyHomeBackgroundMode()!=='dynamic')return;
- if(!left?.naturalWidth||!right?.naturalWidth)return;
- const node=embyHomeBackdropNode(rail),cv=node?.querySelector('canvas');
- if(!cv)return;
- node.dataset.active='true';
- const vw=Math.max(1,window.innerWidth||rail.clientWidth),vh=Math.max(1,window.innerHeight||rail.clientHeight),w=Math.max(1,Math.min(160,Math.round(vw/3))),h=Math.max(1,Math.round(w*vh/vw));
- if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
- const ctx=cv.getContext('2d',{alpha:false}),draw=(img,alpha)=>{
-  const scale=Math.max(w/img.naturalWidth,h/img.naturalHeight),iw=img.naturalWidth*scale,ih=img.naturalHeight*scale;
-  ctx.globalAlpha=alpha;ctx.drawImage(img,(w-iw)/2,0,iw,ih);ctx.globalAlpha=1;
- };
- draw(left,1);if(mix)draw(right,mix);
- const a=embyHomeBackdropPalette(left),b=mix?embyHomeBackdropPalette(right):a;
- const t=Math.max(0,Math.min(1,progress)),ease=t*t*(3-2*t);
- if(from&&ease<1){ctx.globalAlpha=1-ease;ctx.drawImage(from.cv,0,0,w,h);ctx.globalAlpha=1}
- const color=a.map((v,i)=>{const target=v+(b[i]-v)*mix;return from?from.color[i]+(target-from.color[i])*ease:target});
- node.dataset.color=color.map(v=>v.toFixed(2)).join(' ');
- node.style.setProperty('--emby-home-bg-rgb',node.dataset.color);
+ const page=rail?.closest('.embyStreamPage');if(!page)return;
+ const a=embyHomeTonePalette(left,rail),b=mix?embyHomeTonePalette(right,rail):a;
+ if(a===undefined||b===undefined)return; // Cross-origin sampling is still pending.
+ if(!a&&!b||!a&&mix===0||!b&&mix===1){embyHomeToneClear(page);return}
+ if(!a||!b)return; // Preserve the last good tone while swiping past unavailable artwork.
+ const color=a.map((v,i)=>{const target=v+(b[i]-v)*mix;return from?from[i]+(target-from[i])*progress:target});
+ const css=`rgb(${color.map(Math.round).join(', ')})`;
+ if(embyHomeTones.get(page)?.css!==css){
+  page.style.setProperty('--emby-home-tone',css);page.classList.add('embyHomeToned');
+ }
+ embyHomeTones.set(page,{color,css});
 }
 function embyFocusStopFade(b){
  if(b.frame)cancelAnimationFrame(b.frame);
@@ -1383,7 +1407,10 @@ function embyFocusImage(rail,i,retain=true){
 }
 function embyFocusPaint(b){
  const left=embyFocusImage(b.rail,b.left),right=b.mix?embyFocusImage(b.rail,b.right):left;
- if(left===null||right===null){embyHomeBackdropRemove(b.rail.closest('.embyStreamPage'));embyFocusUnpin();return}
+ if(left===null||right===null){
+  if((left===null&&b.mix===0)||(right===null&&b.mix===1))embyHomeToneClear(b.rail.closest('.embyStreamPage'));
+  embyFocusUnpin();return
+ }
  if(!left||!right){b.waiting=true;return}
  const late=b.waiting;b.waiting=false;
  function draw(){
@@ -1391,10 +1418,10 @@ function embyFocusPaint(b){
   if(b.mix)embyFocusDraw(b.view,right,b.mix);
   return ctx;
  }
- if(!late){draw();embyHomeBackdropPaint(b.rail,left,right,b.mix);return}
+ if(!late){draw();embyHomeTonePaint(b.rail,left,right,b.mix);return}
  // A late image may arrive after the swipe has stopped. Blend from the last
  // visible pixels. Any further rail movement immediately takes control again.
- const from=b.from=document.createElement('canvas'),backdrop=embyHomeBackdropCapture(b.rail);
+ const from=b.from=document.createElement('canvas'),backdrop=embyHomeToneCapture(b.rail);
  from.width=b.view.width;from.height=b.view.height;
  from.getContext('2d',{alpha:false}).drawImage(b.view,0,0);
  let start;
@@ -1405,7 +1432,7 @@ function embyFocusPaint(b){
   const t=Math.min(1,(now-start)/EMBY_FOCUS_LATE_MS);
   try{
    const blend=t*t*(3-2*t),ctx=draw();ctx.globalAlpha=1-blend;ctx.drawImage(from,0,0);ctx.globalAlpha=1;
-   embyHomeBackdropPaint(b.rail,left,right,b.mix,backdrop,blend);
+   embyHomeTonePaint(b.rail,left,right,b.mix,backdrop,blend);
   }catch(_){embyFocusUnpin();return}
   b.frame=t<1?requestAnimationFrame(tick):0;
   if(!b.frame)embyFocusStopFade(b);
@@ -1414,7 +1441,7 @@ function embyFocusPaint(b){
 }
 function embyFocusReady(rail,img){
  const b=embyFocusBlend;
- if(embyHomeBackgroundMode()==='dynamic'&&img===rail.children[rail.__focusCurrent]?.querySelector('.embyFocusArt'))embyHomeBackdropPaint(rail,img);
+ if((!b||b.rail!==rail)&&img===rail.children[rail.__focusCurrent||0]?.querySelector('.embyFocusArt'))embyHomeTonePaint(rail,img);
  if(!b&&img===rail.children[rail.__focusCurrent]?.querySelector('.embyFocusArt'))rail.__focusPrime?.(true);
  rail.__focusIdle?.();
  if(!b||b.rail!==rail||!b.waiting)return;
@@ -1424,7 +1451,11 @@ function embyFocusReady(rail,img){
 function embyFocusTrack(layer,rail,left,right,mix,initial=false,reveal=false){
  let b=embyFocusBlend;
  if(!rail.clientHeight||!embyCurrent(layer)||!popup.contains?.(rail))return;
- if(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){embyFocusUnpin(layer);return}
+ if(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){
+  const img=embyFocusImage(rail,mix>=.5?right:left,false);
+  if(img)embyHomeTonePaint(rail,img);else if(img===null)embyHomeToneClear(rail.closest('.embyStreamPage'));
+  embyFocusUnpin(layer);return
+ }
  const preview=rail.querySelector('.embyPreview');
  // On initial load leave the cached preview and its tap target in charge
  // until their normal fade ends. Only an actual swipe may finish it early.
@@ -1469,7 +1500,7 @@ function embyFocusBind(layer,restored=false){
  if(!rail?.clientWidth||!rail.children.length)return;
  if(embyHomeBackgroundMode()==='dynamic'){
   const img=embyFocusImage(rail,layer.focusIndex,false);
-  if(img)embyHomeBackdropPaint(rail,img);
+  if(img)embyHomeTonePaint(rail,img);
  }
  if(rail.__focusBound){
   if(restored||!embyFocusAuto)rail.__focusRestore?.();else rail.__focusIdle?.();

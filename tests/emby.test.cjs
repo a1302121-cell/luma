@@ -768,11 +768,40 @@ test('登录表单空密码兼容，密码提交后不留 DOM，返回状态白�
   assert.match(p.context.embyLoginForm(),/data-emby-home-bg="dynamic"/);
   assert.equal(p.run('EMBY_HOME_BACKGROUND_KEY'),'luma.embyHomeBackground');
   const bgJs=read('emby.js'),bgCss=read('look.css');
-  assert.match(bgJs,/page\.classList\.add\('embyHomeBackdropPage'\)/);
-  assert.match(bgJs,/page\.prepend\(node\)/);
-  assert.match(bgJs,/window\.innerHeight\|\|rail\.clientHeight/);
-  assert.match(bgCss,/\.embyStreamPage\.embyHomeBackdropPage\{isolation:isolate;background:transparent\}/);
-  assert.match(bgCss,/\.embyStreamPage \.embyHomeBackdrop\{position:fixed;inset:0;/);
+  assert.match(bgJs,/page\.style\.setProperty\('--emby-home-tone',css\)/);
+  assert.match(bgCss,/#overlay \.page\.embyStreamPage\{[^}]+background-color:var\(--emby-home-tone,transparent\)/);
+  assert.doesNotMatch(bgCss,/embyHomeBackdrop/);
+});
+
+test('Emby 动态整页底色随实际像素、轮播进度和模式更新',()=>{
+  const p=page();
+  const result=p.run(`(()=>{
+   let mode='dynamic',drawn,reads=0;
+   localStorage.getItem=()=>mode;
+   const warm={naturalWidth:820,naturalHeight:1228,px:[203,118,101,255]};
+   const cool={naturalWidth:820,naturalHeight:1169,px:[102,166,214,255]};
+   const black={naturalWidth:1,naturalHeight:1,px:[0,0,0,255]};
+   const broken={naturalWidth:1,naturalHeight:1};
+   document.createElement=()=>({getContext:()=>({drawImage(i){drawn=i},getImageData(){
+    reads++;if(!drawn.px)throw new Error('unreadable');return {data:drawn.px};
+   }})});
+   const style=new Map(),classes=new Set(),out=[];
+   const root={style:{setProperty:(k,v)=>style.set(k,v),removeProperty:k=>style.delete(k)},classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)}};
+   const rail={closest:s=>s==='.embyStreamPage'?root:null};
+   const log=()=>out.push([style.get('--emby-home-tone')||null,classes.has('embyHomeToned')]);
+   embyHomeTonePaint(rail,warm);log();
+   const capture=embyHomeToneCapture(rail);
+   embyHomeTonePaint(rail,warm,cool,.5);log();
+   embyHomeTonePaint(rail,cool,cool,0,capture,.5);log();
+   embyHomeTonePaint(rail,cool);log();
+   embyHomeTonePaint(rail,cool,broken,.5);log();
+   embyHomeTonePaint(rail,broken);log();
+   embyHomeTonePaint(rail,black);log();
+   mode='static';embyHomeTonePaint(rail,warm);log();
+   mode='dynamic';embyHomeTonePaint(rail,warm);embyHomeToneClear(root);log();
+   return {out,reads};
+  })()`);
+  assert.deepEqual(plain(result),{out:[['rgb(121, 59, 47)',true],['rgb(82, 75, 86)',true],['rgb(82, 75, 86)',true],['rgb(43, 90, 125)',true],['rgb(43, 90, 125)',true],[null,false],[null,false],[null,false],[null,false]],reads:4});
 });
 
 test('进度只认 emby 会话，秒数有效并保留兼容接口',async()=>{

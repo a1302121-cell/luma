@@ -229,13 +229,6 @@ body:has(> #overlay.embySurface:not([hidden])) > :is(#main,#nav){visibility:hidd
 .embyHomeLookOptions button small{font-size:var(--ds-font-micro);font-weight:var(--ds-weight-body);color:var(--ds-text-3)}
 .embyHomeLookOptions button[aria-pressed=true] small{color:var(--ds-text-2)}
 .embyStreamPage .embyHomeHero{position:relative;margin-top:calc(-58px - env(safe-area-inset-top,0px));height:var(--emby-portrait-height);margin-bottom:3px;isolation:isolate}
-.embyStreamPage.embyHomeBackdropPage{isolation:isolate;background:transparent}
-.embyStreamPage .embyHomeBackdrop{position:fixed;inset:0;height:auto;z-index:-1;overflow:hidden;overflow:clip;pointer-events:none;visibility:hidden;opacity:0;-webkit-mask-image:none;mask-image:none;--emby-home-bg-rgb:32 39 53}
-.embyStreamPage .embyHomeBackdropArt,.embyStreamPage .embyHomeBackdropColor,.embyStreamPage .embyHomeBackdropShade{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.embyStreamPage .embyHomeBackdropArt{transform:scale(1.16);filter:blur(33px) saturate(.66) brightness(.72)}
-.embyStreamPage .embyHomeBackdropColor{background:radial-gradient(ellipse 115% 62% at 50% 52%,rgb(var(--emby-home-bg-rgb) / .93) 0%,rgb(var(--emby-home-bg-rgb) / .82) 52%,rgb(var(--emby-home-bg-rgb) / .31) 100%),linear-gradient(to bottom,rgb(var(--emby-home-bg-rgb) / .32),rgb(var(--emby-home-bg-rgb) / .83))}
-.embyStreamPage .embyHomeBackdropShade{background:linear-gradient(to bottom,#070c18a6 0%,#070c1824 17%,transparent 44%,#070c180d 61%,#070c1853 83%,#070c18da 100%)}
-.embyStreamPage .embyHomeBackdrop[data-active=true]{visibility:visible;opacity:1}
 
 /* Emby 分类与独立详情。全部限定在 Emby 容器中，不改变 TMDB / Jellyfin 布局。 */
 .embyPage .grid .tile small{line-height:1.5;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -431,7 +424,7 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
     linear-gradient(180deg,#0a1122 0%,#070c18 48%,#060a14 100%);
   background-attachment:scroll;
 }
-.embyDetailUnderlay .page.embyStreamPage,.embyCatalogHomeSurface .page.embyStreamPage,#overlay .page.embyStreamPage{--pad:clamp(14px,4.1vw,28px);--stream:var(--ds-page);position:relative;max-width:none;min-height:100%;width:100%;margin:0;padding:0 0 calc(12px + var(--b));background:transparent;color:#fafafa}
+.embyDetailUnderlay .page.embyStreamPage,.embyCatalogHomeSurface .page.embyStreamPage,#overlay .page.embyStreamPage{--pad:clamp(14px,4.1vw,28px);--stream:var(--ds-page);position:relative;max-width:none;min-height:100%;width:100%;margin:0;padding:0 0 calc(12px + var(--b));background-color:var(--emby-home-tone,transparent);color:#fafafa}
 .embyStreamPage .embyHomeIntro{position:sticky;z-index:5;top:0;padding:calc(env(safe-area-inset-top,0px) + 6px) var(--pad) 8px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:linear-gradient(180deg,#08090dc9,transparent);pointer-events:none}
 .embyStreamPage .embyHomeIntro>*{background:#1e20287d;color:#fff;border:1px solid #ffffff38;box-shadow:0 2px 9px #0002;border-radius:32px;backdrop-filter:blur(20px) saturate(1.3);-webkit-backdrop-filter:blur(20px) saturate(1.3);pointer-events:auto;display:flex;align-items:center;justify-content:center;height:44px}
 .embyHomeIntro .embyServerBadge{min-width:0;max-width:calc(100% - 108px);gap:6px;padding:0 14px 0 9px}
@@ -515,6 +508,9 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 .embyStreamPage .embyFocusSlide:active{opacity:.96;transform:none}
 
 .embyStreamPage .embyHomeIntro:before{content:'';position:absolute;inset:0 0 -14px;z-index:-1;background:radial-gradient(430px 245px at -14% 145px,rgba(255,126,107,.17),transparent 78%),radial-gradient(620px 420px at 92% -50px,rgba(143,140,255,.29),transparent 62%),linear-gradient(rgba(10,17,34,.77),rgba(10,17,34,.55));-webkit-backdrop-filter:blur(22px) saturate(135%);backdrop-filter:blur(22px) saturate(135%);-webkit-mask-image:linear-gradient(black 0 77%,transparent);opacity:var(--glass,0);pointer-events:none}
+/* The tone belongs to the retained home page, including its list and safe areas. */
+.embyStreamPage.embyHomeToned .embyHomeIntro{background:linear-gradient(#0005,transparent)}
+.embyStreamPage.embyHomeToned .embyHomeIntro:before{background:linear-gradient(rgb(0 0 0 / .25),transparent),var(--emby-home-tone)}
 .embyStreamPage .embyShelfNote{font-size:13px;line-height:1.45;color:#ffffff96;padding:0 var(--pad) 18px;overflow-wrap:anywhere}
 .embyStreamPage [data-shelf="resume"] .embyHomeTile>.poster{aspect-ratio:16/9}
 
