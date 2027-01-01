@@ -775,6 +775,15 @@ test('登录表单空密码兼容，密码提交后不留 DOM，返回状态白�
   assert.doesNotMatch(bgCss,/embyHomeBackdrop/);
 });
 
+test('首页预览缓存复用海报色调，冷启动不先露固定渐变',()=>{
+ const js=read('emby.js'),css=read('look.css');
+ assert.match(js,/tone=embyHomeToneSample\(source\)/);
+ assert.match(js,/embyHomeToneApply\(page,row\.tone\)/);
+ assert.match(js,/\(!\('tone' in row\)\|\|\(Array\.isArray\(row\.tone\).*row\.tone\.every/);
+ assert.match(js,/if\(!row\.tone&&embyHomeBackgroundMode\(\)==='dynamic'\)embyHomeToneApply\(page,embyHomeToneSample\(art\)\)/);
+ assert.match(css,/transition:background-color 240ms ease/);
+});
+
 test('Emby 动态整页底色随实际像素、轮播进度和模式更新',()=>{
   const p=page();
   const result=p.run(`(()=>{

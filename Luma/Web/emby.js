@@ -143,7 +143,8 @@ function embyPreviewRead(){
   if(row.portrait===true&&card&&typeof card.Id==='string'&&card.Id&&card.Id.length<=512&&
    ['Movie','Episode','Series','MusicVideo','Video'].includes(card.Type)&&
    typeof card.Name==='string'&&card.Name&&card.Name.length<=1024&&typeof card.meta==='string'&&card.meta.length<=2048&&
-   row.owner===owner&&age>=0&&age<86400000&&typeof row.src==='string'&&row.src.length<800000&&/^data:image\/jpeg;base64,[a-z0-9+/]+=*$/i.test(row.src))return row;
+   row.owner===owner&&age>=0&&age<86400000&&typeof row.src==='string'&&row.src.length<800000&&/^data:image\/jpeg;base64,[a-z0-9+/]+=*$/i.test(row.src)&&
+   (!('tone' in row)||(Array.isArray(row.tone)&&row.tone.length===3&&row.tone.every(v=>Number.isFinite(v)&&v>=15&&v<=160))))return row;
  }catch(_){}
  embyPreviewClear();return null;
 }
@@ -165,8 +166,8 @@ async function embyPreviewSave(img,owner,auth){
   const canvas=document.createElement('canvas'),scale=Math.min(1,720/source.naturalWidth,960/source.naturalHeight);
   canvas.width=Math.max(1,Math.round(source.naturalWidth*scale));canvas.height=Math.max(1,Math.round(source.naturalHeight*scale));
   canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);
-  const src=canvas.toDataURL('image/jpeg',.8);
-  if(src.length<800000&&src.startsWith('data:image/jpeg;base64,'))localStorage.setItem(embyPreviewSlot,JSON.stringify({owner,at:Date.now(),src,card,portrait:true}));
+  const src=canvas.toDataURL('image/jpeg',.8),tone=embyHomeToneSample(source);
+  if(src.length<800000&&src.startsWith('data:image/jpeg;base64,'))localStorage.setItem(embyPreviewSlot,JSON.stringify({owner,at:Date.now(),src,card,portrait:true,...(tone?{tone}:{})}));
  }catch(_){} // Storage quota / decode errors must never affect the live hero.
 }
 // Carry the decoded JPEG, not the old button or its click handler, across home renders.
@@ -182,6 +183,7 @@ function embyPreviewAttach(layer,previous){
  const {Id,Name,Type,meta,rating}=row.card;
  const skeleton=host.matches('.embyHomeHeroSkeleton'),action='embyItem:'+encodeURIComponent(Id);
  const original=host.dataset.act,label=host.getAttribute('aria-label'),same=original===action;
+ const page=host.closest?.('.embyStreamPage');if(row.tone)embyHomeToneApply(page,row.tone);
  const reuse=previous&&previous.src===row.src&&layer.previewOwner===row.owner&&layer.previewItem?.Id===Id;
  const preview=document.createElement(skeleton?'button':'span'),art=reuse?previous:new Image();
  art.__previewLayer=layer;art.__previewAuth=embyAuthSeq;
@@ -258,6 +260,7 @@ function embyPreviewAttach(layer,previous){
   if(art.__previewAuth!==embyAuthSeq||row.owner!==embyHomeMemoryKey()){preview.__drop();return}
   if(skeleton)host.removeAttribute('aria-hidden');
   layer.previewItem={Id,Name,Type};layer.previewOwner=row.owner;
+  if(!row.tone&&embyHomeBackgroundMode()==='dynamic')embyHomeToneApply(page,embyHomeToneSample(art));
   target.dataset.act=action;target.setAttribute('aria-label',Name);
   // A transient :has(.embyPreview) alone would restart the section animation on removal.
   host.closest('.embyHomeContentArrive')?.classList.remove('embyHomeContentArrive');
@@ -1324,6 +1327,12 @@ function embyHomeToneClear(page){
  page?.classList.remove('embyHomeToned');page?.style.removeProperty('--emby-home-tone');
  if(page)embyHomeTones.delete(page);
 }
+function embyHomeToneApply(page,color){
+ if(!page||embyHomeBackgroundMode()!=='dynamic'||!Array.isArray(color)||color.length!==3||!color.every(v=>Number.isFinite(v)&&v>=15&&v<=160))return false;
+ const css=`rgb(${color.map(Math.round).join(', ')})`;
+ if(embyHomeTones.get(page)?.css!==css){page.style.setProperty('--emby-home-tone',css);page.classList.add('embyHomeToned')}
+ embyHomeTones.set(page,{color:[...color],css});return true;
+}
 function embyHomeToneSample(img){
  let color=null;
  {
@@ -1402,11 +1411,7 @@ function embyHomeTonePaint(rail,left,right=left,mix=0,from=null,progress=1){
  if(!a&&!b||!a&&mix===0||!b&&mix===1){embyHomeToneClear(page);return}
  if(!a||!b)return; // Preserve the last good tone while swiping past unavailable artwork.
  const color=a.map((v,i)=>{const target=v+(b[i]-v)*mix;return from?from[i]+(target-from[i])*progress:target});
- const css=`rgb(${color.map(Math.round).join(', ')})`;
- if(embyHomeTones.get(page)?.css!==css){
-  page.style.setProperty('--emby-home-tone',css);page.classList.add('embyHomeToned');
- }
- embyHomeTones.set(page,{color,css});
+ embyHomeToneApply(page,color);
 }
 function embyFocusStopFade(b){
  if(b.frame)cancelAnimationFrame(b.frame);
