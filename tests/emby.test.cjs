@@ -1268,7 +1268,7 @@ test('Emby 顶部换片：首图就绪即固定；拖动、反向与落位复用
  assert.ok(copies.every((copy,i)=>copy.parentElement===rail.children[i]&&copy.style.transform===''));
  c.matchMedia=()=>({matches:true});events.touchstart();drag(180);events.touchcancel({touches:[]});events.scrollend();assert.equal(p.run('embyFocusBlend'),null);
 });
-test('Emby 电影与剧集详情统一右滑、模糊退场和已解码海报清晰过渡',()=>{
+test('Emby 电影与剧集详情统一右滑，已解码海报透明度显影',()=>{
   const source=read('emby.js'),app=read('app.js'),look=read('look.css'),tidal=read('tidal.css');
   assert.match(source,/\.embyStreamPage,\.embyCatalog/);
   assert.match(source,/page\.__embySearchLayer!==parent\|\|!embySearchOwned\(parent\)/);
@@ -1281,6 +1281,7 @@ test('Emby 电影与剧集详情统一右滑、模糊退场和已解码海报清
   assert.doesNotMatch(look,/embyDetailArrive|embyLibraryExit/);
   assert.match(look,/@media\(prefers-reduced-motion:no-preference\)/);
   assert.match(tidal,/embyDetailHD\.ready\{animation:embyHDResolve \.74s/);
+  assert.match(tidal,/\.embyHeroMedia \.embyDetailStill:not\(\.embyFocusStill\)\+img\.embyDetailHD\.ready\{animation:none\}/);
   assert.match(tidal,/transition:opacity \.74s ease-out/);
 });
 test('Emby 初始排序：全部手选时跳过请求，账号切换丢弃迟到响应',async()=>{
@@ -1853,7 +1854,7 @@ test('首页片名等实际节点解码后交接一次，动画结束不留重�
  for(const [i,fx] of effects.entries()){
   assert.equal(fx.timing.duration,360);assert.equal(fx.frames[0].opacity,1-i);assert.equal(fx.frames.at(-1).opacity,i);
  }
- assert.deepEqual(Array.from(effects[0].frames,fx=>[fx.opacity,fx.filter]),[[1,'none'],[.86,'blur(.4px)'],[.34,'blur(1.6px)'],[0,'blur(2px)'],[0,'blur(2px)']]);
+ assert.deepEqual(Array.from(effects[0].frames,fx=>[fx.opacity,fx.filter,fx.offset]),[[1,'none',undefined],[.72,'blur(.4px)',.15],[.16,'blur(1.6px)',.32],[0,'blur(2px)',.44],[0,'blur(2px)',undefined]]);
  assert.deepEqual(Array.from(effects[1].frames,fx=>[fx.opacity,fx.offset]),[[0,undefined],[0,.25],[.34,.4],[.71,.55],[.94,.78],[1,undefined]]);
  f.show();await f.settle();assert.equal(effects.length,2);
  effects[1].onfinish();effects[1].oncancel();assert.ok(effects.every(fx=>fx.cancelled));

@@ -1972,11 +1972,11 @@ function embyRevealHomeMark(img,valid){
   };
   img.__homeMark=finish;
   try{
-   // Match the detail title's soft exit. Blur only the outgoing text so
-   // a large wordmark and a short fallback don't read as two titles.
+   // Fade the fallback text out before the decoded wordmark becomes legible.
+   // Keep the overall 360 ms handoff, but shorten the readable overlap.
    const time={duration:360,easing:'linear'};
-   outgoing=text.animate([{opacity:1,filter:'none'},{opacity:.86,filter:'blur(.4px)',offset:.2},
-    {opacity:.34,filter:'blur(1.6px)',offset:.4},{opacity:0,filter:'blur(2px)',offset:.55},{opacity:0,filter:'blur(2px)'}],time);
+   outgoing=text.animate([{opacity:1,filter:'none'},{opacity:.72,filter:'blur(.4px)',offset:.15},
+    {opacity:.16,filter:'blur(1.6px)',offset:.32},{opacity:0,filter:'blur(2px)',offset:.44},{opacity:0,filter:'blur(2px)'}],time);
    incoming=img.animate([{opacity:0},{opacity:0,offset:.25},{opacity:.34,offset:.4},
     {opacity:.71,offset:.55},{opacity:.94,offset:.78},{opacity:1}],time);
    incoming.onfinish=incoming.oncancel=finish;

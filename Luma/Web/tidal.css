@@ -1387,6 +1387,8 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 @media(prefers-reduced-motion:no-preference){
  .embyHeroMedia img.embyDetailHD.ready{animation:embyHDResolve .74s ease-out}
  .embyHeroMedia .embyFocusStill+img.embyDetailHD.ready{animation:none}
+ /* A small-card still is already sharp; reveal the HD replacement by opacity only. */
+ .embyHeroMedia .embyDetailStill:not(.embyFocusStill)+img.embyDetailHD.ready{animation:none}
 }
 @keyframes embyHDResolve{from{filter:blur(12px)}to{filter:none}}
 .embyHeroMedia img.embyDetailHD.ready{opacity:1}
