@@ -856,6 +856,9 @@ test('Emby 详情首帧只复用同一缓存周期的同图色，克隆图无需
   return {match,other,classic,replaced,expired,reads};
  })()`);
  assert.deepEqual(plain(result),{match:true,other:null,classic:null,replaced:null,expired:null,reads:1});
+ assert.match(read('emby.js'),/if\(source&&dynamic\)\{\s*const carry=\(\)=>\{/);
+ assert.match(read('emby.js'),/if\(current\?\.__detailLayer===layer&&!current\.__detailTone&&Array\.isArray\(layer\.entryTone\)\)embyDetailTonePaint/);
+ assert.match(read('emby.js'),/embyDetailCarryTone\(source,still\);\s*const current=popup\.firstElementChild;\s*if\(current\?\.__detailLayer===layer\)embyDetailToneSync\(current\)/);
 });
 
 test('Emby 详情底色晚到才过渡，同色回填、共享海报和减少动态不重播',async()=>{
@@ -1384,7 +1387,7 @@ test('Emby 电影与剧集详情统一右滑，已解码海报透明度显影',(
   assert.match(source,/\.embyStreamPage,\.embyCatalog/);
   assert.match(source,/page\.__embySearchLayer!==parent\|\|!embySearchOwned\(parent\)/);
   assert.match(app,/under\.inert=true/);assert.match(app,/under\.setAttribute\('aria-hidden','true'\)/);
-  assert.match(source,/const still=source\.cloneNode\(\)/);
+  assert.match(source,/let still=null;/);assert.match(source,/still=source\.cloneNode\(\)/);
   assert.doesNotMatch(source,/source\.replaceWith\(source\.cloneNode/);
   assert.match(app,/popup\.before\(under\);under\.append\(page\)/);
   assert.match(app,/requestAnimationFrame\(\(\)=>\{f\.raf=requestAnimationFrame\(start\)/);
