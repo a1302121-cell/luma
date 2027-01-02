@@ -841,6 +841,29 @@ test('Emby 详情共享背景设置，只取当前页已显示的海报并可回
   assert.match(read('look.css'),/#overlay:not\(\.embyFocusMoving\)>article\.embyDetailToned[^{}]+\{background:var\(--emby-detail-tone\)\}/);
 });
 
+test('Emby 动态电影和剧集小卡首帧使用可读海报，高清只继承同版本颜色',async()=>{
+ const p=page();
+ const result=await p.run(`(async()=>{
+  localStorage.getItem=()=> 'dynamic';
+  let calls=[],ok=true,reads=0;
+  embyBridge=async(kind,{width})=>{calls.push(kind+width);return {ok,mime:'image/jpeg',data:'AQ=='}};
+  embyDecodeImage=async(job,src)=>{calls.push(src.startsWith('data:')?'readable':'direct');return {src,naturalWidth:300,naturalHeight:450}};
+  embyHomeToneSample=img=>{reads++;return img.dataset.item==='movie'?[119,55,43]:[44,91,126]};
+  const load=(key,readable)=>embyImageFlight(key,'direct',{width:300},1,()=>true,readable);
+  const colors=[];
+  for(const item of ['movie','series']){
+   const tile=await load(item,true);tile.dataset={item,kind:'Primary',tag:'v1'};
+   const still={src:tile.src,dataset:{...tile.dataset}};
+   embyPosterTonePalette(tile);embyDetailCarryTone(tile,still);
+   const hd=delta=>{const img={src:'hd',dataset:{...tile.dataset,...delta}};embyDetailCarryTone(still,img);return embyPosterTonePalette(img)};
+   colors.push([embyPosterTonePalette(still),hd({}),hd({tag:'v2'}),hd({kind:'Backdrop'}),hd({item:'other'}),hd({tag:''})]);
+  }
+  ok=false;await load('failed',true);await load('classic',false);
+  return {calls,colors,reads};
+ })()`);
+ assert.deepEqual(plain(result),{calls:['embyImage300','readable','embyImage300','readable','embyImage300','direct','direct'],colors:[[119,55,43],[44,91,126]].map(c=>[c,c,null,null,null,null]),reads:2});
+});
+
 test('Emby 详情首帧只复用同一缓存周期的同图色，克隆图无需再解码',()=>{
  const p=page();
  const result=p.run(`(()=>{

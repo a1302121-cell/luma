@@ -1353,12 +1353,18 @@ function embyHomeToneSample(img){
  }
  return color;
 }
-// The entry still is a clone, not the node the hero already sampled. Reuse only
-// a completed sample for this exact image, never the rail's blended color.
+function embySamePosterVersion(a,b){
+ const x=a?.dataset,y=b?.dataset;
+ return !!(x?.item&&x.kind&&x.tag&&x.item===y?.item&&x.kind===y.kind&&x.tag===y.tag);
+}
+// A tile and its HD poster may have different URLs or resolutions.
 function embyDetailCarryTone(source,target){
  const saved=embyHomeToneImages.get(source);
  if(!saved?.color||!saved.src||saved.epoch!==embyImageEpoch||embyHomeBackgroundMode()!=='dynamic')return;
- if(saved.src===(source.currentSrc||source.src)&&saved.src===(target.currentSrc||target.src))embyHomeToneImages.set(target,saved);
+ const src=target.currentSrc||target.src;
+ if(!src||saved.src!==(source.currentSrc||source.src))return;
+ if(saved.src===src)embyHomeToneImages.set(target,saved);
+ else if(embySamePosterVersion(source,target))embyHomeToneImages.set(target,{...saved,src});
 }
 // Only dynamic hero tones need readable pixels. Direct artwork remains untouched;
 // a cross-origin canvas can use the existing native image bridge for a thumbnail.
@@ -1980,13 +1986,16 @@ async function embyRunImage(job){
  let image=null;
  try{
   if(!current())return;
-  image=await embyDecodeImage(job,job.src);
+  // Dynamic detail tiles must be canvas-readable as soon as they are visible.
+  // Use one request in the normal case, keeping the existing queue and fallback.
+  if(!job.readable)image=await embyDecodeImage(job,job.src);
   if(!image&&current()){
    const reply=await embyBridge('embyImage',job.request);
    if(current()&&reply?.ok&&reply.data&&/^image\/[a-z0-9.+-]+$/i.test(reply.mime)){
     image=await embyDecodeImage(job,'data:'+reply.mime+';base64,'+reply.data);
    }
   }
+  if(!image&&job.readable&&current())image=await embyDecodeImage(job,job.src);
   if(image&&current())embyImageCacheWrite(job.key,image);
  }finally{
   if(embyImageFlights.get(job.key)===job){
@@ -2003,10 +2012,10 @@ function embyPumpImages(){
   next.started=true;++embyImageBusy;void embyRunImage(next);
  }
 }
-function embyImageFlight(key,src,request,priority,valid){
+function embyImageFlight(key,src,request,priority,valid,readable=false){
  let job=embyImageFlights.get(key);
  if(job){job.priority=Math.min(job.priority,priority);job.valid.push(valid);return job.promise}
- job={key,src,request,priority,valid:[valid]};
+ job={key,src,request,priority,readable,valid:[valid]};
  job.promise=new Promise(resolve=>{job.resolve=resolve});
  embyImageFlights.set(key,job);Promise.resolve().then(embyPumpImages);return job.promise;
 }
@@ -2187,7 +2196,8 @@ function embyBindImages(root=popup){
    Object.assign(img.dataset,{item,kind,tag});
    if(managed){
     const request={itemId:item,imageKind:kind,tag,width:Number(img.dataset.width)};
-    const key=JSON.stringify([owner,item,kind,tag,request.width,src]);
+    const readable=!!(native&&tag&&embyHomeBackgroundMode()==='dynamic'&&img.closest?.('button.embyTile[data-act^="embyItem:"] .poster'));
+    const key=JSON.stringify([owner,item,kind,tag,request.width,src,readable]);
     const turn=++generation,live=()=>valid()&&turn===generation;
     const hit=embyImageCacheRead(key);cached=!!hit;
     const show=image=>{
@@ -2201,7 +2211,7 @@ function embyBindImages(root=popup){
      img.loading='eager';img.src=image.src;
     };
     if(hit)show(hit);
-    else embyImageFlight(key,src,request,rail&&img.getAttribute('fetchpriority')==='high'?0:priority,live).then(show);
+    else embyImageFlight(key,src,request,rail&&img.getAttribute('fetchpriority')==='high'?0:priority,live,readable).then(show);
     return;
    }
    img.onerror=async()=>{
@@ -2400,6 +2410,11 @@ function embyDetailEntry(parent,item,layer,button){
    const current=popup.firstElementChild;
    if(current?.__detailLayer===layer)embyDetailToneSync(current);
   };
+  // A second, larger image may still be cross-origin. Seed it from the
+  // tapped tile only when both sizes represent the same artwork.
+  if(tapped&&tapped!==source&&embySamePosterVersion(tapped,source)){
+   embyPosterTonePalette(tapped);embyDetailCarryTone(tapped,source);
+  }
   const color=embyPosterTonePalette(source,carry);if(color)layer.entryTone=[...color];
  }
  if(source){
