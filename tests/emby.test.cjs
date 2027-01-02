@@ -780,8 +780,34 @@ test('首页预览缓存复用海报色调，冷启动不先露固定渐变',()=
  assert.match(js,/tone=embyHomeToneSample\(source\)/);
  assert.match(js,/embyHomeToneApply\(page,row\.tone\)/);
  assert.match(js,/\(!\('tone' in row\)\|\|\(Array\.isArray\(row\.tone\).*row\.tone\.every/);
- assert.match(js,/if\(!row\.tone&&embyHomeBackgroundMode\(\)==='dynamic'\)embyHomeToneApply\(page,embyHomeToneSample\(art\)\)/);
+ assert.match(js,/const tone=embyPosterTonePalette\(art\);\s*if\(!row.tone\)embyHomeToneApply\(page,tone\);\s*if\(page&&tone\)embyGlassPaint\(page,tone\)/);
  assert.match(css,/transition:background-color 240ms ease/);
+});
+
+test('毛玻璃视差限制短页位移、长页上限与减少动态效果',()=>{
+ const {run}=page(true,true);
+ const positions=run(`(()=>{
+  const view={style:{}},root={__glass:{view}};
+  const move=(height,scrollTop,reduced=false)=>{
+   window.matchMedia=()=>({matches:reduced});Object.assign(popup,{clientHeight:800,scrollHeight:height,scrollTop});
+   embyGlassScroll(root);return Number(view.style.transform.split(',')[1].split('%')[0])*9.6;
+  };
+  return [move(860,0),move(860,60),move(2400,1600),move(2400,2000),move(2400,1600,true),move(860,-60)].map(Math.round);
+ })()`);
+ assert.deepEqual(plain(positions),[-32,-42,-128,-128,-32,-32]);
+});
+
+test('详情临时借色随海报失败清除，再次刷新不重新借色',()=>{
+ const {run}=page();
+ const result=run(`(()=>{
+  localStorage.getItem=()=> 'dynamic';const layer={entryTone:[120,60,40]};layers.push(layer);
+  const hd={hidden:false,complete:false,classList:{contains:()=>false}};
+  const root=popup.firstElementChild={__detailLayer:layer,__detailOwner:embyHomeMemoryKey(),classList:{add(){},remove(){}},querySelector:s=>s==='.embyDetailHD'?hd:null};
+  popup.style={setProperty(){},removeProperty(){}};
+  const sync=()=>{embyDetailToneSync(root);return root.__detailTone};
+  const first=sync();hd.hidden=true;return [first,sync(),sync()];
+ })()`);
+ assert.deepEqual(plain(result),['rgb(120, 60, 40)',null,null]);
 });
 
 test('Emby 动态整页底色随实际像素、轮播进度和模式更新',()=>{
@@ -880,7 +906,7 @@ test('Emby 详情首帧只复用同一缓存周期的同图色，克隆图无需
  })()`);
  assert.deepEqual(plain(result),{match:true,other:null,classic:null,replaced:null,expired:null,reads:1});
  assert.match(read('emby.js'),/if\(source&&dynamic\)\{\s*const carry=\(\)=>\{/);
- assert.match(read('emby.js'),/if\(current\?\.__detailLayer===layer&&!current\.__detailTone&&Array\.isArray\(layer\.entryTone\)\)embyDetailTonePaint/);
+ assert.match(read('emby.js'),/if\(!page\.__detailTone&&Array\.isArray\(layer\.entryTone\)\)embyDetailTonePaint/);
  assert.match(read('emby.js'),/embyDetailCarryTone\(source,still\);\s*const current=popup\.firstElementChild;\s*if\(current\?\.__detailLayer===layer\)embyDetailToneSync\(current\)/);
 });
 

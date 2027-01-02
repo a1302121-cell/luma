@@ -260,7 +260,11 @@ function embyPreviewAttach(layer,previous){
   if(art.__previewAuth!==embyAuthSeq||row.owner!==embyHomeMemoryKey()){preview.__drop();return}
   if(skeleton)host.removeAttribute('aria-hidden');
   layer.previewItem={Id,Name,Type};layer.previewOwner=row.owner;
-  if(!row.tone&&embyHomeBackgroundMode()==='dynamic')embyHomeToneApply(page,embyHomeToneSample(art));
+  if(embyHomeBackgroundMode()==='dynamic'){
+   const tone=embyPosterTonePalette(art);
+   if(!row.tone)embyHomeToneApply(page,tone);
+   if(page&&tone)embyGlassPaint(page,tone);
+  }
   target.dataset.act=action;target.setAttribute('aria-label',Name);
   // A transient :has(.embyPreview) alone would restart the section animation on removal.
   host.closest('.embyHomeContentArrive')?.classList.remove('embyHomeContentArrive');
@@ -1285,6 +1289,7 @@ function embyPatchHome(layer,html,retainedPage){
  }
 }
 function embyUpdateIntro(){
+ if(!popup.firstElementChild?.__detailLayer)embyGlassScroll(popup.firstElementChild);
  const intro=popup.querySelector?.('.embyStreamPage .embyHomeIntro');
  const t=Math.min(1,Math.max(0,(popup.scrollTop-12)/128));
  intro?.style?.setProperty?.('--glass',String(t*t*(3-2*t)));
@@ -1323,7 +1328,98 @@ function embyFocusDraw(canvas,img,opacity=1){
 }
 // Sample the same real poster as the rail, then paint the page itself.
 const embyHomeTones=new WeakMap(),embyHomeToneImages=new WeakMap(),embyHomeToneJobs=new Map();
+// A tiny full-poster light map lives only as long as its sampled palette.
+// Two blur radii retain broad areas of light without readable faces or type.
+const embyGlassMaps=new WeakMap();
+function embyGlassBlur(input,w,h,radius){
+ let a=input,b=new Float32Array(input.length);
+ for(let pass=0;pass<3;pass++)for(const horizontal of [true,false]){
+  const count=horizontal?h:w,length=horizontal?w:h,stride=horizontal?4:4*w;
+  for(let line=0;line<count;line++)for(let c=0;c<3;c++){
+   const first=(horizontal?line*w:line)*4+c;
+   let sum=0;
+   for(let k=-radius;k<=radius;k++)sum+=a[first+Math.max(0,k)*stride];
+   for(let i=0;i<length;i++){
+    b[first+i*stride]=sum/(2*radius+1);
+    sum+=a[first+Math.min(length-1,i+radius+1)*stride]-a[first+Math.max(0,i-radius)*stride];
+   }
+  }
+  [a,b]=[b,a];
+ }
+ return a;
+}
+function embyGlassMap(img,color){
+ if(!color||embyGlassMaps.has(color))return;
+ try{
+  const cv=document.createElement('canvas'),w=cv.width=36,h=cv.height=90;
+  const ctx=cv.getContext('2d',{willReadFrequently:true});
+  if(!ctx?.putImageData)return;
+  ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,w,h);
+  const frame=ctx.getImageData(0,0,w,h),data=frame.data,mean=[0,0,0];
+  for(let i=0;i<data.length;i+=4)for(let c=0;c<3;c++)mean[c]+=data[i+c]/(w*h);
+  const light=v=>.21*v[0]+.72*v[1]+.07*v[2];
+  const gain=Math.min(.61,Math.max(.34,30/(light(mean)+23)+.19));
+  const base=color.map(v=>Math.min(29,9+.17*v));
+  const soft=embyGlassBlur(Float32Array.from(data),w,h,3);
+  const haze=embyGlassBlur(soft.slice(),w,h,6);
+  const at=(u,v)=>4*(Math.max(0,Math.min(h-1,Math.round(v*(h-1))))*w+Math.max(0,Math.min(w-1,Math.round(u*(w-1)))));
+  const rgb=[0,0,0];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const u=x/(w-1),v=y/(h-1),i=(y*w+x)*4;
+   const p=at(.03+.94*u+.13*Math.sin(3*Math.PI*v),.01+.96*v+.08*Math.sin(Math.PI*(1.65*u+v)));
+   const q=at(1-u,.94-.83*v);
+   for(let c=0;c<3;c++)rgb[c]=soft[p+c]*.57+haze[q+c]*.26+haze[p+c]*.17;
+   const gray=(rgb[0]+rgb[1]+rgb[2])/3;
+   for(let c=0;c<3;c++)rgb[c]=Math.max(0,(rgb[c]-.27*(mean[c]-rgb[c])+.31*(rgb[c]-gray))*gain);
+   const limit=Math.min(1,65/Math.max(1,light(rgb)));
+   for(let c=0;c<3;c++)data[i+c]=base[c]+limit*rgb[c];
+   data[i+3]=255;
+  }
+  const smooth=embyGlassBlur(Float32Array.from(data),w,h,1);
+  for(let i=0;i<data.length;i++)if(i%4!==3)data[i]=smooth[i];
+  ctx.putImageData(frame,0,0);embyGlassMaps.set(color,cv);
+ }catch(_){} // Keep the RGB fallback if the canvas is unavailable.
+}
+function embyGlassClear(page){
+ if(page?.__glass){page.__glass.box.remove();delete page.__glass}
+}
+function embyGlassScroll(page){
+ const state=page?.__glass;if(!state)return;
+ // A short synopsis may scroll by only a few lines. Cap travel at 16% of
+ // the actual scroll distance and 12% of the viewport, including overscroll.
+ const range=Math.max(1,popup.scrollHeight-popup.clientHeight,popup.clientHeight*.75);
+ const t=embyCatalogReduced()?0:Math.max(0,Math.min(1,popup.scrollTop/range));
+ state.view.style.transform=`translate3d(0,${-(4+12*t)/1.2}%,0)`;
+}
+function embyGlassPaint(page,left,right=left,mix=0,from=null,progress=1){
+ const a=embyGlassMaps.get(left),b=embyGlassMaps.get(right);
+ if(!a||!b){embyGlassClear(page);return}
+ try{
+  let state=page.__glass;
+  if(!state){
+   const box=document.createElement('div'),view=document.createElement('canvas');
+   box.className='embyGlass';box.setAttribute('aria-hidden','true');
+   view.width=a.width;view.height=a.height;
+   const ctx=view.getContext('2d');if(!ctx)return;
+   const clip=document.createElement('div');clip.append(view);box.append(clip);
+   page.prepend(box);state=page.__glass={box,view,ctx};
+   embyGlassScroll(page);
+  }
+  const {view,ctx}=state;
+  if(state.left===a&&state.right===b&&state.mix===mix&&progress===1&&state.progress===1)return;
+  const previous=embyGlassMaps.get(from);
+  ctx.globalAlpha=1;ctx.drawImage(a,0,0);
+  if(mix&&a!==b){ctx.globalAlpha=mix;ctx.drawImage(b,0,0)}
+  if(previous&&progress<1){ctx.globalAlpha=1-progress;ctx.drawImage(previous,0,0)}
+  ctx.globalAlpha=1;
+  if(page.__toneMounted&&!embyCatalogReduced()&&!popup.classList.contains('embyFocusMoving')){
+   view.animate?.([{opacity:0},{opacity:1}],{duration:240,easing:'ease-in-out'});
+  }
+  Object.assign(state,{left:a,right:b,mix,progress});
+ }catch(_){embyGlassClear(page)}
+}
 function embyHomeToneClear(page){
+ embyGlassClear(page);
  page?.classList.remove('embyHomeToned');page?.style.removeProperty('--emby-home-tone');
  if(page)embyHomeTones.delete(page);
 }
@@ -1368,13 +1464,18 @@ function embyDetailCarryTone(source,target){
 }
 // Only dynamic hero tones need readable pixels. Direct artwork remains untouched;
 // a cross-origin canvas can use the existing native image bridge for a thumbnail.
+function embyGlassPalette(img){
+ const color=embyHomeToneSample(img);
+ if(color)embyGlassMap(img,color);
+ return color;
+}
 function embyPosterTonePalette(img,onReady){
  if(!img)return null;
  const src=img.currentSrc||img.src,saved=embyHomeToneImages.get(img),epoch=embyImageEpoch;
  if(saved&&saved.src===src&&saved.epoch===epoch)return saved.color;
  if(!img.naturalWidth||!img.naturalHeight)return null;
  const result={src,epoch,color:null};embyHomeToneImages.set(img,result);
- try{result.color=embyHomeToneSample(img)}catch(error){
+ try{result.color=embyGlassPalette(img)}catch(error){
   const {item,kind,tag}=img.dataset||{};
   if(error.name!=='SecurityError'||!item||!kind||!onReady||!native)return null;
   result.color=undefined;
@@ -1384,7 +1485,7 @@ function embyPosterTonePalette(img,onReady){
    job=embyBridge('embyImage',{itemId:item,imageKind:kind,tag,width:128}).then(async reply=>{
     if(auth!==embyAuthSeq||!reply?.ok||!reply.data||!/^image\/[a-z0-9.+-]+$/i.test(reply.mime))return null;
     const thumb=await embyDecodeImage({priority:1},`data:${reply.mime};base64,${reply.data}`);
-    return thumb?embyHomeToneSample(thumb):null;
+    return thumb?embyGlassPalette(thumb):null;
    }).catch(()=>null).finally(()=>embyHomeToneJobs.delete(key));
    embyHomeToneJobs.set(key,job);
   }
@@ -1407,7 +1508,15 @@ function embyHomeTonePalette(img,rail){
  });
 }
 function embyHomeToneCapture(rail){
- return embyHomeTones.get(rail.closest('.embyStreamPage'))?.color;
+ const page=rail.closest('.embyStreamPage'),color=embyHomeTones.get(page)?.color;
+ const view=page?.__glass?.view;
+ if(color&&view){
+  try{
+   const copy=document.createElement('canvas');copy.width=view.width;copy.height=view.height;
+   copy.getContext('2d').drawImage(view,0,0);embyGlassMaps.set(color,copy);
+  }catch(_){}
+ }
+ return color;
 }
 function embyHomeTonePaint(rail,left,right=left,mix=0,from=null,progress=1){
  if(embyHomeBackgroundMode()!=='dynamic')return;
@@ -1418,6 +1527,7 @@ function embyHomeTonePaint(rail,left,right=left,mix=0,from=null,progress=1){
  if(!a||!b)return; // Preserve the last good tone while swiping past unavailable artwork.
  const color=a.map((v,i)=>{const target=v+(b[i]-v)*mix;return from?from[i]+(target-from[i])*progress:target});
  embyHomeToneApply(page,color);
+ embyGlassPaint(page,a,b,mix,from,progress);
 }
 function embyFocusStopFade(b){
  if(b.frame)cancelAnimationFrame(b.frame);
@@ -2370,7 +2480,7 @@ function embyDetailEntry(parent,item,layer,button){
  if(!page?.matches?.('.embyStreamPage,.embyCatalog')||!owner||page.__detailOwner!==owner||parent.kind!=='embyHome')return null;
  if(parent.searchMode&&(page.__embySearchLayer!==parent||!embySearchOwned(parent)))return null;
  const dynamic=embyHomeBackgroundMode()==='dynamic',homeTone=dynamic?embyHomeTones.get(page)?.color:null;
- if(homeTone)layer.entryTone=[...homeTone];
+ if(homeTone&&(embyImage(item,'Primary')||embyImage(item,'Backdrop')))layer.entryTone=[...homeTone];
  const action='embyItem:'+encodeURIComponent(item.Id);
  let source=null,tapped=null,rank=0;
  for(const card of page.querySelectorAll('.embyFocusSlide,.embyTile,.embyHomeHeroSkeleton .embyPreview')){
@@ -3071,6 +3181,7 @@ function embyDetailTonePaint(page,tone){
 function embyDetailToneSync(page){
  if(!page?.__detailLayer||page!==popup.firstElementChild||!embyCurrent(page.__detailLayer)||page.__detailOwner!==embyHomeMemoryKey())return;
  const clear=()=>{
+  embyGlassClear(page);
   page.__detailTone=null;page.__toneTransition=null;
   page.classList.remove('embyDetailToned','embyDetailToneFade','embyDetailToneReveal');
   popup.style.removeProperty('--emby-detail-tone');
@@ -3087,9 +3198,17 @@ function embyDetailToneSync(page){
   const color=embyPosterTonePalette(img,()=>embyDetailToneSync(page));
   if(color===undefined){pending=true;continue}
   if(!color)continue;
-  embyDetailTonePaint(page,`rgb(${color.map(Math.round).join(', ')})`);return;
+  embyDetailTonePaint(page,`rgb(${color.map(Math.round).join(', ')})`);
+  embyGlassPaint(page,color);return;
  }
- if(!pending||!page.__detailTone)clear();
+ // Borrow a color only while an actual poster is being decoded or sampled.
+ // A metadata refresh after a failed image must not bring the home tone back.
+ if(pending||(hd&&!hd.hidden&&!hd.classList.contains('ready'))||(still&&!still.hidden&&!still.complete)){
+  const layer=page.__detailLayer;
+  if(!page.__detailTone&&Array.isArray(layer.entryTone))embyDetailTonePaint(page,`rgb(${layer.entryTone.map(Math.round).join(', ')})`);
+  return;
+ }
+ clear();
 }
 function embyPatchDetail(layer,markup){
  if(!popup.replaceChildren||!document.createElement){popup.innerHTML=markup;return}
@@ -3168,7 +3287,6 @@ function embyDetailLayer(layer){
  embyPatchDetail(layer,`<article class="page externalPage embyDetail" aria-label="Emby 详情">${embyHeroMarkup(item,layer)}<div class="embyBody"${layer.loading?' aria-busy="true"':''}>${layer.error&&!layer.seasons?.error&&!layer.episodes?.error&&!layer.mediaInfo?.error?`<div class="embyNotice">${escapeText(layer.error)}${act('embyRetry','重试','pill')}</div>`:''}${embyPlayRow(layer,playable)}${embyPlayErrorMarkup(layer)}${embySynopsisMarkup(layer,item)}${embyServerCard(layer)}${embyCastMarkup(item)}${isSeries?embyEpisodeFold(layer,playable):''}${embyEpisodeSection(layer,playable)}${!isSeries?`<details class="embyFold embyMovieMedia"><summary>媒体信息${item.Type==='Movie'?embyFoldArrow():''}</summary>${movieMedia}</details>`:''}</div></article>`);
  embyBindImages();
  const current=popup.firstElementChild;embyDetailToneSync(current);
- if(current?.__detailLayer===layer&&!current.__detailTone&&Array.isArray(layer.entryTone))embyDetailTonePaint(current,`rgb(${layer.entryTone.map(Math.round).join(', ')})`);
  if(current?.__detailLayer===layer)current.__toneMounted=true;
  const nextRange=popup.querySelector?.('.embyRangeRow');
  if(nextRange){if(keepRange.key&&nextRange.getAttribute('data-emby-range-row')===keepRange.key)nextRange.scrollLeft=keepRange.left;embyRevealRow(nextRange,nextRange.querySelector('.embyRange.pending')||nextRange.querySelector('.embyRange.current'))}
@@ -3191,6 +3309,7 @@ function embyDetailLayer(layer){
   });
  }
  popup.onscroll=()=>{
+  embyGlassScroll(popup.firstElementChild);
   if(menu)embyPlaceSeasonMenu(menu);
   const art=popup.querySelector?.('.embyHeroMedia');
   if(!art){popup.onscroll=null;return}

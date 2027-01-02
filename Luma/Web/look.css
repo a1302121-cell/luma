@@ -442,6 +442,14 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 /* Let the existing poster mask fade into the detail tone, including the body and wide-screen gutters. */
 #overlay.embySurface:not(.embyFocusMoving):has(>article.embyDetailToned[aria-label="Emby 详情"]:not(.embyDetailToneReveal)),
 #overlay:not(.embyFocusMoving)>article.embyDetailToned[aria-label="Emby 详情"]{background:var(--emby-detail-tone)}
+/* The page stacking context paints the sticky viewport over the fallback
+   but below content. The outer bounds prevent extending the scroll range. */
+.page.embyStreamPage:has(>.embyGlass){isolation:isolate}
+:is(.embyStreamPage,article.embyDetail)>.embyGlass{position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.92}
+.embyGlass>div{position:sticky;top:0;width:100vw;margin-left:calc(50% - 50vw);height:100vh;height:100dvh;overflow:hidden}
+.embyGlass canvas{display:block;width:100%;height:120%;max-width:none;pointer-events:none}
+#overlay.embyFocusMoving>.embyDetail>.embyGlass{visibility:hidden}
+@media(prefers-reduced-motion:reduce){.embyGlass canvas{transform:translateY(-3.3333%)!important}}
 /* The masked portrait and the transparent body share one animated surface. */
 @media(prefers-reduced-motion:no-preference){
  #overlay.embySurface:not(.embyFocusMoving):has(>article.embyDetailToneFade:not(.embyDetailToneReveal)),
