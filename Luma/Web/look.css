@@ -522,6 +522,10 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 .page.embyPage.embyStreamPage .embyHomeTile>strong,.page.embyPage.embyStreamPage .embyHomeTile>small{text-align:left;margin:7px 0 0;width:100%;display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px;font-weight:600;line-height:1.32;color:#ffffffeb}
 .page.embyPage.embyStreamPage .embyHomeTile>small{margin-top:3px;font-size:12px;color:#ffffff8c;font-weight:450}
 .page.embyPage.embyStreamPage .embyHomeTile>small:empty{display:none}
+@media (prefers-reduced-motion:no-preference){
+ .embyStreamPage [data-shelf="resume"] .poster>img.embyResumeArrive{animation:embyResumeArrive 160ms ease-out}
+}
+@keyframes embyResumeArrive{from{opacity:0}to{opacity:1}}
 .embyPosterBadges{position:absolute;inset:0;pointer-events:none;z-index:1}
 .embyPosterBadges i{position:absolute;border-radius:6px;font-size:11px;font-weight:700;font-style:normal;line-height:16px;padding:1px 5px;font-variant-numeric:tabular-nums}
 .embyPosterBadges .embyRating{left:6px;top:6px;background:#ffda85;color:#2f2410}

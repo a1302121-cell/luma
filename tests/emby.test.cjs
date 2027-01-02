@@ -309,6 +309,45 @@ test('详情拖动中被替换或已经返回时，迟到的 touchend 不得再�
   assert.equal(p.run('layers.length'),1);assert.ok(!host.hidden&&!content.style.transform);
 });
 
+function resumePreviewPage(){
+ const p=page(true,true),store=new Map();profile(p);
+ p.context.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ return {...p,store,key:p.run('embyResumeSlot')};
+}
+test('续播首排与目录并行，未返回目录时即可访问影片，清空优先于其它片单的旧进度',async()=>{
+ const p=resumePreviewPage(),l=home(p,{home:true,viewsLoaded:false,homeShelves:[],libraries:[]});
+ const job=p.context.embyLoadViews(l),views=last(p),resume=p.messages.find(m=>m.path?.includes('/Items/Resume?'));
+ assert.ok(resume);assert.equal(views.path,'Users/u1/Views');
+ reply(p,{Items:[movie]},resume);await settle();
+ assert.equal(l.loadingViews,true);assert.equal(l.items[0].Id,movie.Id);
+ assert.match(p.el('#overlay').innerHTML,/embyItem:m1/);
+ reply(p,{Items:[]},views);await settle();
+ const req=homeRequests(p);assert.equal(req.resume,resume);reply(p,{Items:[movie]},req.recent);await job;
+ assert.equal(p.context.embyResumePreviewRead().cards[0].Id,'m1');
+ p.context.embyApplyResume(l,[]);p.context.embyRender(l);
+ assert.equal(p.store.has(p.key),false);assert.doesNotMatch(p.el('#overlay').innerHTML,/data-shelf="resume"/);
+});
+test('续播缓存仅保留前两项展示字段，无效、过期及跨账号数据不可见',()=>{
+ const p=resumePreviewPage(),c=p.context;
+ c.embyResumePreviewSave([{...movie,Path:'ignore-me',MediaSources:[{Id:'ignore-me'}]},{...episode(2),UserData:movie.UserData},{...movie,Id:'third'}]);
+ const raw=p.store.get(p.key);assert.doesNotMatch(raw,/ignore-me|third/);assert.equal(c.embyResumePreviewRead().cards.length,2);
+ c.embyApplyResume({},null);assert.equal(p.store.get(p.key),raw);
+ for(const value of ['{',JSON.stringify({...JSON.parse(raw),at:Date.now()-600001}),JSON.stringify({...JSON.parse(raw),owner:'other'})]){
+  p.store.set(p.key,value);assert.equal(c.embyResumePreviewRead(),null);assert.equal(p.store.has(p.key),false);
+ }
+ p.store.set(p.key,raw);c.embySetProfile({...p.context.__profile,userId:'other'});assert.equal(p.store.has(p.key),false);
+});
+test('首排超限 JPEG 自动缩小，进度变化复用同图，版本或集号变化不可复用',()=>{
+ const p=resumePreviewPage(),c=p.context,widths=[],src='data:image/jpeg;base64,AAAA';
+ c.embyResumePreviewSave([movie]);
+ c.document.createElement=()=>({getContext:()=>({drawImage(){}}),toDataURL(){widths.push(this.width);return this.width>224?src+'A'.repeat(120000):src}});
+ const img={naturalWidth:900,naturalHeight:600,dataset:{kind:'Backdrop',item:'m1',tag:'b1'},closest:()=>({dataset:{act:'embyItem:m1'}})};
+ c.embyResumeSaveImage(img);assert.deepEqual(widths,[320,224]);
+ c.embyResumePreviewSave([{...movie,UserData:{PlaybackPositionTicks:1200e7}}]);assert.equal(c.embyResumePreviewRead().images[0],src);
+ for(const change of [{BackdropImageTags:['b2']},{Id:'e4'}]){
+  c.embyResumePreviewSave([{...movie,...change}]);c.embyResumeSaveImage(img);assert.equal(c.embyResumePreviewRead().images[0],'');
+ }
+});
 function homeRequests(p,start=0){
   const gets=p.messages.slice(start).filter(m=>m.kind==='embyGet'&&m.path.startsWith('Users/u1/Items'));
   const resume=gets.find(m=>m.path.startsWith('Users/u1/Items/Resume?'));
@@ -416,11 +455,15 @@ test('首页异常列表必须可重试，真实空库保留入口，其他库�
   const p=page(true,true);profile(p);const l=home(p,{home:true,parent:'',libraryId:'',viewsLoaded:false});
   const views=p.context.embyLoadViews(l);reply(p,{});await views;
   assert.match(p.el('#overlay').innerHTML,/响应格式异常/);assert.equal(l.viewsLoaded,false);
-  const job=p.context.embyRetry(l);reply(p,{Items:l.libraries});await settle();
+  const initial=p.messages.filter(m=>m.path?.startsWith('Users/u1/Items/Resume?'));
+  assert.equal(initial.length,1);
+  const retryStart=p.messages.length,job=p.context.embyRetry(l);reply(p,{Items:l.libraries});await settle();
   reply(p,{},p.messages.find(m=>m.path==='UserSettings/u1'));await settle();
-  const {resume,recent,library}=homeRequests(p),first=library('lib1'),second=library('lib2');
+  const {resume,recent,library}=homeRequests(p,retryStart),first=library('lib1'),second=library('lib2');
   reply(p,{Items:[movie]},recent);
   reply(p,{Items:[]},resume);reply(p,{Items:[movie]},first);reply(p,{Items:null},second);await job;
+  reply(p,{Items:[{...movie,UserData:{PlaybackPositionTicks:120e7}}]},initial[0]);await settle();
+  assert.equal(l.resumeConfirmed,true);assert.equal(l.resumeItems.length,0);
   const html=p.el('#overlay').innerHTML;
   assert.match(html,/剧集库 暂时无法读取/);assert.match(html,/embyRetry/);assert.match(html,/embyItem:m1/);
   const start=p.messages.length,retry=p.context.embyRetry(l),next=homeRequests(p,start);
