@@ -2870,18 +2870,13 @@ function embyIssueText(text){
  }
  return text;
 }
-function embyMediaFoldSummary(layer,item){
- const heading=item?.Type==='Episode'?'本集媒体信息':'媒体信息',state=layer?.mediaInfo;
- const current=state?.itemId===item?.Id&&!state.loading&&!state.error;
- const [specs,...metrics]=current?embyMediaSummary(layer):[];
- const values=[specs,...metrics].filter(Boolean);
- const status=state?.itemId===item?.Id?(state.loading?'正在读取…':state.error?'读取失败，可展开重试':!values.length?'暂无媒体规格':''):'';
- return `<span class="embyMediaFoldSummary"><b>${heading}</b>${values.length?`<small>${values.map(escapeText).join(' · ')}</small>`:status?`<small>${escapeText(status)}</small>`:''}</span>`;
-}
 function embyServerCard(layer){
  if(typeof embyProfile==='undefined'||!embyProfile?.configured)return '';
- const name=embyProfile.serverName||'Emby',link=embyLinkState(layer);
- return `<section class="embyServerCard"><span class="embyServerMark embyRackMark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M6.5 7h.1m-.1 10h.1M14 7h3m-3 10h3"/></svg></span><div class="embyServerText"><div class="embyLineTitle"><b>${escapeText(name)}</b><span class="embyServerPill" role="status" data-link="${link}">${embyLinkLabels[link]}</span></div></div></section>`;
+ const name=embyProfile.serverName||'Emby';
+ const [specs,...media]=embyMediaSummary(layer);
+ const mediaHtml=media.filter(Boolean).map((line,i)=>`<span class="embyServerMediaRow${i?' embyServerMediaSub':''}">${escapeText(line)}</span>`).join('');
+ const link=embyLinkState(layer);
+ return `<section class="embyServerCard"><span class="embyServerMark embyRackMark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M6.5 7h.1m-.1 10h.1M14 7h3m-3 10h3"/></svg></span><div class="embyServerText"><div class="embyLineTitle"><b>${escapeText(name)}</b><span class="embyServerPill" role="status" data-link="${link}">${embyLinkLabels[link]}</span></div>${specs?`<span class="embySpecs">${escapeText(specs)}</span>`:''}</div>${mediaHtml?`<span class="embyServerMedia">${mediaHtml}</span>`:''}</section>`;
 }
 function embyPlayRow(layer,playable){
  const progress=playable?embyResumeProgress(playable):0;
@@ -3042,7 +3037,7 @@ function embyEpisodeFold(layer,selected){
  const title=embyMediaText(selected.Name),showTitle=title&&title.replace(/\s/g,'')!==episode.replace(/\s/g,'');
  const runtime=embyRuntime(selected),resume=embyResumeSeconds(selected),copy=embyOverview(selected);
  const picked=`<span class="embyPicked">${showTitle?`<span>${escapeText(title)}</span>`:''}<b>${escapeText(episode)}</b>${runtime?`<small>${runtime} 分钟</small>`:''}${resume>0?`<small>继续 ${time(resume)}</small>`:''}</span>`;
- return `<details class="embyFold embyEpisodeFold"><summary>${picked}${embyMediaFoldSummary(layer,selected)}${embyFoldArrow()}</summary>${copy?`<p class="copy embyEpisodeCopy">${escapeText(copy)}</p>`:'<p class="hint">Emby 暂未提供本集简介</p>'}${embyMediaInfoMarkup(layer,selected)}</details>`;
+ return `<details class="embyFold embyEpisodeFold"><summary>${picked}<small>本集信息</small>${embyFoldArrow()}</summary>${copy?`<p class="copy embyEpisodeCopy">${escapeText(copy)}</p>`:'<p class="hint">Emby 暂未提供本集简介</p>'}${embyMediaInfoMarkup(layer,selected)}</details>`;
 }
 // Keep the decoded backdrop attached through metadata, episode and media updates.
 // Detail colors are tied to the mounted article, never to the previous list or item.
@@ -3170,7 +3165,7 @@ function embyDetailLayer(layer){
  const prevRange=popup.querySelector?.('.embyRangeRow'),prevCards=popup.querySelector?.('.embyEpCards');
  const keepRange={key:prevRange?.getAttribute?.('data-emby-range-row')||'',left:Number(prevRange?.scrollLeft)||0};
  const keepCards={key:prevCards?.getAttribute?.('data-emby-cards-key')||'',left:Number(prevCards?.scrollLeft)||0};
- embyPatchDetail(layer,`<article class="page externalPage embyDetail" aria-label="Emby 详情">${embyHeroMarkup(item,layer)}<div class="embyBody"${layer.loading?' aria-busy="true"':''}>${layer.error&&!layer.seasons?.error&&!layer.episodes?.error&&!layer.mediaInfo?.error?`<div class="embyNotice">${escapeText(layer.error)}${act('embyRetry','重试','pill')}</div>`:''}${embyPlayRow(layer,playable)}${embyPlayErrorMarkup(layer)}${embySynopsisMarkup(layer,item)}${!isSeries?`<details class="embyFold embyMovieMedia"><summary>${embyMediaFoldSummary(layer,item)}${embyFoldArrow()}</summary>${movieMedia}</details>`:embyEpisodeFold(layer,playable)}${embyServerCard(layer)}${embyCastMarkup(item)}${embyEpisodeSection(layer,playable)}</div></article>`);
+ embyPatchDetail(layer,`<article class="page externalPage embyDetail" aria-label="Emby 详情">${embyHeroMarkup(item,layer)}<div class="embyBody"${layer.loading?' aria-busy="true"':''}>${layer.error&&!layer.seasons?.error&&!layer.episodes?.error&&!layer.mediaInfo?.error?`<div class="embyNotice">${escapeText(layer.error)}${act('embyRetry','重试','pill')}</div>`:''}${embyPlayRow(layer,playable)}${embyPlayErrorMarkup(layer)}${embySynopsisMarkup(layer,item)}${embyServerCard(layer)}${embyCastMarkup(item)}${isSeries?embyEpisodeFold(layer,playable):''}${embyEpisodeSection(layer,playable)}${!isSeries?`<details class="embyFold embyMovieMedia"><summary>媒体信息${item.Type==='Movie'?embyFoldArrow():''}</summary>${movieMedia}</details>`:''}</div></article>`);
  embyBindImages();
  const current=popup.firstElementChild;embyDetailToneSync(current);
  if(current?.__detailLayer===layer&&!current.__detailTone&&Array.isArray(layer.entryTone))embyDetailTonePaint(current,`rgb(${layer.entryTone.map(Math.round).join(', ')})`);

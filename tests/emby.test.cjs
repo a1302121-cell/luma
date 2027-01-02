@@ -1077,7 +1077,7 @@ test('本集卡从详情首帧到选集保持一个位置，空集与失败不�
   const p=page(),c=p.context;profile(p);
   const layer=detail(p,item),render=()=>{c.embyDetailLayer(layer);return p.el('#overlay').innerHTML};
   function pending(){
-   const h=render();assert.match(h,/embySynopsis.*embyEpisodePending.*embyServerCard/);
+   const h=render();assert.match(h,/embySynopsis.*embyServerCard.*embyEpisodePending/);
    assert.doesNotMatch(h,/embyMovieMedia|embyEpisodeFold/);
    assert.match(h,/<div class="embyFold embyEpisodePending" role="status"[^>]*><span aria-hidden="true"><\/span><\/div>/);
   }
@@ -1091,7 +1091,7 @@ test('本集卡从详情首帧到选集保持一个位置，空集与失败不�
   assert.match(render(),/embyEpisodeStatus.*请在选集区重试/);
   layer.episodes={items:[],loading:true};pending();
   c.embyApplyPage(layer.episodes,{Items:[episode(1),episode(2)]},0,false,20);
-  for(const ep of layer.episodes.items){layer.selectedEpisode=ep;const h=render();assert.match(h,/embySynopsis.*embyEpisodeFold.*embyServerCard/);assert.ok(h.includes(ep.Name));assert.doesNotMatch(h,/embyEpisodePending|embyMovieMedia/)}
+  for(const ep of layer.episodes.items){layer.selectedEpisode=ep;const h=render();assert.match(h,/embySynopsis.*embyServerCard.*embyEpisodeFold.*本集信息.*embyEpisodeSection/);assert.ok(h.includes(ep.Name));assert.doesNotMatch(h,/embyEpisodePending|embyMovieMedia/)}
  }
 });
 
@@ -1102,22 +1102,23 @@ test('电影和已有当前集的入口不借用本集占位',()=>{
  }
 });
 
-test('详情媒体摘要与服务器状态分离，影片媒体卡位于简介后',()=>{
- const p=page(),c=p.context,item={Id:'m',Name:'电影',Type:'Movie',ImageTags:{Primary:'p'}};
+test('电影简介后合并服务器、规格与双指标，保留演员下方的媒体详情',()=>{
+ const p=page(),c=p.context,item={Id:'m',Name:'电影',Type:'Movie',People:[{Type:'Actor',Name:'演员'}]};
  profile(p);const layer=detail(p,item,{item,mediaInfo:{itemId:'m',loading:false,sources:[{Container:'mkv',Size:2975000000,Bitrate:8200000,MediaStreams:[{Type:'Video',Width:3840,Height:2160,Codec:'hevc'},{Type:'Audio',Codec:'aac'}]}]}});
- const overview=c.embyMediaFoldSummary(layer,item),server=c.embyServerCard(layer);
- assert.match(overview,/媒体信息.*MKV.*4K.*HEVC.*AAC.*8\.2 Mbps.*2\.77 GB/);
- assert.doesNotMatch(server,/MKV|HEVC|AAC|Mbps|GB/);assert.match(server,/69Yun|Emby|已连接|待确认/);
+ const server=c.embyServerCard(layer);
+ assert.match(server,/embyServerPill.*embySpecs.*MKV.*4K.*HEVC.*AAC.*embyServerMediaRow.*8\.2 Mbps.*embyServerMediaSub.*2\.77 GB/);
  c.embyDetailLayer(layer);const html=p.el('#overlay').innerHTML;
- assert.ok(html.indexOf('embyMovieMedia')<html.indexOf('embyServerCard'));
- assert.ok(html.indexOf('embySynopsis')<html.indexOf('embyMovieMedia'));
+ assert.match(html,/embySynopsis.*embyServerCard.*embyCastSection.*embyMovieMedia.*媒体信息.*embyMediaInfo/);
+ assert.equal(html.split('class="embyServerCard"').length,2);
 });
 
-test('剧集媒体摘要跟随当前集，缺数据时显示真实读取状态',()=>{
- const c=page().context,item={...episode(2),Type:'Episode'};
- const loading=c.embyMediaFoldSummary({mediaInfo:{itemId:item.Id,loading:true}},item);
- const ready=c.embyMediaFoldSummary({item,selectedEpisode:item,mediaInfo:{itemId:item.Id,loading:false,sources:[{Container:'mp4',MediaStreams:[{Type:'Video',Codec:'h264'}]}]}},item);
- assert.match(loading,/本集媒体信息.*正在读取/);assert.match(ready,/本集媒体信息.*MP4.*H\.264/);
+test('剧集规格跟随当前集，旧集、无码率和无数据不显示过期值或空分隔线',()=>{
+ const p=page(),c=p.context,item={...episode(2),Type:'Episode'};profile(p);
+ const info={itemId:item.Id,loading:true},layer={item,selectedEpisode:item,mediaInfo:info},card=()=>c.embyServerCard(layer);
+ assert.match(card(),/正在读取媒体信息/);info.loading=false;info.sources=[{Container:'mp4',Size:1048576,MediaStreams:[{Type:'Video',Codec:'h264'}]}];
+ assert.match(card(),/MP4.*H\.264.*embyServerMediaRow.*1 MB/);assert.doesNotMatch(card(),/Mbps|embyServerMediaSub/);
+ layer.selectedEpisode=episode(3);assert.doesNotMatch(card(),/MP4|embyServerMedia|embySpecs/);
+ info.itemId=layer.selectedEpisode.Id;info.sources=[];assert.doesNotMatch(card(),/embyServerMedia|embySpecs/);
 });
 
 test('电影保留媒体信息箭头与唯一顶部续播入口',()=>{
@@ -1127,7 +1128,7 @@ test('电影保留媒体信息箭头与唯一顶部续播入口',()=>{
 });
 test('本集简介与媒体信息保留，不提供二次跳转',()=>{
  const h=page().context.embyEpisodeFold({id:'s'},{...episode(1),Overview:'正文'});
- assert.match(h,/本集媒体信息.*正文.*embyMediaInfo/);assert.doesNotMatch(h,/embyFoldActions|查看本集详情/);assert.doesNotMatch(read('app.js'),/embyEpisodeDetail/);
+ assert.match(h,/本集信息.*正文.*embyMediaInfo/);assert.doesNotMatch(h,/embyFoldActions|查看本集详情/);assert.doesNotMatch(read('app.js'),/embyEpisodeDetail/);
 });
 test('分集横向双卡自适应等宽，排除 Jellyfin',()=>{
  const css=read('tidal.css');assert.ok(css.includes(':not(.jellyfinDetail) .embyEpCards{gap:12px;padding-inline:0'));assert.ok(css.includes('flex:0 0 calc(50% - 6px)'));
