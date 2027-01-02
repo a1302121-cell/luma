@@ -1315,7 +1315,8 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold[open]>summary{border:0}
 /* Keep the single episode row in place while the selection loads. */
 .page.embyDetail:not(.jellyfinDetail) :is(.embyEpisodePending,.embyEpisodeStatus,.embyEpisodeFold){--episode-summary-height:42px}
-.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary{min-height:var(--episode-summary-height);padding:10px 14px}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold{--episode-inset:14px}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary{min-height:var(--episode-summary-height);padding:10px var(--episode-inset)}
 .page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary .embyPicked{min-width:0}
 .page.embyDetail:not(.jellyfinDetail) :is(.embyEpisodePending,.embyEpisodeStatus){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 8px;padding:10px 14px;min-height:calc(var(--episode-summary-height) + 2px);color:var(--ds-text-3);font-size:12px;line-height:1.5}
 .page.embyDetail:not(.jellyfinDetail) .embyEpisodePending::after,.page.embyDetail:not(.jellyfinDetail) .embyEpisodePending>span{content:"";display:block;border-radius:5px;background:rgba(255,255,255,.09);height:9px;width:20%}
@@ -1347,7 +1348,8 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail:not(.jellyfinDetail) .embyEpCard .embyEpCardText small{white-space:nowrap;font-size:11px;line-height:17px;color:#b9bec7;font-variant-numeric:tabular-nums}
 .page.embyDetail:not(.jellyfinDetail) .embyEpCard .embyEpCardText span{grid-column:1/-1;margin:4px 0 0;min-height:0;text-align:left;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;white-space:normal;font-size:12px;line-height:17px;color:#cbd0da}
 .page.embyDetail:not(.jellyfinDetail) .embyHeroTop button.round{background:rgba(7,12,24,.58)!important;color:white;border:1px solid #ffffff30}
-.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold p.copy.embyEpisodeCopy{width:auto;margin:0 12px 10px;padding:0}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>:is(p.copy.embyEpisodeCopy,p.embyEpisodeEmpty){width:auto;margin:0 var(--episode-inset) 12px;padding:0;text-align:left}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>p.embyEpisodeEmpty{font-size:12px;line-height:1.65;color:rgba(255,255,255,.65)}
 
 /* Emby · 01 分组加载：转圈 + 5px 间距由按钮原有内距让出，宽度不变。 */
 .page.embyDetail .embyRange.pending{

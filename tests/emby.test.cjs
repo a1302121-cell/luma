@@ -1126,6 +1126,17 @@ test('电影保留媒体信息箭头与唯一顶部续播入口',()=>{
  p.context.embyDetailLayer(detail(p,item,{item}));const h=p.el('#overlay').innerHTML;
  assert.match(h,/embyMovieMedia.*embyFoldChevron/);assert.equal(h.split('data-act="embyPlay:m"').length,2);assert.doesNotMatch(h,/embyMoviePreview|embyEpCard|<h2>播放/);
 });
+test('本集简介缺失或全空白时使用通用提示，不参与正文展开',()=>{
+ const c=page().context;
+ for(const Overview of [undefined,null,'',' \n\t ']){
+  const h=c.embyEpisodeFold({id:'s'},{...episode(1),Overview});
+  assert.match(h,/<\/summary><p class="embyEpisodeEmpty">暂无本集简介<\/p>.*embyMediaInfo/);
+  assert.doesNotMatch(h,/embyEpisodeCopy|embyReadMore/);
+ }
+ const h=c.embyEpisodeFold({id:'s'},{...episode(2),Overview:'  第 2 集 <片段>  '});
+ assert.match(h,/<p class="copy embyEpisodeCopy">第 2 集 &lt;片段&gt;<\/p>/);
+ assert.doesNotMatch(h,/embyEpisodeEmpty|暂无本集简介/);
+});
 test('本集简介与媒体信息保留，不提供二次跳转',()=>{
  const h=page().context.embyEpisodeFold({id:'s'},{...episode(1),Overview:'正文'});
  assert.match(h,/本集信息.*正文.*embyMediaInfo/);assert.doesNotMatch(h,/embyFoldActions|查看本集详情/);assert.doesNotMatch(read('app.js'),/embyEpisodeDetail/);

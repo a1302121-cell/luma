@@ -3037,7 +3037,7 @@ function embyEpisodeFold(layer,selected){
  const title=embyMediaText(selected.Name),showTitle=title&&title.replace(/\s/g,'')!==episode.replace(/\s/g,'');
  const runtime=embyRuntime(selected),resume=embyResumeSeconds(selected),copy=embyOverview(selected);
  const picked=`<span class="embyPicked">${showTitle?`<span>${escapeText(title)}</span>`:''}<b>${escapeText(episode)}</b>${runtime?`<small>${runtime} 分钟</small>`:''}${resume>0?`<small>继续 ${time(resume)}</small>`:''}</span>`;
- return `<details class="embyFold embyEpisodeFold"><summary>${picked}<small>本集信息</small>${embyFoldArrow()}</summary>${copy?`<p class="copy embyEpisodeCopy">${escapeText(copy)}</p>`:'<p class="hint">Emby 暂未提供本集简介</p>'}${embyMediaInfoMarkup(layer,selected)}</details>`;
+ return `<details class="embyFold embyEpisodeFold"><summary>${picked}<small>本集信息</small>${embyFoldArrow()}</summary>${copy?`<p class="copy embyEpisodeCopy">${escapeText(copy)}</p>`:'<p class="embyEpisodeEmpty">暂无本集简介</p>'}${embyMediaInfoMarkup(layer,selected)}</details>`;
 }
 // Keep the decoded backdrop attached through metadata, episode and media updates.
 // Detail colors are tied to the mounted article, never to the previous list or item.
