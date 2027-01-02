@@ -1072,6 +1072,36 @@ test('电影与分集保留续播文案，顶部按钮不显示进度',()=>{
  const fold=c.embyEpisodeFold({id:'s'},ep);assert.match(fold,/embyFoldChevron/);assert.doesNotMatch(fold,/已选/);
 });
 
+test('本集卡从详情首帧到选集保持一个位置，空集与失败不留下占位',()=>{
+ for(const item of [series,{Id:'season1',Type:'Season',ParentId:'s1'}]){
+  const p=page(),c=p.context;profile(p);
+  const layer=detail(p,item),render=()=>{c.embyDetailLayer(layer);return p.el('#overlay').innerHTML};
+  function pending(){
+   const h=render();assert.match(h,/embySynopsis.*embyEpisodePending.*embyServerCard/);
+   assert.doesNotMatch(h,/embyMovieMedia|embyEpisodeFold/);
+   assert.match(h,/<div class="embyFold embyEpisodePending" role="status"[^>]*><span aria-hidden="true"><\/span><\/div>/);
+  }
+  pending();layer.loading=true;pending();layer.loading=false;layer.seriesId='s1';pending();
+  layer.seasons.loading=true;pending();layer.seasons.loading=false;pending();
+  layer.seasons.error='读取季失败';assert.doesNotMatch(render(),/embyEpisodePending/);layer.seasons.error='';
+  layer.episodes.loading=true;pending();c.embyApplyPage(layer.episodes,{Items:[]},0,false,20);
+  assert.doesNotMatch(render(),/embyEpisodePending|embyMovieMedia|embyEpisodeFold/);
+  assert.match(render(),/embyEpisodeStatus.*暂无可播放的单集/);
+  layer.episodes={items:[],error:'读取分集失败'};assert.doesNotMatch(render(),/embyEpisodePending/);
+  assert.match(render(),/embyEpisodeStatus.*请在选集区重试/);
+  layer.episodes={items:[],loading:true};pending();
+  c.embyApplyPage(layer.episodes,{Items:[episode(1),episode(2)]},0,false,20);
+  for(const ep of layer.episodes.items){layer.selectedEpisode=ep;const h=render();assert.match(h,/embySynopsis.*embyEpisodeFold.*embyServerCard/);assert.ok(h.includes(ep.Name));assert.doesNotMatch(h,/embyEpisodePending|embyMovieMedia/)}
+ }
+});
+
+test('电影和已有当前集的入口不借用本集占位',()=>{
+ for(const item of [movie,episode(1)]){
+  const p=page();profile(p);p.context.embyDetailLayer(detail(p,item,{loading:true,selectedEpisode:item===movie?null:item}));
+  const h=p.el('#overlay').innerHTML;assert.doesNotMatch(h,/embyEpisodePending/);assert.match(h,item===movie?/embyMovieMedia/:/embyEpisodeFold/);
+ }
+});
+
 test('详情媒体摘要与服务器状态分离，影片媒体卡位于简介后',()=>{
  const p=page(),c=p.context,item={Id:'m',Name:'电影',Type:'Movie',ImageTags:{Primary:'p'}};
  profile(p);const layer=detail(p,item,{item,mediaInfo:{itemId:'m',loading:false,sources:[{Container:'mkv',Size:2975000000,Bitrate:8200000,MediaStreams:[{Type:'Video',Width:3840,Height:2160,Codec:'hevc'},{Type:'Audio',Codec:'aac'}]}]}});
@@ -1810,7 +1840,7 @@ test('文字大海报：进场和解码双向等候，退场、拖回、失败�
 
 test('文字大海报：切集及重绘保持原地标题和解码节点，换标签才替换图片',()=>{
  const p=page();profile(p);const c=p.context,host=p.el('#overlay'),owner=c.embyHomeMemoryKey();
- const layer={kind:'embyDetail',id:'m',entryText:true},name={textContent:'缓存'},facts={replaceWith(){}},body={replaceWith(){}};
+ const layer={kind:'embyDetail',id:'m',entryText:true},name={textContent:'缓存'},facts={replaceWith(){}},body={querySelector:()=>null,replaceWith(){}};
  const img=tag=>({dataset:{choices:tag},remove(){attached=null}});let attached=null,next;
  const title={querySelector:()=>name,append:node=>{attached=node}},media={querySelector:()=>null};
  const hero={querySelector:s=>({'.embyHeroMedia':media,'.embyHeroTitle':title,'.embyDetailLogo':attached,'.embyFacts':facts})[s]};

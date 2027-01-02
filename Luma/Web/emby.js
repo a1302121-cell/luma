@@ -3027,7 +3027,17 @@ function embyEpisodeSection(layer,selected){
  return `<section class="embyEpisodeSection"><div class="section-title embyEpsHead"><h2>选集${totalEpisodes>0?`<small class="embyEpsCount">共 ${totalEpisodes} 集</small>`:''}</h2><div class="embyEpsTools">${seasonPick}${rows?viewToggle:''}</div></div>${seasons.loading?'<p class="hint" role="status">正在加载选集…</p>':''}${seasons.error?`<div class="embyNotice embyIssue" role="alert"><span>${escapeText(embyIssueText(seasons.error))}</span>${act('embySeasonsRetry','重试','pill')}</div>`:''}${!seasons.loading&&!seasons.error&&!seasons.items?.length?'<p class="hint">未提供分季信息，尝试显示剧集直属单集。</p>':''}${episodes.loading?'<p class="hint" role="status">正在加载分集…</p>':''}${episodes.error?embyEpisodesIssueMarkup(episodes.error):''}${page.ranges}<div class="${mode==='grid'?'embyEpGrid':'embyEpCards'}" data-emby-cards-key="${escapeText(mode+':'+(page.shown[0]?.Id||'')+':'+(page.shown[page.shown.length-1]?.Id||''))}">${rows}</div>${page.more}${!seasons.loading&&!seasons.error&&!episodes.loading&&!episodes.error&&!episodes.items?.length?'<p class="detailEmpty">暂无可显示的单集，可稍后重试。</p>':''}</section>`;
 }
 function embyEpisodeFold(layer,selected){
- if(!selected)return '';
+ if(!selected){
+  // total is set even for an empty page or a server without a count.
+  // Keep the slot between the synchronous detail → seasons → episodes renders.
+  const episodes=layer.episodes;
+  const pending=layer.loading||layer.seasons?.loading||episodes?.loading||
+   (!layer.seasons?.error&&!episodes?.error&&!episodes?.items?.length&&episodes?.total===undefined&&
+    (layer.seriesId===undefined||!!layer.seriesId));
+  if(pending)return '<div class="embyFold embyEpisodePending" role="status" aria-label="正在加载本集信息"><span aria-hidden="true"></span></div>';
+  const status=layer.seasons?.error||episodes?.error?'本集信息读取失败，请在选集区重试':episodes?.items?.length?'请在选集区选择单集':'暂无可播放的单集';
+  return `<div class="embyFold embyEpisodeStatus" role="status">${status}</div>`;
+ }
  const index=embyMediaText(selected.IndexNumber),episode=index&&Number.isFinite(Number(index))?`第 ${index} 集`:'本集';
  const title=embyMediaText(selected.Name),showTitle=title&&title.replace(/\s/g,'')!==episode.replace(/\s/g,'');
  const runtime=embyRuntime(selected),resume=embyResumeSeconds(selected),copy=embyOverview(selected);
@@ -3120,7 +3130,18 @@ function embyPatchDetail(layer,markup){
    if(logo&&oldLogo?.dataset.choices===logo.dataset.choices)logo.replaceWith(oldLogo);
    hero.querySelector('.embyHeroCopy').replaceWith(fresh.querySelector('.embyHeroCopy'));
   }
-  page.querySelector('.embyBody').replaceWith(next.querySelector('.embyBody'));
+  const body=page.querySelector('.embyBody'),nextBody=next.querySelector('.embyBody');
+  // Media and connection updates replace the body. Continue the same reveal
+  // across those renders without replaying it on episode selection.
+  const summary=nextBody.querySelector('.embyEpisodeFold>summary');
+  if(summary&&body.querySelector('.embyEpisodePending'))page.__episodeArrival=performance.now();
+  if(!summary)delete page.__episodeArrival;
+  body.replaceWith(nextBody);
+  if(summary&&page.__episodeArrival!=null){
+   const elapsed=performance.now()-page.__episodeArrival;
+   if(elapsed>=180||embyCatalogReduced())delete page.__episodeArrival;
+   else summary.animate?.([{opacity:0},{opacity:1}],{duration:180,delay:-elapsed,easing:'ease-out'});
+  }
   return;
  }
  next.__detailLayer=layer;next.__detailOwner=owner;
@@ -3140,7 +3161,7 @@ function embyDetailLayer(layer){
  if(!embyCurrent(layer))return;
  const item=layer.item||layer.base||{};
  const playable=layer.selectedEpisode||(embyIsPlayable(item)?item:null);
- const isSeries=!!layer.seriesId;
+ const isSeries=!!layer.seriesId||item.Type==='Series'||item.Type==='Season'||(item.Type==='Episode'&&!!item.SeriesId);
  const movieMedia=!isSeries?embyMediaInfoMarkup(layer,item):'';
  const foldKey=JSON.stringify([layer.id,layer.seriesId,playable?.Id]);
  const oldFold=popup.querySelector?.(item.Type==='Movie'?'.embyMovieMedia':'.embyEpisodeFold');

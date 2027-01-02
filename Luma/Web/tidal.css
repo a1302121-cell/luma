@@ -1316,7 +1316,18 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 .page.embyDetail:not(.jellyfinDetail) .embyMediaFoldSummary>small{font-size:11px;font-weight:450;color:var(--ds-text-3);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .page.embyDetail:not(.jellyfinDetail) .embyMovieMedia>summary .embyMediaFoldSummary{grid-column:1;width:100%;min-width:0}
 .page.embyDetail:not(.jellyfinDetail) .embyMovieMedia>summary .embyFoldChevron{grid-column:2;grid-row:1;align-self:center}
-.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:11px 14px}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:11px 14px;align-content:center}
+/* Match the closed summary (including padding) from first paint. Leave room
+   for a wrapped media line on small screens and let larger text expand. */
+.page.embyDetail:not(.jellyfinDetail) :is(.embyEpisodePending,.embyEpisodeStatus,.embyEpisodeFold){--episode-summary-height:108px}
+@media(max-width:414px){
+ .page.embyDetail:not(.jellyfinDetail) :is(.embyEpisodePending,.embyEpisodeStatus,.embyEpisodeFold){--episode-summary-height:124px}
+}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary{min-height:var(--episode-summary-height)}
+.page.embyDetail:not(.jellyfinDetail) :is(.embyEpisodePending,.embyEpisodeStatus){display:grid;align-content:center;gap:11px;margin:14px 0 8px;padding:11px 14px;min-height:calc(var(--episode-summary-height) + 2px);color:var(--ds-text-3);font-size:13px;line-height:1.5}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodePending::before,.page.embyDetail:not(.jellyfinDetail) .embyEpisodePending::after,.page.embyDetail:not(.jellyfinDetail) .embyEpisodePending>span{content:"";display:block;border-radius:5px;background:rgba(255,255,255,.09);height:9px;width:32%}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodePending>span{width:25%;background:rgba(255,255,255,.12)}
+.page.embyDetail:not(.jellyfinDetail) .embyEpisodePending::after{width:65%;background:rgba(255,255,255,.06)}
 .page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary .embyPicked{grid-column:1;flex:none;width:100%;min-width:0}
 .page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary .embyMediaFoldSummary{grid-column:1;width:100%;margin:0}
 .page.embyDetail:not(.jellyfinDetail) .embyEpisodeFold>summary .embyFoldChevron{grid-column:2;grid-row:1 / span 2;align-self:center}
