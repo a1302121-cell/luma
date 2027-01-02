@@ -87,6 +87,47 @@ function profile(p,extra={}) {
   p.context.__profile={configured:true,base:'https://nas.test/emby',userId:'u1',userName:'小帅',serverName:'家里',...extra};
   p.run('embyProfile=__profile;embyProfileLoaded=true');
 }
+test('首页分类：大图压力下保留缩略图，过期与身份变更清除，总预算不变',()=>{
+ const p=page(),c=p.context;profile(p);
+ const put=(key,w,h,shelf)=>c.embyImageCacheWrite(key,{src:key,naturalWidth:w,naturalHeight:h},shelf);
+ for(let i=0;i<18;i++)put('t'+i,300,450,true);
+ for(let i=0;i<10;i++)put('h'+i,1280,1920,false);
+ for(let i=0;i<18;i++)assert.ok(c.embyImageCacheRead('t'+i));
+ assert.ok(c.embyImageCacheRead('h9'));
+ assert.ok(p.run('[...embyImageCache.values()].reduce((a,x)=>a+x.size,0)<=EMBY_IMAGE_BYTES'));
+ p.run('embyImageCache.get("t0").until=0');assert.equal(c.embyImageCacheRead('t0'),null);
+ for(let i=0;i<40;i++)put('s'+i,90,135,true);
+ assert.equal(p.run('embyImageCache.size'),32);
+ c.embySetProfile({...c.__profile,userId:'other'});assert.equal(p.run('embyImageCache.size'),0);
+});
+test('首页分类：下滑后新可见项在下个空位优先，复用请求和缩略图',async()=>{
+ const {p,loads,bind,tick}=posterHarness(),c=p.context;
+ c.innerHeight=844;c.innerWidth=390;
+ for(let i=0;i<6;i++)bind('full'+i);
+ await tick();assert.equal(loads.length,6);
+ const card=top=>({top,closest:()=>true,getBoundingClientRect(){return {width:120,height:180,left:10,right:130,top:this.top,bottom:this.top+180}}});
+ const a=card(300),b=card(1100);
+ const send=(key,node)=>c.embyImageFlight(key,key,{},2,()=>true,false,node);
+ send('a',a);send('b',b);send('b',card(1300));await tick();assert.equal(loads.length,6);
+ a.top=-500;b.top=250;await loads[0].finish();await tick();assert.equal(loads[6].src,'b');
+ await loads[6].finish();await tick();assert.equal(loads[7].src,'a');assert.ok(p.run('embyImageCache.get("b").shelf'));
+ c.embyClearImageCaches();await tick();assert.equal(p.run('embyImageFlights.size'),0);
+});
+test('首页分类：滚动容器提前约两行，续播和网格沿用原观察范围',()=>{
+ const p=page(),c=p.context,root=p.el('#overlay'),opts=[];root.contains=()=>true;c.innerWidth=440;
+ c.IntersectionObserver=class{constructor(cb,o){opts.push(o)}observe(){}};
+ for(const shelf of ['recent','library','resume',null])c.embyWatchPoster({closest:()=>shelf?{parentElement:{dataset:{shelf}}}:null},()=>{});
+ for(const o of opts.slice(0,2)){assert.equal(o.root,root);assert.equal(o.rootMargin,'320px 0px 632px')}
+ for(const o of opts.slice(2)){assert.equal(o.root,null);assert.equal(o.rootMargin,'320px 0px 480px')}
+});
+test('首页和详情：异片交接分段，迟到标志不覆盖文字，共享画布免动画',()=>{
+ const home=read('look.css'),detail=read('tidal.css');
+ assert.match(home,/embyPreviewWordsOut.*34%,100%\{opacity:0/);
+ assert.match(home,/embyPreviewWordsIn\{0%,34%\{opacity:0/);
+ assert.match(detail,/embyTextOut.*40%,100%\{opacity:0/);
+ assert.match(detail,/embyMarkIn\{0%,40%\{opacity:0/);
+ assert.match(detail,/\.embyHeroTitle>img\.embyDetailLogo\.ready\{animation:embyMarkIn/);
+});
 function posterHarness(){
  const p=page(),loads=[],el=p.el('#overlay');profile(p);
  p.context.Image=class {
@@ -2009,6 +2050,8 @@ test('文字大海报：切集及重绘保持原地标题和解码节点，换�
  layer.selectedEpisode={Id:'e2'};patch('v1');assert.equal(attached,original);
  patch('v2');assert.notEqual(attached,original);assert.equal(attached.dataset.choices,'v2');
  patch(null);assert.equal(attached,null);
+ layer.entryText=false;patch('tile');const tile=attached;tile.tagName='IMG';
+ patch('tile');assert.equal(attached,tile);patch(null);assert.equal(attached,null);
 });
 
 // Independent timeout and frame queues: native scroll events can lag a frame.

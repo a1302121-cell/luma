@@ -594,8 +594,12 @@ body:has(#overlay:not([hidden]) > .page.embyStreamPage) nav#nav{display:none}
 .embyStreamPage .embyFocusSlide.hasFocusArt>.embyPreview{opacity:0}
 @media(prefers-reduced-motion:no-preference){
  .embyStreamPage .embyFocusSlide.hasFocusArt>.embyPreview.ready{transition:opacity 260ms ease-out}
- .embyStreamPage .embyFocusSlide.hasFocusArt:has(>.embyPreview:not(.sameHero))>.embyFocusCopy{animation:embyFocusReveal 260ms ease-out}
+ .embyStreamPage .embyFocusSlide.hasFocusArt>.embyPreview.ready:not(.sameHero)>.embyFocusCopy{animation:embyPreviewWordsOut 260ms linear both}
+ .embyStreamPage .embyFocusSlide.hasFocusArt:has(>.embyPreview.ready:not(.sameHero))>.embyFocusCopy{animation:embyPreviewWordsIn 260ms linear both}
 }
+/* Keep the 89ms tap handoff, portrait fade and glass timeline together. */
+@keyframes embyPreviewWordsOut{0%{opacity:1}34%,100%{opacity:0}}
+@keyframes embyPreviewWordsIn{0%,34%{opacity:0}68%{opacity:.78}100%{opacity:1}}
 
 /* The underlying home stays opaque and keeps its own scroll position. */
 .embyCatalogUnderlay{position:fixed;z-index:6;inset:0;overflow:hidden;background:var(--bg);visibility:hidden}

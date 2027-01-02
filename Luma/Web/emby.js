@@ -2286,15 +2286,25 @@ function embyImageCacheRead(key){
  if(hit.until<=Date.now())return null;
  embyImageCache.set(key,hit);return hit.image;
 }
-function embyImageCacheWrite(key,image){
+// A protected LRU inside the existing budget. Large hero frames can use
+// unused space, but cannot evict the most recent shelf thumbnails first.
+const EMBY_SHELF_BYTES=12*1024*1024,EMBY_SHELF_COUNT=18;
+function embyImageCacheWrite(key,image,shelf=false){
  const size=image.naturalWidth*image.naturalHeight*4+image.src.length*2;
  if(!key||!size||size>EMBY_IMAGE_BYTES)return;
- embyImageCache.delete(key);embyImageCache.set(key,{image,size,until:Date.now()+120000});
+ const now=Date.now();
+ embyImageCache.delete(key);embyImageCache.set(key,{image,size,shelf,until:now+120000});
  let bytes=0;
- for(const [k,v] of embyImageCache){if(v.until<=Date.now())embyImageCache.delete(k);else bytes+=v.size}
- while(embyImageCache.size>EMBY_IMAGE_COUNT||bytes>EMBY_IMAGE_BYTES){
-  const [oldest,v]=embyImageCache.entries().next().value;
-  embyImageCache.delete(oldest);bytes-=v.size;
+ for(const [k,v] of embyImageCache){if(v.until<=now)embyImageCache.delete(k);else bytes+=v.size}
+ if(embyImageCache.size<=EMBY_IMAGE_COUNT&&bytes<=EMBY_IMAGE_BYTES)return;
+ let reserved=0;
+ const keep=new Set();
+ for(const [k,v] of [...embyImageCache].reverse()){
+  if(v.shelf&&keep.size<EMBY_SHELF_COUNT&&reserved+v.size<=EMBY_SHELF_BYTES){keep.add(k);reserved+=v.size}
+ }
+ for(const [k,v] of embyImageCache){
+  if(embyImageCache.size<=EMBY_IMAGE_COUNT&&bytes<=EMBY_IMAGE_BYTES)break;
+  if(!keep.has(k)){embyImageCache.delete(k);bytes-=v.size}
  }
 }
 // A detached image never holds a removed page. Share its direct request and native fallback.
@@ -2333,28 +2343,51 @@ async function embyRunImage(job){
    }
   }
   if(!image&&job.readable&&current())image=await embyDecodeImage(job,job.src);
-  if(image&&current())embyImageCacheWrite(job.key,image);
+  if(image&&current())embyImageCacheWrite(job.key,image,job.posters.some(({img,valid})=>valid()&&img.closest('.embyHomeTile:nth-child(-n+3)')));
  }finally{
   if(embyImageFlights.get(job.key)===job){
    embyImageFlights.delete(job.key);--embyImageBusy;job.resolve(image);embyPumpImages();
   }
  }
 }
+// Re-evaluate queued shelf requests at dispatch, including shared posters
+// that are visible in a second row after a fast vertical or horizontal swipe.
+function embyQueuedPriority(job){
+ if(!job.posters.length)return job.priority;
+ let best=job.fixedPriority;
+ for(const {img,valid} of job.posters){
+  if(!valid())continue;
+  const r=img.getBoundingClientRect();
+  const dx=Math.max(0,-r.right,r.left-innerWidth),dy=Math.max(0,-r.bottom,r.top-innerHeight);
+  if(!dx&&!dy&&r.width&&r.height)return Math.min(best,.75);
+  best=Math.min(best,2+(dy+dx*3)/Math.max(1,innerHeight));
+ }
+ return best;
+}
 function embyPumpImages(){
- while(embyImageBusy<EMBY_IMAGE_LIMIT){
-  let next=null;
-  for(const job of embyImageFlights.values())if(!job.started&&(!next||job.priority<next.priority))next=job;
-  if(!next)return;
-  if(!next.valid.some(check=>check())){embyImageFlights.delete(next.key);next.resolve(null);continue}
-  next.started=true;++embyImageBusy;void embyRunImage(next);
+ if(embyImageBusy>=EMBY_IMAGE_LIMIT)return;
+ const pending=[];
+ for(const job of embyImageFlights.values())if(!job.started){
+  if(!job.valid.some(check=>check())){embyImageFlights.delete(job.key);job.resolve(null);continue}
+  job.priority=embyQueuedPriority(job);pending.push(job);
+ }
+ pending.sort((a,b)=>a.priority-b.priority);
+ for(const job of pending){
+  if(embyImageBusy>=EMBY_IMAGE_LIMIT)break;
+  job.started=true;++embyImageBusy;void embyRunImage(job);
  }
 }
-function embyImageFlight(key,src,request,priority,valid,readable=false){
+function embyImageFlight(key,src,request,priority,valid,readable=false,poster=null){
  let job=embyImageFlights.get(key);
- if(job){job.priority=Math.min(job.priority,priority);job.valid.push(valid);return job.promise}
- job={key,src,request,priority,readable,valid:[valid]};
- job.promise=new Promise(resolve=>{job.resolve=resolve});
- embyImageFlights.set(key,job);Promise.resolve().then(embyPumpImages);return job.promise;
+ if(!job){
+  job={key,src,request,priority,readable,valid:[],posters:[],fixedPriority:Infinity};
+  job.promise=new Promise(resolve=>{job.resolve=resolve});
+  embyImageFlights.set(key,job);Promise.resolve().then(embyPumpImages);
+ }
+ job.valid.push(valid);
+ if(poster)job.posters.push({img:poster,valid});
+ else job.fixedPriority=Math.min(job.fixedPriority,priority);
+ job.priority=Math.min(job.priority,priority);return job.promise;
 }
 // Watch the shelf vertically, then prefetch one card beyond its clipped horizontal viewport.
 function embyWatchPoster(img,start){
@@ -2366,10 +2399,16 @@ function embyWatchPoster(img,start){
   if(shelf.__watchPosters)return;
   shelf.__watchPosters=true;
  }
- const observer=new IntersectionObserver(entries=>{
-  if(!target.isConnected){observer.disconnect();return}
-  if(!entries.some(entry=>entry.isIntersecting))return;
-  observer.disconnect();
+ const posters=shelf?.parentElement?.dataset?.shelf;
+ const homeRow=(posters==='recent'||posters==='library')&&popup.contains?.(shelf);
+ // #overlay clips its children. A margin on the window alone cannot
+ // extend through that clip. Measure two rows at the current tile width.
+ const ahead=homeRow?Math.ceil(2*(Math.min(180,Math.max(98,innerWidth*.315))*1.5+108)):480;
+ let watching=true;
+ const begin=()=>{
+  if(!watching)return;
+  watching=false;observer.disconnect();
+  if(!target.isConnected)return;
   const check=()=>{
    const bounds=shelf?.getBoundingClientRect();
    let remaining=false;
@@ -2383,8 +2422,17 @@ function embyWatchPoster(img,start){
    if(!remaining)shelf?.removeEventListener('scroll',check);
   };
   shelf?.addEventListener('scroll',check,{passive:true});check();
- },{rootMargin:'320px 0px 480px'});
+ };
+ const observer=new IntersectionObserver(entries=>{
+  if(!target.isConnected||entries.some(entry=>entry.isIntersecting))begin();
+ },{root:homeRow?popup:null,rootMargin:`320px 0px ${ahead}px`});
  observer.observe(target);
+ // Bind all siblings before the initial pass, without waiting for a scroll event.
+ if(homeRow)Promise.resolve().then(()=>{
+  if(!watching||!shelf.isConnected)return;
+  const r=shelf.getBoundingClientRect();
+  if(r.bottom>=-320&&r.top<=innerHeight+ahead)begin();
+ });
 }
 function embyWarmRail(rail){
  if(rail.__warmArt)return;
@@ -2499,6 +2547,7 @@ function embyBindImages(root=popup){
   const managed=owner&&typeof Image==='function'&&img.closest?.('.embyStreamPage,.embyCatalog:not(.embyGlobalSearch)');
   let choices;
   try{choices=JSON.parse(img.dataset.choices)}catch(_){failed();return}
+  const poster=managed&&img.closest?.('[data-shelf="recent"],[data-shelf="library"]')?img:null;
   const resume=managed&&img.closest?.('[data-shelf="resume"]');
   const first=resume&&img.closest('button.embyTile:nth-child(-n+2)');
   let index=0,generation=0,cached=false,priority=1,preview='';
@@ -2565,7 +2614,7 @@ function embyBindImages(root=popup){
      img.loading='eager';img.src=image.src;
     };
     if(hit)show(hit);
-    else embyImageFlight(key,src,request,rail&&img.getAttribute('fetchpriority')==='high'?0:priority,live,readable).then(show);
+    else embyImageFlight(key,src,request,rail&&img.getAttribute('fetchpriority')==='high'?0:priority,live,readable,poster).then(show);
     return;
    }
    img.onerror=async()=>{
@@ -3477,7 +3526,7 @@ function embyPatchDetail(layer,markup){
   const oldLogo=hero.querySelector('.embyDetailLogo'),logo=fresh.querySelector('.embyDetailLogo');
   const quality=fresh.querySelector('.embyQuality');
   if(quality?.childElementCount&&hero.querySelector('.embyQuality:empty'))quality.classList.add('embyQualityArrive');
-  if(layer.entryText){
+  if(layer.entryText||oldLogo?.tagName==='IMG'||(!oldLogo&&logo)){
    // Keep both animated nodes attached. Even reparenting the same image via
    // a detached template restarts its animation when details or episodes update.
    const title=hero.querySelector('.embyHeroTitle'),name=title.querySelector('.embyHeroName');

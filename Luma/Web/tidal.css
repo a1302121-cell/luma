@@ -1415,18 +1415,17 @@ nav#nav .tab svg{width:var(--ds-icon-nav);height:var(--ds-icon-nav)}
 @keyframes embyHDResolve{from{filter:blur(12px)}to{filter:none}}
 .embyHeroMedia img.embyDetailHD.ready{opacity:1}
 .embyHeroTitle:has(.embyDetailLogo),.embyHeroTitle.embyTextEntry{position:relative;min-height:54px}
-.embyHeroTitle .embyDetailLogo{position:absolute;bottom:0;left:0;opacity:0;transition:opacity .2s ease-out}
+.embyHeroTitle .embyDetailLogo{position:absolute;bottom:0;left:0;opacity:0}
 .embyHeroTitle .embyDetailLogo.ready{opacity:1}
-.page.embyDetail[aria-label="Emby 详情"] .embyHeroTitle .embyHeroName{margin:0;transition:opacity .15s ease-out}
+.page.embyDetail[aria-label="Emby 详情"] .embyHeroTitle .embyHeroName{margin:0}
 .embyHeroTitle:has(.embyDetailLogo.ready) .embyHeroName{opacity:0}
-/* Short, softened overlap; both titles keep their original bottom-left anchor. */
+/* Only delayed image marks animate. A transferred canvas stays visible from frame one. */
 @media(prefers-reduced-motion:no-preference){
- .page.embyDetail[aria-label="Emby 详情"] .embyTextEntry .embyHeroName,.embyTextEntry .embyDetailLogo{transition:none}
- .embyTextEntry:has(.embyDetailLogo.ready) .embyHeroName{animation:embyTextOut .36s linear}
- .embyTextEntry .embyDetailLogo.ready{animation:embyMarkIn .36s linear}
+ .embyHeroTitle:has(>img.embyDetailLogo.ready) .embyHeroName{animation:embyTextOut .36s linear}
+ .embyHeroTitle>img.embyDetailLogo.ready{animation:embyMarkIn .36s linear}
 }
-@keyframes embyTextOut{0%{opacity:1;filter:none}20%{opacity:.86;filter:blur(.4px)}40%{opacity:.34;filter:blur(1.6px)}55%,100%{opacity:0;filter:blur(2px)}}
-@keyframes embyMarkIn{0%,25%{opacity:0}40%{opacity:.34}55%{opacity:.71}78%{opacity:.94}100%{opacity:1}}
+@keyframes embyTextOut{0%{opacity:1;filter:none}18%{opacity:.65;filter:blur(.4px)}40%,100%{opacity:0;filter:blur(1.6px)}}
+@keyframes embyMarkIn{0%,40%{opacity:0}60%{opacity:.64}80%{opacity:.91}100%{opacity:1}}
 @media(prefers-reduced-motion:reduce){
  .embyHeroMedia img.embyDetailHD,.embyHeroTitle .embyDetailLogo,.page.embyDetail[aria-label="Emby 详情"] .embyHeroTitle .embyHeroName{transition:none}
 }
