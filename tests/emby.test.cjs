@@ -784,6 +784,47 @@ test('首页预览缓存复用海报色调，冷启动不先露固定渐变',()=
  assert.match(css,/transition:background-color 240ms ease/);
 });
 
+test('首页只预热规范顺序中的前后海报，合并重复通知，退出后不再取色',()=>{
+ const {run}=page();
+ const result=run(`(()=>{
+  let mode='dynamic',pending,seen=[];localStorage.getItem=()=>mode;
+  const rail={__focusCount:4,__focusCurrent:0,isConnected:true};popup.contains=r=>r===rail;
+  setTimeout=fn=>{pending=fn;return 1};embyFocusImage=(r,i)=>({i});embyHomeTonePalette=img=>seen.push(img.i);
+  embyWarmGlass(rail);embyWarmGlass(rail);pending();
+  rail.__focusCount=2;embyWarmGlass(rail);pending();
+  embyWarmGlass(rail);rail.isConnected=false;pending();
+  rail.isConnected=true;mode='static';pending=null;embyWarmGlass(rail);
+  return [seen,!!pending];
+ })()`);
+ assert.deepEqual(plain(result),[[1,3,1],false]);
+});
+
+test('迟到的首页背景使用最新轮播位置，退出后终止补帧',()=>{
+ const {run}=page(true,true);
+ const result=run(`(()=>{
+  let next,mode='dynamic',out=[];localStorage.getItem=()=>mode;
+  requestAnimationFrame=fn=>(next=fn,1);cancelAnimationFrame=()=>{};
+  const root={__glass:{},classList:{add(){}}},rail={closest:()=>root,isConnected:true};popup.contains=()=>true;
+  const origin=[40,40,40];embyGlassMaps.set(origin,{});embyHomeToneCapture=()=>origin;
+  embyHomeTonePalette=x=>x;embyGlassPaint=()=>{};embyHomeToneApply=(r,c)=>out.push(Math.round(c[0]));
+  const warm=[140,40,40];embyHomeTonePaint(rail,undefined);embyHomeTonePaint(rail,warm);
+  next(0);next(90);embyHomeTonePaint(rail,origin,warm,.4);next(180);
+  embyHomeTonePaint(rail,undefined);embyHomeTonePaint(rail,warm);mode='static';next(200);
+  return [out,root.__glassFade,root.__glassWaiting];
+ })()`);
+ assert.deepEqual(plain(result),[[40,40,90,60,80,40],null,false]);
+});
+
+test('详情回弹时补底取景限制在图片范围，视差停在页面边界',()=>{
+ const {run}=page(true,true);
+ const result=run(`(()=>{
+  let pos;const view={style:{}},root=popup.firstElementChild={__glass:{view,edges:true}};
+  Object.assign(popup,{clientHeight:800,scrollHeight:2400,style:{setProperty:(key,v)=>pos=v}});
+  return [-48,0,800,1600,1648].map(y=>{popup.scrollTop=y;embyGlassScroll(root);return [pos,Math.round(parseFloat(view.style.transform.split(',')[1])*9.6)]});
+ })()`);
+ assert.deepEqual(plain(result),[['0%',-32],['20%',-32],['50%',-80],['80%',-128],['100%',-128]]);
+});
+
 test('毛玻璃视差限制短页位移、长页上限与减少动态效果',()=>{
  const {run}=page(true,true);
  const positions=run(`(()=>{

@@ -455,6 +455,7 @@ function embyBindSettings(box,layer){
   else if(rail){
    const index=rail.__focusCurrent??0,img=embyFocusImage(rail,index,false);
    if(img)embyHomeTonePaint(rail,img);
+   embyWarmGlass(rail);
   }
   const detail=popup.firstElementChild;
   if(detail?.__detailLayer)embyDetailToneSync(detail);
@@ -1380,16 +1381,36 @@ function embyGlassMap(img,color){
   ctx.putImageData(frame,0,0);embyGlassMaps.set(color,cv);
  }catch(_){} // Keep the RGB fallback if the canvas is unavailable.
 }
+// Rubber-banding exposes the scrollport behind the sticky article. Reuse the
+// small, already blurred map there without extending the scrollable bounds.
+function embyGlassEdges(page,state,map){
+ if(!page.__detailLayer||page!==popup.firstElementChild)return;
+ try{
+  const tile=document.createElement('canvas');tile.width=map.width;tile.height=map.height;
+  const ctx=tile.getContext('2d');ctx.globalAlpha=.92;ctx.drawImage(map,0,0);
+  popup.style.setProperty('--emby-edge-map',`url("${tile.toDataURL()}")`);
+  state.edges=true;embyGlassScroll(page);
+ }catch(_){popup.style.removeProperty('--emby-edge-map')}
+}
 function embyGlassClear(page){
+ if(page?.__detailLayer&&page===popup.firstElementChild){
+  popup.style.removeProperty('--emby-edge-map');popup.style.removeProperty('--emby-edge-y');
+ }
  if(page?.__glass){page.__glass.box.remove();delete page.__glass}
 }
 function embyGlassScroll(page){
  const state=page?.__glass;if(!state)return;
  // A short synopsis may scroll by only a few lines. Cap travel at 16% of
  // the actual scroll distance and 12% of the viewport, including overscroll.
- const range=Math.max(1,popup.scrollHeight-popup.clientHeight,popup.clientHeight*.75);
- const t=embyCatalogReduced()?0:Math.max(0,Math.min(1,popup.scrollTop/range));
+ const height=popup.clientHeight,max=Math.max(0,popup.scrollHeight-height);
+ const range=Math.max(1,max,height*.75),y=Math.max(0,Math.min(max,popup.scrollTop));
+ const t=embyCatalogReduced()?0:y/range;
  state.view.style.transform=`translate3d(0,${-(4+12*t)/1.2}%,0)`;
+ if(state.edges&&page===popup.firstElementChild){
+  // CSS positions a 120% image inside a 100% port by its 20% excess.
+  const offset=Math.max(0,Math.min(100,20+60*t+500*(popup.scrollTop-y)/Math.max(1,height)));
+  if(offset!==state.offset){popup.style.setProperty('--emby-edge-y',offset+'%');state.offset=offset}
+ }
 }
 function embyGlassPaint(page,left,right=left,mix=0,from=null,progress=1){
  const a=embyGlassMaps.get(left),b=embyGlassMaps.get(right);
@@ -1416,12 +1437,14 @@ function embyGlassPaint(page,left,right=left,mix=0,from=null,progress=1){
    view.animate?.([{opacity:0},{opacity:1}],{duration:240,easing:'ease-in-out'});
   }
   Object.assign(state,{left:a,right:b,mix,progress});
+  if(page.__detailLayer)embyGlassEdges(page,state,view);
  }catch(_){embyGlassClear(page)}
 }
 function embyHomeToneClear(page){
+ embyGlassStop(page);
  embyGlassClear(page);
  page?.classList.remove('embyHomeToned');page?.style.removeProperty('--emby-home-tone');
- if(page)embyHomeTones.delete(page);
+ if(page){embyHomeTones.delete(page);page.classList.remove('embyToneTracking')}
 }
 function embyHomeToneApply(page,color){
  if(!page||embyHomeBackgroundMode()!=='dynamic'||!Array.isArray(color)||color.length!==3||!color.every(v=>Number.isFinite(v)&&v>=15&&v<=160))return false;
@@ -1497,6 +1520,22 @@ function embyPosterTonePalette(img,onReady){
  }
  return result.color;
 }
+// Warm only decoded neighbours in canonical order (a two-title rail also
+// contains two mirror buttons). Never paint a neighbour just because it loaded.
+function embyWarmGlass(rail){
+ const count=rail.__focusCount;
+ if(!count||rail.__glassWarm||embyHomeBackgroundMode()!=='dynamic')return;
+ const owner=embyAuthSeq,epoch=embyImageEpoch;
+ rail.__glassWarm=setTimeout(()=>{
+  rail.__glassWarm=0;
+  if(owner!==embyAuthSeq||epoch!==embyImageEpoch||!rail.isConnected||!popup.contains(rail)||embyHomeBackgroundMode()!=='dynamic')return;
+  const i=rail.__focusCurrent??0;
+  for(const index of new Set([(i+1)%count,(i+count-1)%count])){
+   const img=embyFocusImage(rail,index,false);
+   if(img)embyHomeTonePalette(img,rail);
+  }
+ },0);
+}
 function embyHomeTonePalette(img,rail){
  return embyPosterTonePalette(img,()=>{
    if(!rail.isConnected||!popup.contains(rail)||embyHomeBackgroundMode()!=='dynamic')return;
@@ -1518,16 +1557,54 @@ function embyHomeToneCapture(rail){
  }
  return color;
 }
+function embyGlassStop(page){
+ if(!page)return;
+ if(page.__glassFade)cancelAnimationFrame(page.__glassFade.frame);
+ page.__glassFade=null;page.__glassWaiting=false;
+}
+// Track the latest rail sample during catch-up. A late callback must never
+// replay the mix at which the thumbnail request started.
+function embyGlassCatchUp(page,rail){
+ const from=embyHomeToneCapture(rail),auth=embyAuthSeq,epoch=embyImageEpoch;
+ if(!from||!embyGlassMaps.has(from))return null;
+ const fade=page.__glassFade={from,progress:0};
+ function tick(now){
+  if(page.__glassFade!==fade)return;
+  if(auth!==embyAuthSeq||epoch!==embyImageEpoch||!rail.isConnected||!popup.contains(rail)||
+     embyHomeBackgroundMode()!=='dynamic'){embyGlassStop(page);return}
+  fade.start??=now;
+  const t=embyCatalogReduced()?1:Math.min(1,(now-fade.start)/180);
+  fade.progress=t*t*(3-2*t);
+  fade.paint();
+  if(t<1)fade.frame=requestAnimationFrame(tick);
+  else page.__glassFade=null;
+ }
+ fade.frame=requestAnimationFrame(tick);return fade;
+}
 function embyHomeTonePaint(rail,left,right=left,mix=0,from=null,progress=1){
  if(embyHomeBackgroundMode()!=='dynamic')return;
  const page=rail?.closest('.embyStreamPage');if(!page)return;
  const a=embyHomeTonePalette(left,rail),b=mix?embyHomeTonePalette(right,rail):a;
- if(a===undefined||b===undefined)return; // Cross-origin sampling is still pending.
+ if(a===undefined||b===undefined){
+  // Keep the visible map still until both sides of this sample are available.
+  embyGlassStop(page);page.__glassWaiting=!!page.__glass;return;
+ }
  if(!a&&!b||!a&&mix===0||!b&&mix===1){embyHomeToneClear(page);return}
- if(!a||!b)return; // Preserve the last good tone while swiping past unavailable artwork.
- const color=a.map((v,i)=>{const target=v+(b[i]-v)*mix;return from?from[i]+(target-from[i])*progress:target});
- embyHomeToneApply(page,color);
- embyGlassPaint(page,a,b,mix,from,progress);
+ if(!a||!b){embyGlassStop(page);return}
+ let fade=page.__glassFade;
+ if(page.__glassWaiting){
+  page.__glassWaiting=false;
+  if(!embyCatalogReduced())fade=embyGlassCatchUp(page,rail);
+ }
+ if((mix||fade||from)&&embyHomeTones.has(page))page.classList.add('embyToneTracking');
+ const paint=()=>{
+  const start=fade?.from??from,t=fade?.progress??progress;
+  const color=a.map((v,i)=>{const target=v+(b[i]-v)*mix;return start?start[i]+(target-start[i])*t:target});
+  embyHomeToneApply(page,color);
+  embyGlassPaint(page,a,b,mix,start,t);
+ };
+ if(fade)fade.paint=paint;
+ paint();
 }
 function embyFocusStopFade(b){
  if(b.frame)cancelAnimationFrame(b.frame);
@@ -1576,6 +1653,7 @@ function embyFocusPaint(b){
  b.frame=requestAnimationFrame(tick);
 }
 function embyFocusReady(rail,img){
+ if(img)embyWarmGlass(rail);
  const b=embyFocusBlend;
  if((!b||b.rail!==rail)&&img===rail.children[rail.__focusCurrent||0]?.querySelector('.embyFocusArt'))embyHomeTonePaint(rail,img);
  if(!b&&img===rail.children[rail.__focusCurrent]?.querySelector('.embyFocusArt'))rail.__focusPrime?.(true);
@@ -1647,6 +1725,7 @@ function embyFocusBind(layer,restored=false){
  // handoff). Only flex order changes, and only once the native snap has landed.
  const count=rail.children.length;
  if(count===1){layer.focusIndex=0;return}
+ rail.__focusCount=count;
  const dots=popup.querySelectorAll('.embyFocusDots i');
  // With just A/B, the same title must be visible on both sides. Append a
  // second pair, leaving the canonical slides at [0,1] and sharing image jobs.
@@ -1682,7 +1761,7 @@ function embyFocusBind(layer,restored=false){
  function select(index){
   layer.focusIndex=index;
   dots.forEach((dot,i)=>dot.classList.toggle('on',i===index));
-  rail.__focusCurrent=index;rail.__warmArt?.(index);
+  rail.__focusCurrent=index;rail.__warmArt?.(index);embyWarmGlass(rail);
  }
  function center(index){
   anchor=index;width=rail.clientWidth;height=rail.clientHeight;
@@ -1804,6 +1883,8 @@ function embyFocusBind(layer,restored=false){
   }
   const auto=embyFocusAuto={layer,rail,dispose(){
    stop();clearTimeout(timer);timer=0;rail.__focusIdle=null;
+   clearTimeout(rail.__glassWarm);rail.__glassWarm=0;
+   embyGlassStop(rail.closest?.('.embyStreamPage'));
    for(const off of remove)off();
   }};
   for(const type of ['touchstart','touchend','touchcancel']){
@@ -1830,7 +1911,7 @@ function embyFocusBind(layer,restored=false){
    observer.observe(rail);remove.push(()=>observer.disconnect());
   }
   rail.__focusIdle=()=>interrupted?refresh():arm();
-  center(layer.focusIndex);rail.__focusPrime(false);arm();
+  center(layer.focusIndex);rail.__focusPrime(false);embyWarmGlass(rail);arm();
  };
  select(initial);rail.__focusRestore();
 }
