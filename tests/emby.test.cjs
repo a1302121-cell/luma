@@ -842,6 +842,39 @@ test('首页只预热规范顺序中的前后海报，合并重复通知，退�
  assert.deepEqual(plain(result),[[1,3,1],false]);
 });
 
+test('账号状态返回前不挂载登录表单，未配置时正常显示',async()=>{
+ const p=page(true,true),host=p.el('#overlay'),job=p.context.openEmbyHome();
+ assert.match(host.innerHTML,/aria-busy="true"/);assert.doesNotMatch(host.innerHTML,/embyForm|embyLoginPage/);
+ const status=last(p,'embyStatus');assert.ok(status);assert.equal(last(p),undefined);
+ p.context.lumaExternalReply(status.token,{ok:true,profile:{configured:false}});await job;
+ assert.match(host.innerHTML,/embyForm/);assert.equal(last(p),undefined);
+});
+
+test('续播前两张按视口请求约两倍宽，其他卡片维持原图尺寸',()=>{
+ const p=page();profile(p);
+ for(const [viewport,width] of [[320,352],[390,416],[440,480],[768,540]]){
+  p.context.innerWidth=viewport;
+  const widths=kind=>[...p.context.embyHomeShelf('测试',[movie,movie,movie],kind).matchAll(/data-width="(\d+)"/g)].map(x=>Number(x[1]));
+  assert.deepEqual(widths('resume'),[width,width,540]);assert.deepEqual(widths('recent'),[300,300,300]);
+ }
+});
+
+test('异片预览按实际透明度驱动首页底色与毛玻璃，离页停止',()=>{
+ const {run}=page(true,true);
+ const result=run(`(()=>{
+  let frame,opacity=1;const points=[],maps=[];localStorage.getItem=()=> 'dynamic';
+  requestAnimationFrame=fn=>(frame=fn,1);cancelAnimationFrame=()=>{};getComputedStyle=()=>({opacity});
+  const root={classList:{add(){}}},rail={closest:()=>root,isConnected:true};popup.contains=()=>true;
+  const host={parentElement:rail,querySelector:()=>[40,40,40]},preview={parentElement:host};rail.children=[host];
+  const warm=[140,40,40];embyGlassMaps.set(warm,{});embyHomeToneCapture=()=>warm;
+  embyHomeTonePalette=x=>x;embyGlassPaint=(r,a,b,m,start,t)=>maps.push(t);embyHomeToneApply=(r,c)=>points.push(c[0]);
+  embyPreviewGlass(root,host,preview);opacity=.75;frame();opacity=.25;frame();preview.parentElement=null;frame();
+  preview.parentElement=host;embyPreviewGlass(root,host,preview);rail.isConnected=false;frame();
+  return [points,maps,root.__glassFade];
+ })()`);
+ assert.deepEqual(plain(result),[[140,115,65,40,140],[0,.25,.75,1,0],null]);
+});
+
 test('迟到的首页背景使用最新轮播位置，退出后终止补帧',()=>{
  const {run}=page(true,true);
  const result=run(`(()=>{

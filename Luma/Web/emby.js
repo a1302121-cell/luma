@@ -294,6 +294,8 @@ function embyPreviewAttach(layer,previous){
     if(row.owner!==embyHomeMemoryKey()||art.__previewAuth!==embyAuthSeq||preview.__failed){preview.__drop();return}
     if(preview.__liveReady){
      preview.__finish();host.classList.add('hasFocusArt');
+     const live=host.querySelector?.('.embyFocusArt');
+     if(live&&host.parentElement?.matches?.('.embyFocusRail'))embyFocusReady(host.parentElement,live);
     }
    };
    // Return the locked frame first, then use the normal preview crossfade.
@@ -332,6 +334,9 @@ function embyPreviewAttach(layer,previous){
   if(reduced||!preview.classList.contains('ready')){preview.__drop();return}
   host.classList.add('embyArtRetained');
   upgrade();
+  if(!same&&page?.__glass&&embyHomeBackgroundMode()==='dynamic'){
+   embyPreviewGlass(page,host,preview);
+  }
   // ease-out crosses half opacity around 89 ms. Switch the tap target with it.
   restoreTimer=setTimeout(restore,89);dropTimer=setTimeout(preview.__drop,280);
  };
@@ -615,9 +620,11 @@ async function openEmbyHome(){
   homeShelves:cached?.homeShelves||[],resumeItems:cached?.resumeItems||[],focusIndex:cached?.focusIndex||0,
   resumeConfirmed:!!cached?.resumeConfirmed,homeLoaded:!!cached,homeLoadingComplete:!!cached,homeSkeletonVisible:false};
  if(cached){layer.libraries=cached.libraries;layer.viewsLoaded=true}else embyStartHomeSkeleton(layer);
+ layer.checkingProfile=!!native&&!embyProfileLoaded;
  layers.push(layer);embyRender(layer);
  const seq=layer.seq,auth=embyAuthSeq;
  await embyStatus();
+ layer.checkingProfile=false;
  if(!embyValid(layer,seq,auth))return;
  layer.loading=!cached;
  if(!embyProfile?.configured){embyStopHomeSkeleton(layer);embyRender(layer);return}
@@ -1673,6 +1680,27 @@ function embyGlassStop(page){
  if(page.__glassFade)cancelAnimationFrame(page.__glassFade.frame);
  page.__glassFade=null;page.__glassWaiting=false;
 }
+// Follow the outgoing JPEG's own CSS transition, including interrupted fades.
+function embyPreviewGlass(page,host,preview){
+ const rail=host.parentElement;
+ if(!rail||rail.children[rail.__focusCurrent??0]!==host)return;
+ const from=embyHomeToneCapture(rail);
+ if(!from||!embyGlassMaps.has(from))return;
+ embyGlassStop(page);
+ const auth=embyAuthSeq,epoch=embyImageEpoch,fade=page.__glassFade={from,progress:0};
+ function tick(){
+  if(page.__glassFade!==fade)return;
+  if(auth!==embyAuthSeq||epoch!==embyImageEpoch||!rail.isConnected||!popup.contains(rail)||
+     embyHomeBackgroundMode()!=='dynamic'||rail.children[rail.__focusCurrent??0]!==host){embyGlassStop(page);return}
+  fade.progress=preview.parentElement===host?1-Number(getComputedStyle(preview).opacity):1;
+  fade.paint?.();
+  if(fade.progress<1)fade.frame=requestAnimationFrame(tick);
+  else page.__glassFade=null;
+ }
+ // A held preview can resume after the image onload has already run.
+ embyHomeTonePaint(rail,host.querySelector('.embyFocusArt'));
+ if(page.__glassFade===fade)fade.frame=requestAnimationFrame(tick);
+}
 // Track the latest rail sample during catch-up. A late callback must never
 // replay the mix at which the thumbnail request started.
 function embyGlassCatchUp(page,rail){
@@ -2033,7 +2061,9 @@ function embyShelfHeading(title,action,total){
 }
 function embyHomeShelf(title,items,kind,action='',total=null,scrollKey=kind){
  if(!items.length)return '';
- const cards=items.map(row=>embyCard(row,{home:true,kind})).join('');
+ // Match the first two 52vw cards at 2x. Bucket sizes to reuse server thumbnails.
+ const firstWidth=kind==='resume'?Math.min(540,Math.max(352,Math.ceil((window.innerWidth||520)*1.04/32)*32)):0;
+ const cards=items.map((row,i)=>embyCard(row,{home:true,kind,resumeWidth:i<2?firstWidth:0})).join('');
  return `<section class="embyShelf" data-shelf="${escapeText(kind)}" data-scroll-key="${escapeText(scrollKey)}">${embyShelfHeading(title,action,total)}<div class="embyShelfScroll" data-scroll-key="${escapeText(scrollKey)}">${cards}</div></section>`;
 }
 function embyHomeLoadingShelf(title,kind='library',count=4,scrollKey=kind){
@@ -2158,6 +2188,10 @@ function embyAutoMore(page,layer){
 }
 function embyHomeLayer(layer,retainedPage){
  if(!embyCurrent(layer))return;
+ if(layer.checkingProfile){
+  popup.innerHTML=`<div class="page embyPage embyStreamPage" aria-busy="true">${header('Emby')}</div>`;
+  return;
+ }
  if(!native||!embyProfile?.configured){
   popup.innerHTML=`<div class="page embyLoginPage">${header('Emby')}<div class="about"><p>${!native?'网页预览不能连接 Emby，请在 iPhone 应用里登录自己的 Emby 服务器。':'连接自己的 Emby 服务器，浏览电影、剧集与分季。无需 TMDB 密钥，元数据直接来自 Emby。'}</p></div>
    <div id="embyBox">${embyLoginForm()}</div></div>`;
@@ -2497,7 +2531,7 @@ function embyBindImages(root=popup){
    }
    if(img.classList.contains('embyFocusLogo'))embyRevealHomeMark(img,valid);
    if(!deferLive&&img.classList.contains('embyFocusArt'))img.parentElement?.classList.add('hasFocusArt');
-   if(rail)embyFocusReady(rail,img);
+   if(rail&&!deferLive)embyFocusReady(rail,img);
   };
   const next=()=>{
    if(!valid())return;
@@ -2507,7 +2541,9 @@ function embyBindImages(root=popup){
    Object.assign(img.dataset,{item,kind,tag});
    if(managed){
     const request={itemId:item,imageKind:kind,tag,width:Number(img.dataset.width)};
-    const readable=!!(native&&tag&&(first||embyHomeBackgroundMode()==='dynamic'&&img.closest?.('button.embyTile[data-act^="embyItem:"] .poster')));
+    // Read the first dynamic hero once for display, glass and the next launch.
+    const firstHero=rail&&rail.firstElementChild===img.parentElement;
+    const readable=!!(native&&tag&&(first||embyHomeBackgroundMode()==='dynamic'&&(firstHero||img.closest?.('button.embyTile[data-act^="embyItem:"] .poster'))));
     const key=JSON.stringify([owner,item,kind,tag,request.width,src,readable]);
     const turn=++generation,live=()=>valid()&&turn===generation;
     const hit=embyImageCacheRead(key);cached=!!hit;
@@ -2572,7 +2608,7 @@ function embyCard(item,opts={}){
  if(searchCard&&item.Type==='Series'&&Number.isSafeInteger(episodes)&&episodes>0)meta.push(episodes+'集');
  const badges=opts.home&&!wide&&!searchCard?`<span class="embyPosterBadges">${rating>0&&rating<=10?`<i class="embyRating">${opts.kind==='catalog'?'':'★ '}${rating.toFixed(1)}</i>`:''}${item.Type==='Series'&&Number.isSafeInteger(episodes)&&episodes>0?`<i class="embyCountBadge">${episodes} 集</i>`:''}</span>`:'';
  const supported=embyIsPlayable(item)||embyIsFolder(item);
- const image=opts.home?embyHomeImage(item,wide?['Backdrop','Primary']:['Primary','Backdrop'],wide?540:300):
+ const image=opts.home?embyHomeImage(item,wide?['Backdrop','Primary']:['Primary','Backdrop'],wide?(opts.resumeWidth||540):300):
   (poster?`<img src="${escapeText(poster)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'');
  const pct=Number(item.RunTimeTicks)>0?resume*1e9/item.RunTimeTicks:Number(item.UserData?.PlayedPercentage);
  const track=wide&&pct>0?`<span class="embyResumeTrack"><i style="width:${Math.min(100,pct)}%"></i></span>`:'';
